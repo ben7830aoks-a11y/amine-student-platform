@@ -1197,122 +1197,224 @@
                 <span class="bot-watch-tag" id="botMoodTag">👁️</span>
                 <svg class="bot-teacher-svg" viewBox="0 0 120 200" aria-hidden="true" focusable="false">
                     <defs>
-                        <linearGradient id="tchSkin" x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="0%" stop-color="#fde2c4"/>
-                            <stop offset="100%" stop-color="#f0b48a"/>
+                        <radialGradient id="tchSkin" cx="42%" cy="34%" r="70%">
+                            <stop offset="0%" stop-color="#fff1e0"/>
+                            <stop offset="55%" stop-color="#f6c8a0"/>
+                            <stop offset="100%" stop-color="#e09a70"/>
+                        </radialGradient>
+                        <linearGradient id="tchSkinSide" x1="0" y1="0" x2="1" y2="0">
+                            <stop offset="0%" stop-color="#f6c8a0"/>
+                            <stop offset="100%" stop-color="#c77f57"/>
                         </linearGradient>
                         <linearGradient id="tchHair" x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="0%" stop-color="#3a2a1c"/>
-                            <stop offset="100%" stop-color="#140e08"/>
+                            <stop offset="0%" stop-color="#4a3626"/>
+                            <stop offset="45%" stop-color="#2a1f15"/>
+                            <stop offset="100%" stop-color="#140d07"/>
                         </linearGradient>
                         <linearGradient id="tchJacket" x1="0" y1="0" x2="1" y2="1">
                             <stop offset="0%" style="stop-color:var(--primary)"/>
-                            <stop offset="100%" stop-color="#0f172a"/>
-                        </linearGradient>
-                        <linearGradient id="tchPants" x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="0%" stop-color="#334155"/>
+                            <stop offset="60%" stop-color="#1e293b"/>
                             <stop offset="100%" stop-color="#0b1220"/>
                         </linearGradient>
+                        <linearGradient id="tchSleeve" x1="0" y1="0" x2="1" y2="0">
+                            <stop offset="0%" style="stop-color:var(--primary)"/>
+                            <stop offset="100%" stop-color="#0f172a"/>
+                        </linearGradient>
+                        <linearGradient id="tchPants" x1="0" y1="0" x2="1" y2="0">
+                            <stop offset="0%" stop-color="#475569"/>
+                            <stop offset="50%" stop-color="#2b3648"/>
+                            <stop offset="100%" stop-color="#111827"/>
+                        </linearGradient>
+                        <linearGradient id="tchSkirt" x1="0" y1="0" x2="1" y2="1">
+                            <stop offset="0%" style="stop-color:var(--primary)"/>
+                            <stop offset="100%" stop-color="#0b1220"/>
+                        </linearGradient>
+                        <linearGradient id="tchShoe" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stop-color="#374151"/>
+                            <stop offset="100%" stop-color="#0b0f17"/>
+                        </linearGradient>
+                        <linearGradient id="tchBook" x1="0" y1="0" x2="1" y2="1">
+                            <stop offset="0%" stop-color="#fcd34d"/>
+                            <stop offset="100%" stop-color="#b45309"/>
+                        </linearGradient>
+                        <radialGradient id="tchLens" cx="35%" cy="30%" r="75%">
+                            <stop offset="0%" stop-color="#ffffff" stop-opacity="0.75"/>
+                            <stop offset="45%" stop-color="#bfe6ff" stop-opacity="0.18"/>
+                            <stop offset="100%" stop-color="#60a5fa" stop-opacity="0.12"/>
+                        </radialGradient>
+                        <radialGradient id="tchIris" cx="40%" cy="38%" r="65%">
+                            <stop offset="0%" stop-color="#8b5a2b"/>
+                            <stop offset="100%" stop-color="#2b1a0e"/>
+                        </radialGradient>
+                        <radialGradient id="tchBlush" cx="50%" cy="50%" r="50%">
+                            <stop offset="0%" stop-color="#fb7185" stop-opacity="0.45"/>
+                            <stop offset="100%" stop-color="#fb7185" stop-opacity="0"/>
+                        </radialGradient>
+                        <filter id="tchSoft" x="-30%" y="-30%" width="160%" height="160%">
+                            <feGaussianBlur stdDeviation="2.2"/>
+                        </filter>
+                        <clipPath id="tchFace"><ellipse cx="60" cy="40" rx="19" ry="22"/></clipPath>
                     </defs>
 
-                    <ellipse class="tch-shadow" cx="60" cy="193" rx="26" ry="4" fill="#000" opacity="0.3"/>
+                    <ellipse class="tch-shadow" cx="60" cy="193" rx="30" ry="5" fill="#000" opacity="0.4" filter="url(#tchSoft)"/>
 
                     <!-- legs: each pivots at the hip -->
                     <g class="tch-leg tch-leg-l">
                         <g class="tch-male">
-                            <path d="M40 124 L58 124 L57 184 L42 184 Z" fill="url(#tchPants)"/>
-                            <path d="M40 184 L57 184 L58 190 L36 190 Q34 186 40 184 Z" fill="#111827"/>
+                            <path d="M40 124 L58 124 L57 183 L42 183 Z" fill="url(#tchPants)" stroke="#0b1220" stroke-opacity="0.35" stroke-width="0.8"/>
+                            <path d="M46 130 L47 178" stroke="#94a3b8" stroke-opacity="0.18" stroke-width="1.2" stroke-linecap="round"/>
+                            <path d="M40 183 L57 183 L59 189 Q59 192 55 192 L36 192 Q33 190 36 187 Z" fill="url(#tchShoe)"/>
+                            <path d="M38 189 L56 189" stroke="#e5e7eb" stroke-opacity="0.25" stroke-width="0.8"/>
                         </g>
                         <g class="tch-female">
-                            <path d="M50 178 L53 192" stroke="#f0b48a" stroke-width="4.5" stroke-linecap="round"/>
-                            <path d="M47 192 L56 192 L55 195 L46 195 Z" fill="#111827"/>
+                            <path d="M50 176 L53 190" stroke="url(#tchSkinSide)" stroke-width="4.2" stroke-linecap="round"/>
+                            <path d="M46 190 L56 190 L55 193 L46 193 Z" fill="#0b1220"/>
+                            <path d="M49 190 L49 186" stroke="#0b1220" stroke-width="1.6" stroke-linecap="round"/>
                         </g>
                     </g>
                     <g class="tch-leg tch-leg-r">
                         <g class="tch-male">
-                            <path d="M62 124 L80 124 L78 184 L63 184 Z" fill="url(#tchPants)"/>
-                            <path d="M63 184 L80 184 L84 190 L62 190 Z" fill="#111827"/>
+                            <path d="M62 124 L80 124 L78 183 L63 183 Z" fill="url(#tchPants)" stroke="#0b1220" stroke-opacity="0.35" stroke-width="0.8"/>
+                            <path d="M70 130 L71 178" stroke="#94a3b8" stroke-opacity="0.18" stroke-width="1.2" stroke-linecap="round"/>
+                            <path d="M63 183 L80 183 L84 187 Q86 190 82 192 L62 192 Q60 189 63 183 Z" fill="url(#tchShoe)"/>
+                            <path d="M64 189 L83 189" stroke="#e5e7eb" stroke-opacity="0.25" stroke-width="0.8"/>
                         </g>
                         <g class="tch-female">
-                            <path d="M70 178 L67 192" stroke="#f0b48a" stroke-width="4.5" stroke-linecap="round"/>
-                            <path d="M64 192 L73 192 L74 195 L63 195 Z" fill="#111827"/>
+                            <path d="M70 176 L67 190" stroke="url(#tchSkinSide)" stroke-width="4.2" stroke-linecap="round"/>
+                            <path d="M64 190 L74 190 L73 193 L64 193 Z" fill="#0b1220"/>
+                            <path d="M71 190 L71 186" stroke="#0b1220" stroke-width="1.6" stroke-linecap="round"/>
                         </g>
                     </g>
 
-                    <!-- torso: breathes gently -->
+                    <!-- torso: breathes and shifts weight -->
                     <g class="tch-torso">
                         <g class="tch-female">
-                            <path d="M36 118 L84 118 L95 180 L25 180 Z" fill="url(#tchJacket)"/>
+                            <path d="M36 118 Q60 124 84 118 L96 182 Q60 188 24 182 Z" fill="url(#tchSkirt)" stroke="#0b1220" stroke-opacity="0.35" stroke-width="0.8"/>
+                            <path d="M46 124 L40 180 M56 122 L54 184 M66 122 L68 184 M76 124 L82 180" stroke="#000" stroke-opacity="0.18" stroke-width="1" fill="none"/>
                         </g>
-                        <path d="M36 72 Q60 63 84 72 Q89 76 88 84 L83 114 Q82 122 85 128 L35 128 Q38 122 37 114 L32 84 Q31 76 36 72 Z" fill="url(#tchJacket)"/>
-                        <path d="M48 68 L60 90 L44 80 Z" fill="#0b1220" opacity="0.35"/>
-                        <path d="M72 68 L60 90 L76 80 Z" fill="#0b1220" opacity="0.35"/>
+
+                        <!-- body of the jacket -->
+                        <path d="M36 72 Q60 63 84 72 Q90 76 89 85 L84 114 Q83 122 86 129 L34 129 Q37 122 36 114 L31 85 Q30 76 36 72 Z" fill="url(#tchJacket)" stroke="#0b1220" stroke-opacity="0.45" stroke-width="0.9"/>
+                        <!-- lapels and centre seam -->
+                        <path d="M48 67 L60 92 L44 84 Z" fill="#0b1220" opacity="0.4"/>
+                        <path d="M72 67 L60 92 L76 84 Z" fill="#0b1220" opacity="0.4"/>
+                        <path d="M60 92 L60 129" stroke="#0b1220" stroke-opacity="0.35" stroke-width="1"/>
+                        <!-- pocket and buttons -->
+                        <path d="M70 104 L80 104 L80 112 L70 112 Z" fill="none" stroke="#0b1220" stroke-opacity="0.35" stroke-width="0.8"/>
+                        <circle cx="60" cy="104" r="1.1" fill="#e5e7eb" opacity="0.7"/>
+                        <circle cx="60" cy="114" r="1.1" fill="#e5e7eb" opacity="0.7"/>
+                        <!-- soft light on the chest -->
+                        <path d="M40 80 Q52 76 58 84" fill="none" stroke="#ffffff" stroke-opacity="0.18" stroke-width="2.5" stroke-linecap="round"/>
+
                         <g class="tch-male">
-                            <path d="M50 68 L60 88 L70 68 Z" fill="#f8fafc"/>
-                            <path d="M60 88 L56 95 L60 112 L64 95 Z" style="fill:var(--accent)"/>
-                            <rect x="37" y="122" width="46" height="4" rx="2" fill="#0b1220" opacity="0.5"/>
+                            <path d="M50 68 L60 90 L70 68 Z" fill="#f8fafc" stroke="#0b1220" stroke-opacity="0.25" stroke-width="0.6"/>
+                            <path d="M60 90 L55.2 97 L60 114 L64.8 97 Z" style="fill:var(--accent)"/>
+                            <path d="M60 90 L55.2 97 L60 114 L64.8 97 Z" fill="#000" opacity="0.15"/>
+                            <rect x="35" y="124" width="50" height="4.5" rx="2.2" fill="#0b1220" opacity="0.7"/>
+                            <rect x="56" y="123.5" width="8" height="5.5" rx="1.2" fill="#e5e7eb" opacity="0.55"/>
                         </g>
                         <g class="tch-female">
-                            <path d="M50 68 Q60 80 70 68 L66 80 Q60 84 54 80 Z" fill="#f8fafc"/>
-                            <path d="M60 84 L51 79 L51 89 Z" style="fill:var(--accent)"/>
-                            <path d="M60 84 L69 79 L69 89 Z" style="fill:var(--accent)"/>
+                            <path d="M49 67 Q60 80 71 67 L67 80 Q60 85 53 80 Z" fill="#f8fafc" stroke="#0b1220" stroke-opacity="0.25" stroke-width="0.6"/>
+                            <path d="M60 84 Q50 74 50 82 Q50 90 60 86 Z" style="fill:var(--accent)"/>
+                            <path d="M60 84 Q70 74 70 82 Q70 90 60 86 Z" style="fill:var(--accent)"/>
+                            <circle cx="60" cy="85" r="2.1" fill="#0b1220" opacity="0.5"/>
                         </g>
 
-                        <!-- left arm: holds the pointer, sways slightly -->
+                        <!-- left arm: holds the pointer -->
                         <g class="tch-arm tch-arm-l">
-                            <path d="M36 78 Q24 98 27 118" fill="none" stroke="url(#tchJacket)" stroke-width="11" stroke-linecap="round"/>
-                            <circle cx="27.5" cy="122" r="5" fill="url(#tchSkin)"/>
-                            <path d="M27 120 L11 66" stroke="#e2e8f0" stroke-width="2.4" stroke-linecap="round"/>
-                            <circle cx="11" cy="66" r="2.6" style="fill:var(--accent)"/>
+                            <path d="M36 78 Q24 98 27 116" fill="none" stroke="url(#tchSleeve)" stroke-width="11.5" stroke-linecap="round"/>
+                            <path d="M31.5 111 Q27 114 30 120" fill="none" stroke="#0b1220" stroke-opacity="0.35" stroke-width="1.4" stroke-linecap="round"/>
+                            <path d="M22 118 Q24 126 28 124 Q32 122 31 118 Z" fill="url(#tchSkin)"/>
+                            <path d="M27 120 L11 66" stroke="#0b1220" stroke-opacity="0.35" stroke-width="3.2" stroke-linecap="round"/>
+                            <path d="M27 120 L11 66" stroke="#e2e8f0" stroke-width="2.2" stroke-linecap="round"/>
+                            <circle cx="11" cy="66" r="2.8" style="fill:var(--accent)" stroke="#fff" stroke-opacity="0.6" stroke-width="0.7"/>
                         </g>
 
-                        <!-- right arm: explains, raising the hand toward the board -->
+                        <!-- right arm: explains -->
                         <g class="tch-arm tch-arm-r">
-                            <path d="M84 78 Q98 92 90 106" fill="none" stroke="url(#tchJacket)" stroke-width="11" stroke-linecap="round"/>
-                            <circle cx="89" cy="110" r="5" fill="url(#tchSkin)"/>
+                            <path d="M84 78 Q98 92 90 106" fill="none" stroke="url(#tchSleeve)" stroke-width="11.5" stroke-linecap="round"/>
+                            <path d="M91 103 Q96 105 91 110" fill="none" stroke="#0b1220" stroke-opacity="0.35" stroke-width="1.4" stroke-linecap="round"/>
+                            <path d="M88 107 Q90 115 94 112 Q97 109 95 105 Z" fill="url(#tchSkin)"/>
+                            <path d="M89 110 L92 111 M90 112 L93 112" stroke="#b87350" stroke-width="0.5" opacity="0.6"/>
                         </g>
                     </g>
 
                     <!-- head: nods while explaining -->
                     <g class="tch-head">
                         <g class="tch-female">
-                            <path d="M38 42 C33 12 50 6 60 6 C72 6 88 14 83 44 L86 84 C79 88 74 82 73 74 L47 74 C46 82 41 88 34 84 Z" fill="url(#tchHair)"/>
+                            <path d="M38 42 C32 10 50 4 60 4 C73 4 89 12 83 44 L87 86 C80 90 74 83 73 74 L47 74 C46 83 40 90 33 86 Z" fill="url(#tchHair)" stroke="#0b1220" stroke-opacity="0.3" stroke-width="0.6"/>
+                            <path d="M40 60 Q38 74 44 80" fill="none" stroke="#fff" stroke-opacity="0.12" stroke-width="2" stroke-linecap="round"/>
                         </g>
-                        <rect x="53" y="56" width="14" height="14" rx="4" fill="#e6a77c"/>
-                        <circle cx="34.5" cy="42" r="4.2" fill="#f0b48a"/>
-                        <circle cx="85.5" cy="42" r="4.2" fill="#f0b48a"/>
+                        <rect x="53" y="55" width="14" height="16" rx="4" fill="url(#tchSkinSide)"/>
+                        <path d="M53 66 Q60 71 67 66" fill="none" stroke="#7c4a2d" stroke-opacity="0.25" stroke-width="1.2"/>
+                        <circle cx="34.5" cy="42" r="4.4" fill="url(#tchSkin)" stroke="#c77f57" stroke-opacity="0.35" stroke-width="0.6"/>
+                        <circle cx="85.5" cy="42" r="4.4" fill="url(#tchSkin)" stroke="#c77f57" stroke-opacity="0.35" stroke-width="0.6"/>
                         <g class="tch-female">
-                            <circle cx="34.5" cy="49" r="2" style="fill:var(--accent)"/>
-                            <circle cx="85.5" cy="49" r="2" style="fill:var(--accent)"/>
+                            <circle cx="34.5" cy="50" r="2.1" style="fill:var(--accent)"/>
+                            <circle cx="85.5" cy="50" r="2.1" style="fill:var(--accent)"/>
                         </g>
-                        <ellipse cx="60" cy="40" rx="19" ry="22" fill="url(#tchSkin)"/>
+                        <ellipse cx="60" cy="40" rx="19" ry="22" fill="url(#tchSkin)" stroke="#c77f57" stroke-opacity="0.35" stroke-width="0.6"/>
+                        <!-- cheek shading and blush -->
+                        <ellipse cx="44" cy="54" rx="6" ry="4" fill="url(#tchBlush)"/>
+                        <ellipse cx="76" cy="54" rx="6" ry="4" fill="url(#tchBlush)"/>
+
                         <g class="tch-male">
-                            <path d="M41 36 C40 18 50 12 60 12 C72 12 81 20 79 36 C75 28 68 24 60 24 C52 24 45 28 41 36 Z" fill="url(#tchHair)"/>
+                            <path d="M41 36 C40 17 50 11 60 11 C73 11 82 20 79 36 C75 27 68 23 60 23 C52 23 45 27 41 36 Z" fill="url(#tchHair)"/>
+                            <path d="M50 17 Q60 13 70 17" fill="none" stroke="#fff" stroke-opacity="0.18" stroke-width="1.6" stroke-linecap="round"/>
                         </g>
                         <g class="tch-female">
-                            <path d="M42 36 C42 22 52 17 60 17 C69 17 79 22 78 36 C72 28 64 26 56 28 C50 30 46 32 42 36 Z" fill="url(#tchHair)"/>
+                            <path d="M42 36 C42 21 52 16 60 16 C70 16 79 21 78 36 C72 27 64 25 56 27 C50 29 46 32 42 36 Z" fill="url(#tchHair)"/>
+                            <path d="M52 19 Q62 15 72 20" fill="none" stroke="#fff" stroke-opacity="0.16" stroke-width="1.4" stroke-linecap="round"/>
                         </g>
-                        <circle cx="52" cy="41" r="7.5" fill="#93c5fd" fill-opacity="0.16" stroke="var(--accent)" stroke-width="2.2"/>
-                        <circle cx="68" cy="41" r="7.5" fill="#93c5fd" fill-opacity="0.16" stroke="var(--accent)" stroke-width="2.2"/>
-                        <path d="M59.5 41 Q60 39 60.5 41" fill="none" stroke="var(--accent)" stroke-width="1.8"/>
-                        <path d="M44.5 40 L40 38.5" stroke="var(--accent)" stroke-width="1.8" stroke-linecap="round"/>
-                        <path d="M75.5 40 L80 38.5" stroke="var(--accent)" stroke-width="1.8" stroke-linecap="round"/>
+
+                        <!-- glasses with glints -->
+                        <g fill="none" stroke="#e2e8f0" stroke-width="2" stroke-linejoin="round">
+                            <circle cx="52" cy="41" r="7.5" fill="url(#tchLens)" stroke="var(--accent)"/>
+                            <circle cx="68" cy="41" r="7.5" fill="url(#tchLens)" stroke="var(--accent)"/>
+                            <path d="M59.5 41 Q60 39 60.5 41" stroke="var(--accent)" stroke-width="1.8"/>
+                            <path d="M44.5 40 L40 38.5" stroke="var(--accent)" stroke-width="1.8" stroke-linecap="round"/>
+                            <path d="M75.5 40 L80 38.5" stroke="var(--accent)" stroke-width="1.8" stroke-linecap="round"/>
+                        </g>
+                        <path d="M46 37 Q48 35 50.5 36" fill="none" stroke="#fff" stroke-width="1.1" stroke-linecap="round" opacity="0.85"/>
+                        <path d="M62 37 Q64 35 66.5 36" fill="none" stroke="#fff" stroke-width="1.1" stroke-linecap="round" opacity="0.85"/>
+
+                        <!-- eyes: iris, pupil, highlight (JS moves the groups through these ids) -->
                         <g id="botEyeLeft">
-                            <circle cx="52" cy="42" r="2.8" fill="#ffffff"/>
-                            <circle cx="52.6" cy="42.4" r="1.6" fill="#0f172a"/>
-                        <circle cx="53.2" cy="41.6" r="0.6" fill="#ffffff"/>
+                            <circle cx="52" cy="42" r="3" fill="#ffffff"/>
+                            <circle cx="52.4" cy="42.2" r="2.1" fill="url(#tchIris)"/>
+                            <circle cx="52.4" cy="42.2" r="0.9" fill="#0b0b0b"/>
+                            <circle cx="53.1" cy="41.4" r="0.5" fill="#ffffff"/>
                         </g>
                         <g id="botEyeRight">
-                            <circle cx="68" cy="42" r="2.8" fill="#ffffff"/>
-                            <circle cx="68.6" cy="42.4" r="1.6" fill="#0f172a"/>
-                        <circle cx="69.2" cy="41.6" r="0.6" fill="#ffffff"/>
+                            <circle cx="68" cy="42" r="3" fill="#ffffff"/>
+                            <circle cx="68.4" cy="42.2" r="2.1" fill="url(#tchIris)"/>
+                            <circle cx="68.4" cy="42.2" r="0.9" fill="#0b0b0b"/>
+                            <circle cx="69.1" cy="41.4" r="0.5" fill="#ffffff"/>
                         </g>
-                        <path d="M45 33.5 Q52 30.5 57 33" fill="none" stroke="#2b2118" stroke-width="1.8" stroke-linecap="round"/>
-                        <path d="M63 33 Q68 30.5 75 33.5" fill="none" stroke="#2b2118" stroke-width="1.8" stroke-linecap="round"/>
-                        <path d="M60 44 Q58 48 61 49.5" fill="none" stroke="#b87350" stroke-width="1.3" stroke-linecap="round"/>
-                        <path class="tch-mouth" d="M53 55 Q60 61 67 55" fill="none" stroke="#9a3412" stroke-width="1.8" stroke-linecap="round"/>
-                        <circle cx="46" cy="51" r="3" fill="#fb7185" opacity="0.3"/>
-                        <circle cx="74" cy="51" r="3" fill="#fb7185" opacity="0.3"/>
+                        <!-- lashes on the outer corners -->
+                        <path d="M44.5 40.5 L43 39.5 M75.5 40.5 L77 39.5" stroke="#2b1a0e" stroke-width="0.9" stroke-linecap="round"/>
+
+                        <!-- brows: tapered -->
+                        <path d="M44 35 Q50 31.5 56.5 34.2 Q50 33.2 44.4 36.2 Z" fill="#2b1f15"/>
+                        <path d="M63.5 34.2 Q70 31.5 76 35 Q70 36.2 63.6 33.2 Z" fill="#2b1f15"/>
+
+                        <!-- nose: bridge shade and nostrils -->
+                        <path d="M60 43 Q57.5 49 60.5 50.5 Q62.5 50.8 62 49.6" fill="none" stroke="#b87350" stroke-width="1.3" stroke-linecap="round"/>
+                        <path d="M58 50.5 Q60 51.3 62 50.5" fill="none" stroke="#9a5a36" stroke-width="0.8" stroke-linecap="round" opacity="0.7"/>
+
+                        <!-- mouth: male line, female lips (both carry the speaking animation) -->
+                        <g class="tch-male">
+                            <path class="tch-mouth" d="M53 56 Q60 62 67 56" fill="none" stroke="#9a3412" stroke-width="1.8" stroke-linecap="round"/>
+                        </g>
+                        <g class="tch-female">
+                            <path class="tch-mouth" d="M53 56 Q60 62 67 56 Q60 59.5 53 56 Z" fill="#e11d48" opacity="0.85"/>
+                        </g>
+                        <path d="M56 61.2 Q60 62.4 64 61.2" fill="none" stroke="#fff" stroke-opacity="0.25" stroke-width="0.7" stroke-linecap="round"/>
+                        <path d="M55 46.5 Q60 47.2 65 46.5" fill="none" stroke="#c77f57" stroke-opacity="0.0" stroke-width="0.1"/>
+
+                        <!-- ear shade -->
+                        <path d="M40.5 36 Q41.5 42 40.5 46" fill="none" stroke="#c77f57" stroke-opacity="0.35" stroke-width="0.9"/>
+                        <path d="M79.5 36 Q78.5 42 79.5 46" fill="none" stroke="#c77f57" stroke-opacity="0.35" stroke-width="0.9"/>
                     </g>
 
                     <circle cx="100" cy="24" r="10" style="fill:var(--accent)" stroke="#0b1220" stroke-width="2"/>
