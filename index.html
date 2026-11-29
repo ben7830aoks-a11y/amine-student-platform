@@ -136,6 +136,7 @@
             <button class="nav-btn" id="navStudyRoom" onclick="showMainSection('studyRoom', this)">👥 غرفة المذاكرة</button>
             <button class="nav-btn" id="navAiAssistant" onclick="showMainSection('aiAssistant', this)">🤖 المساعد الذكي AI</button>
             <button class="nav-btn" id="navProfile" onclick="openProfileWindow(this)">👤 الملف الشخصي</button>
+            <button class="nav-btn" id="navMessages" onclick="openPrivateMessages(this)">💬 الرسائل الخاصة</button>
 
             <button type="button" class="nav-btn" onclick="openExternalBridgeModal()" style="color:#a78bfa;">🌐 جسر دعوة وربط ID</button>
             <button type="button" class="nav-btn" onclick="openPrivacySecurityModal()" style="color:#38bdf8;">🛡️ الخصوصية والأمان</button>
@@ -940,6 +941,23 @@
                 </div>
             </div>
 
+            <div id="section-messages" class="main-section hidden">
+                <div class="pm-wrap">
+                    <aside class="pm-friends">
+                        <h3 class="pm-title">💬 الأصدقاء</h3>
+                        <div id="pmFriendList" class="pm-friend-list"></div>
+                    </aside>
+                    <section class="pm-chat">
+                        <div id="pmHeader" class="pm-header">اختر صديقاً لبدء المحادثة</div>
+                        <div id="pmMessages" class="pm-messages"></div>
+                        <div class="pm-input-row">
+                            <input id="pmInput" class="pm-input" type="text" maxlength="500" placeholder="اكتب رسالتك..." disabled>
+                            <button id="pmSend" class="word-tool-btn" type="button" disabled>إرسال</button>
+                        </div>
+                    </section>
+                </div>
+            </div>
+
             <div id="section-sharing" class="main-section hidden">
                 <div class="card">
                     <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
@@ -1534,6 +1552,7 @@
 
     <!-- ==================== ربط البحث بالـ ID والمزامنة السحابية لـ Firebase في كل النوافذ ==================== -->
     <script src="profile.js"></script>
+    <script src="private-chat.js"></script>
     
     <script src="firebase-auth.js"></script>
 
