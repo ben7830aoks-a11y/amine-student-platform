@@ -186,6 +186,7 @@
         moving._sx = e.clientX; moving._sy = e.clientY;
         fig.classList.add('is-moving');
         fig.style.opacity = '0.6';
+        fig.style.pointerEvents = 'none';
     }
 
     function caretFromPoint(x, y) {
@@ -206,11 +207,25 @@
         fig.classList.remove('is-moving');
         fig.style.opacity = '';
         fig.style.transform = '';
+        fig.style.pointerEvents = '';
+        const ed = editor();
         const range = caretFromPoint(x, y);
-        if (!range || !editor().contains(range.startContainer)) return;
+        let anchor = null;
+        if (range && ed.contains(range.startContainer)) {
+            const n = range.startContainer;
+            const el = n.nodeType === 1 ? n : n.parentElement;
+            if (el && !el.closest('.note-img')) {
+                const cell = el.closest('td, th');
+                anchor = cell ? cell.closest('table') : el.closest('p, div, li, h1, h2, h3, blockquote');
+                if (anchor === ed) anchor = null;
+            }
+        }
+        if (!anchor || anchor === fig) return;   // released outside the text: stay where it was
         fig.remove();
-        range.insertNode(fig);
-        fig.after(document.createElement('p'));
+        if (anchor) anchor.after(fig); else ed.appendChild(fig);
+        const spacer = document.createElement('p');
+        spacer.innerHTML = '<br>';
+        fig.after(spacer);
         syncNote();
     }
 
