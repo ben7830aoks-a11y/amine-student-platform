@@ -214,6 +214,32 @@
         e.preventDefault();
     }
 
+    // Side-by-side placement: the element and a block share a row (flex).
+    const isRow = (n) => n && n.classList && n.classList.contains('note-row');
+
+    function placeBeside(el, target, side) {
+        const e = ed();
+        let row = isRow(target.parentElement) ? target.parentElement : null;
+        if (!row) {
+            row = document.createElement('div');
+            row.className = 'note-row';
+            target.before(row);
+            row.appendChild(target);
+        }
+        el.style.width = '42%';
+        el.dataset.w = '42';
+        if (side === 'left') row.insertBefore(el, target); else row.appendChild(el);
+        if (side === 'left' && el.nextElementSibling !== target) row.insertBefore(el, target);
+        return row;
+    }
+
+    function tidyRow(row) {
+        if (!row || !row.isConnected) return;
+        const kids = [...row.children];
+        if (kids.length === 1) row.replaceWith(kids[0]);
+        else if (kids.length === 0) row.remove();
+    }
+
     function finishDrag(x, y) {
         const { el, ghost } = drag;
         drag = null;
@@ -221,7 +247,29 @@
         el.classList.remove('drag-source');
         const e = ed();
         const er = e.getBoundingClientRect();
-        if (x < er.left - 60 || x > er.right + 60 || y < er.top - 40 || y > er.bottom + 40) return; // dropped outside: stay
+        if (x < er.left - 60 || x > er.right + 60 || y < er.top - 40 || y > er.bottom + 40) return; // outside: stay
+        const oldParent = el.parentElement;
+
+        // 1) beside a block? (near its left or right edge)
+        const hit = document.elementsFromPoint(x, y)
+            .find(n => e.contains(n) && n !== el && !el.contains(n) && !n.closest('.drag-ghost'));
+        const target = hit && hit.closest('p, div, li, h1, h2, h3, blockquote, table, figure, .note-img, .note-table-wrap');
+        const valid = target && e.contains(target) && target !== e && !target.classList.contains('note-row')
+            && !el.contains(target) && target !== el;
+        if (valid) {
+            const tr = target.getBoundingClientRect();
+            const edge = tr.width * 0.22;
+            const side = x < tr.left + edge ? 'left' : (x > tr.right - edge ? 'right' : null);
+            if (side) {
+                el.remove();
+                placeBeside(el, target, side);
+                tidyRow(oldParent && oldParent !== e ? oldParent : null);
+                syncNote();
+                return;
+            }
+        }
+
+        // 2) above or below a block (full width)
         const kids = [...e.children].filter(c => c !== el);
         let before = null;
         for (const k of kids) {
@@ -229,7 +277,13 @@
             if (y < kr.top + kr.height / 2) { before = k; break; }
         }
         el.remove();
+        if (oldParent && isRow(oldParent)) {
+            // it was beside a block; give it its full-row size again
+            el.style.width = el.classList.contains('note-table-wrap') ? '100%' : '60%';
+            el.dataset.w = el.classList.contains('note-table-wrap') ? '100' : '60';
+        }
         if (before) before.before(el); else e.appendChild(el);
+        if (oldParent && oldParent !== e) tidyRow(oldParent);
         spacerAfter(el);
         syncNote();
     }
