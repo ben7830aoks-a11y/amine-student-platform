@@ -238,6 +238,10 @@
             const v2 = document.createElement('script');
             v2.src = 'note-editor-v2.js';
             document.body.appendChild(v2);
+            // Last: the main AI window's send handler (overrides any older template handler).
+            const aiw = document.createElement('script');
+            aiw.src = 'ai-window.js';
+            v2.onload = () => document.body.appendChild(aiw);
         };
         document.body.appendChild(s);
     }
