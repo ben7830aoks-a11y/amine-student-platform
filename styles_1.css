@@ -852,3 +852,17 @@ body.bot-paused .bot-teacher-svg * { animation-play-state: paused !important; }
     .pm-friends { width: 100%; max-height: 160px; }
     .pm-chat { min-height: 340px; }
 }
+
+/* ==================== ساحة المعارك (الإصدار الجديد) ==================== */
+.ar2-wrap { max-width: 640px; margin: 0 auto; }
+.ar2-card { padding: 20px; border-radius: 16px; background: linear-gradient(180deg,#0f172a,#111c33); border: 1px solid rgba(148,163,184,0.2); color: #e2e8f0; }
+.ar2-title { font-size: 18px; margin-bottom: 6px; }
+.ar2-sub { font-size: 12px; color: #94a3b8; margin-bottom: 12px; }
+.ar2-sub-title { font-size: 14px; color: var(--accent, #38bdf8); margin: 16px 0 8px; }
+.ar2-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 8px; }
+.ar2-code { font-size: 13px; font-weight: 700; color: #fbbf24; }
+.ar2-input { flex: 1; min-width: 180px; padding: 9px 11px; border-radius: 8px; background: #020617; color: #fff; border: 1px solid rgba(148,163,184,0.3); }
+.ar2-list { display: flex; flex-direction: column; gap: 6px; }
+.ar2-item { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 9px 11px; border-radius: 10px; background: #020617; border: 1px solid rgba(148,163,184,0.2); font-size: 13px; }
+.ar2-empty { font-size: 12px; color: #94a3b8; }
+.ar2-status { margin-top: 12px; font-size: 13px; min-height: 18px; }
