@@ -1614,6 +1614,20 @@ ${sciCtx}`;
                 return cleanOut;
             };
 
+            // Send button of the AI section. It was referenced in index.html but never defined.
+            window.sendAiMessage = async function sendAiMessage() {
+                const input = document.getElementById("aiChatInput");
+                const q = String(input?.value || "").trim();
+                if (!q) return;
+                input.value = "";
+                appendAiBubble("aiChatMessages", "user", q);
+                if (window.Platform && !window.Platform.AI_PROXY_URL) {
+                    appendAiBubble("aiChatMessages", "ai", "المساعد الذكي غير مربوط بالنموذج بعد. أضف رابط الخادم الوسيط في platform-libs.js ليعمل.");
+                    return;
+                }
+                await window.askAiDirectEngine(q, "aiChatMessages");
+            };
+
             document.addEventListener("DOMContentLoaded", function () {
                 const aiInput = document.getElementById("aiChatInput");
                 const aiSection = document.getElementById("section-aiAssistant");
@@ -2099,7 +2113,9 @@ ${sciCtx}`;
                     snap.forEach((child) => {
                         const m = child.val() || {};
                         const item = document.createElement("div");
-                        item.style.cssText = "margin:6px 0; padding:8px 11px; border-radius:8px; background:rgba(15,23,42,0.85); border:1px solid rgba(148,163,184,0.2); font-size:13px; color:#e2e8f0;";
+                        // Own messages on the right, everyone else on the left (styled in styles_1.css).
+                        const mine = String(m.senderId || "") === String(getActor().id || "");
+                        item.className = "chat-msg " + (mine ? "chat-msg-user" : "chat-msg-other");
                         const header = document.createElement("div");
                         header.style.cssText = "font-size:11px; color:#38bdf8; font-weight:bold; margin-bottom:3px;";
                         header.textContent = `${m.senderName || "طالب"} (#${m.senderId || "?"})`;
