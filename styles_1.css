@@ -654,7 +654,7 @@ body.bot-paused .bot-teacher-svg * { animation-play-state: paused !important; }
     pointer-events: none !important;
     z-index: 9998;
     opacity: 0.78;
-    transform: rotate(-1deg) scale(1.02);
+    transform: none;
     box-shadow: 0 22px 50px rgba(0, 0, 0, 0.5);
     border-radius: 12px;
     margin: 0 !important;

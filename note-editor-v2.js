@@ -193,8 +193,8 @@
     // ---------- resize from a corner (images and tables) ----------
     let resizing = null;
     function beginResize(e, box, corner) {
-        const ebox = ed().getBoundingClientRect();
-        resizing = { box, corner, startX: e.clientX, startW: box.getBoundingClientRect().width, edW: ebox.width };
+        const edW = ed().clientWidth || ed().getBoundingClientRect().width;
+        resizing = { box, corner, startX: e.clientX, startW: box.getBoundingClientRect().width, edW };
         e.preventDefault();
     }
 
@@ -243,29 +243,38 @@
     // Free placement: an image or table can be dropped anywhere inside the page.
     // It is positioned absolutely: left in % of the page width, top in px.
     function finishDrag(x, y) {
-        const { el, ghost } = drag;
+        const { el, ghost, dx, dy } = drag;
         drag = null;
-        const gr = ghost.getBoundingClientRect();
         ghost.remove();
         el.classList.remove('drag-source');
         const e = ed();
         const er = e.getBoundingClientRect();
         if (x < er.left - 60 || x > er.right + 60 || y < er.top - 40 || y > er.bottom + 200) return; // outside: stay
 
+        // Where the ghost was released (the ghost is not scaled, so this is exact).
+        // Absolute children are measured from the editor's padding box, scrolled.
+        const originX = er.left + e.clientLeft;
+        const originY = er.top + e.clientTop;
+        const pageW = e.clientWidth || er.width;
+        const leftPx = x - dx - originX;
+        const topPx = y - dy - originY + e.scrollTop;
+
         const oldParent = el.parentElement;
         el.remove();
         if (oldParent && isRow(oldParent)) tidyRow(oldParent);
 
-        const leftPx = Math.max(0, Math.min(er.width - 40, gr.left - er.left));
-        const topPx = Math.max(0, gr.top - er.top);
         if (el.classList.contains('note-table-wrap') && parseFloat(el.style.width) >= 99) {
             el.style.width = '42%';
             el.dataset.w = '42';
         }
+        const widthPct = parseFloat(el.style.width) || 40;
+        const maxLeft = Math.max(0, 100 - widthPct);
+        const leftPct = Math.max(0, Math.min(maxLeft, leftPx / pageW * 100));
+
         el.classList.add('is-free');
         el.style.position = 'absolute';
-        el.style.left = (leftPx / er.width * 100).toFixed(2) + '%';
-        el.style.top = Math.round(topPx) + 'px';
+        el.style.left = leftPct.toFixed(2) + '%';
+        el.style.top = Math.max(0, Math.round(topPx)) + 'px';
         el.style.margin = '0';
         e.appendChild(el);
         syncNote();
