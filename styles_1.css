@@ -766,3 +766,37 @@ body.bot-paused .bot-teacher-svg * { animation-play-state: paused !important; }
     border: 1px solid var(--border, #334155);
     border-bottom-right-radius: 4px;
 }
+
+/* ==================== الملف الشخصي ==================== */
+.profile-card {
+    max-width: 640px;
+    margin: 0 auto;
+    padding: 22px;
+    border-radius: 16px;
+    background: linear-gradient(180deg, #0f172a, #111c33);
+    border: 1px solid rgba(148,163,184,0.2);
+    box-shadow: 0 20px 50px rgba(2,6,23,0.5);
+    color: #e2e8f0;
+}
+.profile-title { font-size: 18px; margin-bottom: 14px; }
+.profile-head { display: flex; align-items: center; gap: 14px; margin-bottom: 8px; }
+.profile-avatar-view {
+    width: 72px; height: 72px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 36px; background: rgba(56,189,248,0.12); border: 2px solid var(--accent, #38bdf8);
+}
+.profile-name { font-weight: 700; font-size: 16px; }
+.profile-meta { font-size: 12px; color: #94a3b8; }
+.profile-sub { font-size: 14px; margin: 16px 0 8px; color: var(--accent, #38bdf8); }
+.profile-avatar-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; margin-bottom: 10px; }
+.profile-avatar-choice {
+    font-size: 22px; padding: 8px; border-radius: 12px; cursor: pointer;
+    background: #020617; border: 1px solid rgba(148,163,184,0.25); color: #fff;
+}
+.profile-avatar-choice.selected { border-color: var(--accent, #38bdf8); box-shadow: 0 0 0 2px rgba(56,189,248,0.3); }
+.profile-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.profile-input {
+    flex: 1; min-width: 160px; padding: 9px 11px; border-radius: 8px;
+    background: #020617; color: #fff; border: 1px solid rgba(148,163,184,0.3); font-size: 13px;
+}
+.profile-status { margin-top: 12px; font-size: 13px; min-height: 18px; }
