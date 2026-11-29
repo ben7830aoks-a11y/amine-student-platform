@@ -67,21 +67,16 @@
         $('pmInput').disabled = false;
         $('pmSend').disabled = false;
 
+        // Create the conversation directly. Reading it first is denied by the rules
+        // before we are a member, and a failed create just means it already exists.
         try {
-            const convRef = d.ref('conversations/' + activeConvId);
-            const snap = await convRef.get();
-            if (!snap.exists()) {
-                await convRef.set({
-                    type: 'direct',
-                    createdBy: me(),
-                    createdAt: firebase.database.ServerValue.TIMESTAMP,
-                    members: { [me()]: true, [friend.uid]: true }
-                });
-            }
-        } catch (err) {
-            toast('تعذر فتح المحادثة: ' + ((err && err.code) || 'خطأ'), true);
-            return;
-        }
+            await d.ref('conversations/' + activeConvId).set({
+                type: 'direct',
+                createdBy: me(),
+                createdAt: firebase.database.ServerValue.TIMESTAMP,
+                members: { [me()]: true, [friend.uid]: true }
+            });
+        } catch (_) { /* already exists */ }
         listenMessages();
     }
 

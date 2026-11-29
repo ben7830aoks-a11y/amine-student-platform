@@ -3629,12 +3629,20 @@ ${sciCtx}`;
                 }
             } catch (_) {}
 
-            rtdb.ref(`friends/${me.uid || me.id}/${userObj.uid || userObj.id}`).set({
-                uid: userObj.uid || "",
-                id: userObj.id,
-                name: userObj.username,
-                addedAt: firebase.database.ServerValue.TIMESTAMP
-            }).catch(() => {});
+            if (!userObj.uid) {
+                if (typeof showToast === "function") showToast("تعذر إضافة الصديق: ابحث عنه بالـ ID من جديد", true);
+            } else {
+                rtdb.ref(`friends/${me.uid}/${userObj.uid}`).set({
+                    uid: userObj.uid,
+                    id: userObj.id,
+                    name: userObj.username,
+                    addedAt: firebase.database.ServerValue.TIMESTAMP
+                }).then(() => {
+                    if (typeof showToast === "function") showToast("تمت إضافة الصديق ✅");
+                }).catch((err) => {
+                    if (typeof showToast === "function") showToast("تعذر حفظ الصديق: " + ((err && err.code) || "خطأ"), true);
+                });
+            }
 
             if (typeof renderOnlineStudents === "function") {
                 renderOnlineStudents();
