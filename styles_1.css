@@ -662,3 +662,24 @@ body.bot-paused .bot-teacher-svg * { animation-play-state: paused !important; }
 }
 .drag-source { opacity: 0.25 !important; }
 .note-img.drag-source, .note-table-wrap.drag-source { outline: 2px dashed var(--accent, #38bdf8); outline-offset: 4px; }
+
+/* ==================== صف جانبي: صورة أو جدول بجانب نص ==================== */
+.note-row {
+    display: flex;
+    gap: 14px;
+    align-items: flex-start;
+    margin: 14px 0;
+}
+.note-row > * { min-width: 0; }
+.note-row > p, .note-row > div:not(.note-img):not(.note-table-wrap) { flex: 1 1 0; }
+.note-row > .note-img, .note-row > .note-table-wrap { flex: 0 0 auto; margin: 0; }
+@media (max-width: 640px) {
+    .note-row { flex-direction: column; }
+    .note-row > * { width: 100% !important; }
+}
+
+/* ==================== وضع حر: الصورة أو الجدول في أي مكان داخل الورقة ==================== */
+#wordRichEditor { position: relative; padding-bottom: 45vh; }
+.is-free { z-index: 3; }
+.note-img.is-free, .note-table-wrap.is-free { margin: 0; }
+.note-img.is-free { box-shadow: 0 8px 24px rgba(0,0,0,0.3); border-radius: 12px; }

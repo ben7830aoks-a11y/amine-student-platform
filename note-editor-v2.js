@@ -240,53 +240,60 @@
         else if (kids.length === 0) row.remove();
     }
 
+    // Free placement: an image or table can be dropped anywhere inside the page.
+    // It is positioned absolutely: left in % of the page width, top in px.
     function finishDrag(x, y) {
         const { el, ghost } = drag;
         drag = null;
+        const gr = ghost.getBoundingClientRect();
         ghost.remove();
         el.classList.remove('drag-source');
         const e = ed();
         const er = e.getBoundingClientRect();
-        if (x < er.left - 60 || x > er.right + 60 || y < er.top - 40 || y > er.bottom + 40) return; // outside: stay
+        if (x < er.left - 60 || x > er.right + 60 || y < er.top - 40 || y > er.bottom + 200) return; // outside: stay
+
         const oldParent = el.parentElement;
-
-        // 1) beside a block? (near its left or right edge)
-        const hit = document.elementsFromPoint(x, y)
-            .find(n => e.contains(n) && n !== el && !el.contains(n) && !n.closest('.drag-ghost'));
-        const target = hit && hit.closest('p, div, li, h1, h2, h3, blockquote, table, figure, .note-img, .note-table-wrap');
-        const valid = target && e.contains(target) && target !== e && !target.classList.contains('note-row')
-            && !el.contains(target) && target !== el;
-        if (valid) {
-            const tr = target.getBoundingClientRect();
-            const edge = tr.width * 0.22;
-            const side = x < tr.left + edge ? 'left' : (x > tr.right - edge ? 'right' : null);
-            if (side) {
-                el.remove();
-                placeBeside(el, target, side);
-                tidyRow(oldParent && oldParent !== e ? oldParent : null);
-                syncNote();
-                return;
-            }
-        }
-
-        // 2) above or below a block (full width)
-        const kids = [...e.children].filter(c => c !== el);
-        let before = null;
-        for (const k of kids) {
-            const kr = k.getBoundingClientRect();
-            if (y < kr.top + kr.height / 2) { before = k; break; }
-        }
         el.remove();
-        if (oldParent && isRow(oldParent)) {
-            // it was beside a block; give it its full-row size again
-            el.style.width = el.classList.contains('note-table-wrap') ? '100%' : '60%';
-            el.dataset.w = el.classList.contains('note-table-wrap') ? '100' : '60';
+        if (oldParent && isRow(oldParent)) tidyRow(oldParent);
+
+        const leftPx = Math.max(0, Math.min(er.width - 40, gr.left - er.left));
+        const topPx = Math.max(0, gr.top - er.top);
+        if (el.classList.contains('note-table-wrap') && parseFloat(el.style.width) >= 99) {
+            el.style.width = '42%';
+            el.dataset.w = '42';
         }
+        el.classList.add('is-free');
+        el.style.position = 'absolute';
+        el.style.left = (leftPx / er.width * 100).toFixed(2) + '%';
+        el.style.top = Math.round(topPx) + 'px';
+        el.style.margin = '0';
+        e.appendChild(el);
+        syncNote();
+    }
+
+    // Double-click a free object to return it into the text flow (above or below a block).
+    function toFlow(el) {
+        const e = ed();
+        const top = el.getBoundingClientRect().top;
+        el.remove();
+        el.classList.remove('is-free');
+        el.style.position = '';
+        el.style.left = '';
+        el.style.top = '';
+        el.style.margin = '';
+        const before = [...e.children].find(k => {
+            const kr = k.getBoundingClientRect();
+            return top < kr.top + kr.height / 2;
+        });
         if (before) before.before(el); else e.appendChild(el);
-        if (oldParent && oldParent !== e) tidyRow(oldParent);
         spacerAfter(el);
         syncNote();
     }
+
+    document.addEventListener('dblclick', (e) => {
+        const el = e.target.closest && e.target.closest('.is-free');
+        if (el && ed() && ed().contains(el)) toFlow(el);
+    });
 
     // ---------- events (delegated, so saved notes keep working after a reload) ----------
     document.addEventListener('pointerdown', (e) => {
