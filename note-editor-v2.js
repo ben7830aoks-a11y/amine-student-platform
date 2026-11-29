@@ -1,67 +1,106 @@
 /* ==========================================================================
-   note-editor-v2.js
-   Notes editor upgrade:
-   - Table: a size picker (rows x columns), no fixed 3x3 table.
-   - Images: placed where the student chooses. Long-press an image to drag it
-     to a new place. Resize from any of the four corners (aspect ratio kept).
-   - The old left/right buttons and slider are hidden by CSS.
-   Loaded after app.js, so these replace the earlier handlers.
+   note-editor-v2.js  (rewritten)
+   Images and tables are placed as blocks in the note:
+   - Insert: at the cursor's block (or the end). Never depends on execCommand.
+   - Move: images by long-press; tables by their grip. A ghost follows the pointer,
+     and the element is dropped between blocks under the pointer.
+   - Resize: four corner handles for images and tables (aspect ratio kept).
+   - Table size picker and table line colour (black by default).
    ========================================================================== */
 (function () {
     const MAX_IMG_WIDTH = 1600;
+    const LONG_PRESS_MS = 450;
 
-    const editor = () => document.getElementById('wordRichEditor');
+    const ed = () => document.getElementById('wordRichEditor');
     const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const syncNote = () => { if (typeof updateCurrentNoteContent === 'function') updateCurrentNoteContent(); };
 
-    function syncNote() {
-        if (typeof updateCurrentNoteContent === 'function') updateCurrentNoteContent();
+    // ---------- selection tracking (the toolbar takes focus away from the editor) ----------
+    let lastRange = null;
+    document.addEventListener('selectionchange', () => {
+        const sel = window.getSelection();
+        const e = ed();
+        if (sel && sel.rangeCount && e && e.contains(sel.getRangeAt(0).commonAncestorContainer)) {
+            lastRange = sel.getRangeAt(0).cloneRange();
+        }
+    });
+
+    // The direct child of the editor that contains a node (the block to insert next to).
+    function topBlock(node) {
+        const e = ed();
+        let cur = node.nodeType === 1 ? node : node.parentElement;
+        while (cur && cur.parentElement && cur.parentElement !== e) cur = cur.parentElement;
+        return cur && cur.parentElement === e ? cur : null;
     }
 
-    // ---------- 1) Table with a chosen size ----------
+    function spacerAfter(node) {
+        const next = node.nextElementSibling;
+        if (next && next.tagName === 'P' && !next.textContent.trim()) return next;
+        const p = document.createElement('p');
+        p.innerHTML = '<br>';
+        node.after(p);
+        return p;
+    }
+
+    // Insert a block at the cursor (or at the end), then put the cursor after it.
+    function insertBlock(node) {
+        const e = ed();
+        if (!e) return;
+        const block = lastRange && e.contains(lastRange.startContainer) ? topBlock(lastRange.startContainer) : null;
+        if (block) block.after(node); else e.appendChild(node);
+        const sp = spacerAfter(node);
+        lastRange = document.createRange();
+        lastRange.setStart(sp, 0);
+        lastRange.collapse(true);
+        syncNote();
+    }
+
+    // ---------- table size picker ----------
     let picker = null;
+    const closePicker = () => { if (picker) { picker.remove(); picker = null; } };
 
-    function closePicker() { if (picker) { picker.remove(); picker = null; } }
-
-    function insertTable(rows, cols) {
-        const el = editor();
-        if (!el) return;
-        el.focus();
+    function tableWrapHtml(rows, cols) {
         const head = '<tr>' + Array.from({ length: cols }, (_, c) => `<th>عمود ${c + 1}</th>`).join('') + '</tr>';
         const body = Array.from({ length: rows - 1 }, () =>
-            '<tr>' + Array.from({ length: cols }, () => '<td><br></td>').join('') + '</tr>'
-        ).join('');
-        document.execCommand('insertHTML', false, `<table class="note-table"><thead>${head}</thead><tbody>${body}</tbody></table><p><br></p>`);
-        syncNote();
+            '<tr>' + Array.from({ length: cols }, () => '<td><br></td>').join('') + '</tr>').join('');
+        return `<div class="note-table-wrap" data-w="100" style="width:100%">`
+            + `<span class="nt-grip" contenteditable="false" title="اسحب لنقل الجدول">⠿ نقل</span>`
+            + `<table class="note-table" style="--tbl-line:#000000"><thead>${head}</thead><tbody>${body}</tbody></table>`
+            + ['tl', 'tr', 'bl', 'br'].map(c => `<span class="ni-h ni-${c}" contenteditable="false" data-corner="${c}"></span>`).join('')
+            + `</div>`;
+    }
+
+    function insertTable(rows, cols) {
+        const wrap = document.createElement('div');
+        wrap.innerHTML = tableWrapHtml(rows, cols);
+        insertBlock(wrap.firstElementChild);
     }
 
     function openTablePicker(anchor) {
         closePicker();
         picker = document.createElement('div');
         picker.className = 'note-table-picker';
-        const grid = document.createElement('div');
-        grid.className = 'ntp-grid';
         const label = document.createElement('div');
         label.className = 'ntp-label';
         label.textContent = 'اختر الحجم: 1 × 1';
+        const grid = document.createElement('div');
+        grid.className = 'ntp-grid';
         const N = 8;
         for (let r = 1; r <= N; r++) for (let c = 1; c <= N; c++) {
             const cell = document.createElement('span');
             cell.className = 'ntp-cell';
-            cell.dataset.r = r; cell.dataset.c = c;
             cell.onmouseenter = () => {
-                grid.querySelectorAll('.ntp-cell').forEach(x => {
-                    x.classList.toggle('on', +x.dataset.r <= r && +x.dataset.c <= c);
-                });
+                grid.querySelectorAll('.ntp-cell').forEach(x => x.classList.toggle('on', +x.dataset.r <= r && +x.dataset.c <= c));
                 label.textContent = `اختر الحجم: ${r} × ${c}`;
             };
+            cell.dataset.r = r; cell.dataset.c = c;
             cell.onclick = () => { closePicker(); insertTable(r, c); };
             grid.appendChild(cell);
         }
         const custom = document.createElement('div');
         custom.className = 'ntp-custom';
         custom.innerHTML = '<label>صفوف <input type="number" min="1" max="30" value="3"></label>'
-            + '<label>أعمدة <input type="number" min="1" max="12" value="3"></label>'
-            + '<button type="button">إدراج</button>';
+            + '<label>أعمدة <input type="number" min="1" max="12" value="3"></label><button type="button">إدراج</button>';
         custom.querySelector('button').onclick = () => {
             const [rIn, cIn] = custom.querySelectorAll('input');
             const r = Math.min(30, Math.max(1, parseInt(rIn.value, 10) || 3));
@@ -77,14 +116,13 @@
     }
 
     window.insertWordTable = function () {
-        const btn = document.querySelector('[onclick*="insertWordTable"]');
-        openTablePicker(btn || document.body);
+        openTablePicker(document.querySelector('[onclick*="insertWordTable"]') || document.body);
     };
-    document.addEventListener('click', (e) => {
+    document.addEventListener('pointerdown', (e) => {
         if (picker && !picker.contains(e.target) && !(e.target.closest && e.target.closest('[onclick*="insertWordTable"]'))) closePicker();
     });
 
-    // ---------- 2) Images: placed by the student, resized from corners ----------
+    // ---------- images ----------
     function makeFigure(src, alt) {
         const fig = document.createElement('figure');
         fig.className = 'note-img';
@@ -92,8 +130,7 @@
         fig.dataset.w = '50';
         fig.style.width = '50%';
         fig.innerHTML = `<img src="${src}" alt="${esc(alt || '')}" draggable="false">`
-            + ['tl', 'tr', 'bl', 'br'].map(c => `<span class="ni-h ni-${c}" data-corner="${c}"></span>`).join('')
-            + '<figcaption class="ni-hint">اضغط مطولاً للنقل</figcaption>';
+            + ['tl', 'tr', 'bl', 'br'].map(c => `<span class="ni-h ni-${c}" data-corner="${c}"></span>`).join('');
         return fig;
     }
 
@@ -116,166 +153,142 @@
     window.handleNoteImageFilesSelected = async function (event) {
         const files = Array.from((event && event.target && event.target.files) || []).filter(f => f && f.type && f.type.startsWith('image/'));
         if (event && event.target) event.target.value = '';
-        const el = editor();
-        if (!el || !files.length) return;
-        el.focus();
+        if (!ed() || !files.length) return;
         for (const f of files) {
-            try {
-                const src = await fileToDataUrl(f);
-                document.execCommand('insertHTML', false, makeFigure(src, f.name).outerHTML);
-            } catch (_) { /* skip unreadable file */ }
+            try { insertBlock(makeFigure(await fileToDataUrl(f), f.name)); } catch (_) {}
         }
-        syncNote();
     };
 
-    // ---------- 3) Table line colour (black by default, changeable) ----------
-    let lastRange = null;
-    document.addEventListener('selectionchange', () => {
-        const sel = window.getSelection();
-        if (sel && sel.rangeCount) {
-            const r = sel.getRangeAt(0);
-            const ed = editor();
-            if (ed && ed.contains(r.commonAncestorContainer)) lastRange = r.cloneRange();
-        }
-    });
-
+    // ---------- table line colour (black by default) ----------
     function tableAtSelection() {
-        const node = lastRange && lastRange.commonAncestorContainer;
-        const el = node && (node.nodeType === 1 ? node : node.parentElement);
+        const n = lastRange && lastRange.commonAncestorContainer;
+        const el = n && (n.nodeType === 1 ? n : n.parentElement);
         return el ? el.closest('table.note-table') : null;
     }
-
-    function applyTableLineColor(color, allTables) {
-        const ed = editor();
-        if (!ed) return;
-        const targets = allTables ? ed.querySelectorAll('table.note-table') : [tableAtSelection()].filter(Boolean);
+    function applyTableLineColor(color, all) {
+        const e = ed();
+        if (!e) return;
+        const targets = all ? e.querySelectorAll('table.note-table') : [tableAtSelection()].filter(Boolean);
         if (!targets.length) {
-            if (typeof showToast === 'function') showToast('ضع المؤشر داخل الجدول أولاً، أو اختر "كل الجداول"');
+            if (typeof showToast === 'function') showToast('ضع المؤشر داخل الجدول، أو اختر "كل الجداول"');
             return;
         }
         targets.forEach(t => t.style.setProperty('--tbl-line', color));
         syncNote();
     }
-
     function addTableColorControl() {
         const tableBtn = document.querySelector('[onclick*="insertWordTable"]');
         if (!tableBtn || document.getElementById('tableLineColorWrap')) return;
         const wrap = document.createElement('span');
         wrap.id = 'tableLineColorWrap';
         wrap.className = 'table-line-color-wrap';
-        wrap.innerHTML = '<label title="لون خطوط الجدول">🎨 لون الجدول '
-            + '<input type="color" id="tableLineColor" value="#000000"></label>'
-            + '<button type="button" class="word-tool-btn" id="tableLineColorAll">كل الجداول</button>';
+        wrap.innerHTML = '<label title="لون خطوط الجدول">🎨 لون الجدول <input type="color" value="#000000"></label>'
+            + '<button type="button" class="word-tool-btn">كل الجداول</button>';
         tableBtn.after(wrap);
-        const input = wrap.querySelector('#tableLineColor');
+        const input = wrap.querySelector('input[type="color"]');
         input.addEventListener('input', () => applyTableLineColor(input.value, false));
-        wrap.querySelector('#tableLineColorAll').addEventListener('click', () => applyTableLineColor(input.value, true));
+        wrap.querySelector('button').addEventListener('click', () => applyTableLineColor(input.value, true));
     }
 
-    // Resize from a corner. The opposite corner stays in place; aspect ratio is kept.
-    let resizing = null, moving = null, pressTimer = null, pressFig = null;
-
-    function beginResize(e, fig, corner) {
-        const box = editor().getBoundingClientRect();
-        resizing = { fig, corner, startX: e.clientX, startW: fig.getBoundingClientRect().width, boxW: box.width };
+    // ---------- resize from a corner (images and tables) ----------
+    let resizing = null;
+    function beginResize(e, box, corner) {
+        const ebox = ed().getBoundingClientRect();
+        resizing = { box, corner, startX: e.clientX, startW: box.getBoundingClientRect().width, edW: ebox.width };
         e.preventDefault();
     }
 
-    function beginMove(e, fig) {
-        moving = fig;
-        moving._sx = e.clientX; moving._sy = e.clientY;
-        fig.classList.add('is-moving');
-        fig.style.opacity = '0.6';
-        fig.style.pointerEvents = 'none';
+    // ---------- moving: ghost follows the pointer, drop between blocks ----------
+    let drag = null, pressTimer = null, pressEl = null, pressX = 0, pressY = 0;
+
+    function startDrag(e, el) {
+        const r = el.getBoundingClientRect();
+        const ghost = el.cloneNode(true);
+        ghost.classList.add('drag-ghost');
+        ghost.style.width = r.width + 'px';
+        ghost.style.left = r.left + 'px';
+        ghost.style.top = r.top + 'px';
+        document.body.appendChild(ghost);
+        el.classList.add('drag-source');
+        drag = { el, ghost, dx: e.clientX - r.left, dy: e.clientY - r.top };
+        e.preventDefault();
     }
 
-    function caretFromPoint(x, y) {
-        if (document.caretRangeFromPoint) return document.caretRangeFromPoint(x, y);
-        if (document.caretPositionFromPoint) {
-            const p = document.caretPositionFromPoint(x, y);
-            if (!p) return null;
-            const r = document.createRange();
-            r.setStart(p.offsetNode, p.offset);
-            return r;
+    function finishDrag(x, y) {
+        const { el, ghost } = drag;
+        drag = null;
+        ghost.remove();
+        el.classList.remove('drag-source');
+        const e = ed();
+        const er = e.getBoundingClientRect();
+        if (x < er.left - 60 || x > er.right + 60 || y < er.top - 40 || y > er.bottom + 40) return; // dropped outside: stay
+        const kids = [...e.children].filter(c => c !== el);
+        let before = null;
+        for (const k of kids) {
+            const kr = k.getBoundingClientRect();
+            if (y < kr.top + kr.height / 2) { before = k; break; }
         }
-        return null;
-    }
-
-    function finishMove(x, y) {
-        const fig = moving;
-        moving = null;
-        fig.classList.remove('is-moving');
-        fig.style.opacity = '';
-        fig.style.transform = '';
-        fig.style.pointerEvents = '';
-        const ed = editor();
-        const range = caretFromPoint(x, y);
-        let anchor = null;
-        if (range && ed.contains(range.startContainer)) {
-            const n = range.startContainer;
-            const el = n.nodeType === 1 ? n : n.parentElement;
-            if (el && !el.closest('.note-img')) {
-                const cell = el.closest('td, th');
-                anchor = cell ? cell.closest('table') : el.closest('p, div, li, h1, h2, h3, blockquote');
-                if (anchor === ed) anchor = null;
-            }
-        }
-        if (!anchor || anchor === fig) return;   // released outside the text: stay where it was
-        fig.remove();
-        if (anchor) anchor.after(fig); else ed.appendChild(fig);
-        const spacer = document.createElement('p');
-        spacer.innerHTML = '<br>';
-        fig.after(spacer);
+        el.remove();
+        if (before) before.before(el); else e.appendChild(el);
+        spacerAfter(el);
         syncNote();
     }
 
+    // ---------- events (delegated, so saved notes keep working after a reload) ----------
     document.addEventListener('pointerdown', (e) => {
-        const ed = editor();
-        if (!ed || !ed.contains(e.target)) return;
+        const e0 = ed();
+        if (!e0 || !e0.contains(e.target)) return;
         const handle = e.target.closest && e.target.closest('.ni-h');
         if (handle) {
-            const fig = handle.closest('.note-img');
-            if (fig) beginResize(e, fig, handle.dataset.corner);
+            const box = handle.closest('.note-img, .note-table-wrap');
+            if (box) beginResize(e, box, handle.dataset.corner);
             return;
         }
+        const grip = e.target.closest && e.target.closest('.nt-grip');
+        if (grip) { startDrag(e, grip.closest('.note-table-wrap')); return; }
         const fig = e.target.closest && e.target.closest('.note-img');
         if (fig) {
-            pressFig = fig;
-            pressFig.dataset.px = e.clientX; pressFig.dataset.py = e.clientY;
+            pressEl = fig; pressX = e.clientX; pressY = e.clientY;
             clearTimeout(pressTimer);
-            pressTimer = setTimeout(() => { if (pressFig) beginMove(e, pressFig); }, 450);
+            pressTimer = setTimeout(() => { if (pressEl === fig) startDrag(e, fig); pressEl = null; }, LONG_PRESS_MS);
         }
     });
 
     document.addEventListener('pointermove', (e) => {
         if (resizing) {
-            const { fig, corner, startX, startW, boxW } = resizing;
-            const dx = e.clientX - startX;
-            const sign = corner.endsWith('r') ? 1 : -1;     // dragging the right side grows to the right
-            const pct = Math.max(15, Math.min(100, ((startW + sign * dx) / boxW) * 100));
-            fig.style.width = pct.toFixed(1) + '%';
-            fig.dataset.w = Math.round(pct);
+            const { box, corner, startX, startW, edW } = resizing;
+            const sign = corner.endsWith('r') ? 1 : -1;
+            const pct = Math.max(15, Math.min(100, ((startW + sign * (e.clientX - startX)) / edW) * 100));
+            box.style.width = pct.toFixed(1) + '%';
+            box.dataset.w = Math.round(pct);
             return;
         }
-        if (pressFig && !moving) {
-            const dx = e.clientX - (+pressFig.dataset.px || 0), dy = e.clientY - (+pressFig.dataset.py || 0);
-            if (Math.hypot(dx, dy) > 8) { clearTimeout(pressTimer); pressFig = null; }
+        if (drag) {
+            drag.ghost.style.left = (e.clientX - drag.dx) + 'px';
+            drag.ghost.style.top = (e.clientY - drag.dy) + 'px';
+            return;
         }
-        if (moving) {
-            moving.style.transform = `translate(${e.clientX - moving._sx}px, ${e.clientY - moving._sy}px)`;
+        if (pressEl && Math.hypot(e.clientX - pressX, e.clientY - pressY) > 8) {
+            clearTimeout(pressTimer);
+            pressEl = null;
         }
     });
 
     document.addEventListener('pointerup', (e) => {
         clearTimeout(pressTimer);
-        pressFig = null;
+        pressEl = null;
         if (resizing) { resizing = null; syncNote(); return; }
-        if (moving) { finishMove(e.clientX, e.clientY); }
+        if (drag) finishDrag(e.clientX, e.clientY);
     });
 
-    addTableColorControl();
-    // Keep the editor free of stray handles from earlier versions when a note is loaded.
+    document.addEventListener('contextmenu', (e) => {
+        if (e.target.closest && e.target.closest('.note-img, .nt-grip')) e.preventDefault();
+    });
+
+    // Remove stray handles left by older versions of the editor.
     new MutationObserver(() => {
         document.querySelectorAll('.img-side-resize-handle').forEach(h => h.remove());
     }).observe(document.body, { childList: true, subtree: true });
+
+    addTableColorControl();
 })();
