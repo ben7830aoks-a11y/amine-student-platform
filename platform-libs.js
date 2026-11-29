@@ -195,7 +195,7 @@
     };
 
     /* ---------- 9. AI requests through a server-side proxy (no keys in the browser) ---------- */
-    Platform.AI_PROXY_URL = ''; // e.g. https://your-worker.your-subdomain.workers.dev
+    Platform.AI_PROXY_URL = 'https://ai-proxy.amine-student.workers.dev';
     Platform.askAi = async function (prompt) {
         if (!Platform.AI_PROXY_URL) throw new Error('AI proxy URL not configured');
         const res = await fetch(Platform.AI_PROXY_URL, {
