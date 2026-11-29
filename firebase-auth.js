@@ -247,9 +247,7 @@
             aiw.src = 'ai-window.js';
             v2.onload = () => {
                 document.body.appendChild(aiw);
-                const pr = document.createElement('script');
-                pr.src = 'profile.js';
-                aiw.onload = () => document.body.appendChild(pr);
+
             };
         };
         document.body.appendChild(s);
