@@ -98,6 +98,7 @@
         if (registering) return; // profile is still being written
         if (!user) {
             window.currentUser = null;
+            try { currentUser = null; } catch (_) {}
             showApp(false);
             return;
         }
@@ -148,6 +149,9 @@
             toast('تعذّر قراءة رقمك الدراسي، أعد تحميل الصفحة');
         }
         window.currentUser = { uid: user.uid, id: studentId, username, gender, email: user.email || '' };
+        // The app reads the bare `currentUser` declared in state-i18n.js (a global let),
+        // which is a different binding from window.currentUser. Set both.
+        try { currentUser = window.currentUser; } catch (_) {}
         // The bot teacher is drawn as a man or a woman depending on the account's gender.
         document.body.dataset.gender = gender === 'female' ? 'female' : 'male';
         const nameEl = document.getElementById('navUsername');
@@ -241,7 +245,12 @@
             // Last: the main AI window's send handler (overrides any older template handler).
             const aiw = document.createElement('script');
             aiw.src = 'ai-window.js';
-            v2.onload = () => document.body.appendChild(aiw);
+            v2.onload = () => {
+                document.body.appendChild(aiw);
+                const pr = document.createElement('script');
+                pr.src = 'profile.js';
+                aiw.onload = () => document.body.appendChild(pr);
+            };
         };
         document.body.appendChild(s);
     }
