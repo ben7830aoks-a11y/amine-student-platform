@@ -683,3 +683,32 @@ body.bot-paused .bot-teacher-svg * { animation-play-state: paused !important; }
 .is-free { z-index: 3; }
 .note-img.is-free, .note-table-wrap.is-free { margin: 0; }
 .note-img.is-free { box-shadow: 0 8px 24px rgba(0,0,0,0.3); border-radius: 12px; }
+
+/* ==================== المعلم بصورة مرسومة بخلفية شفافة ==================== */
+.bot-photo {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    display: block;
+    pointer-events: none;
+    user-select: none;
+    filter: drop-shadow(0 8px 14px rgba(0,0,0,0.38));
+    transform-origin: 50% 90%;
+}
+/* states: the whole figure reacts, since it is one image */
+.bot-thinking .bot-photo { animation: photoThink 1.8s ease-in-out infinite; }
+@keyframes photoThink { 0%,100% { transform: rotate(-2deg); } 50% { transform: rotate(-4deg) translateY(-2px); } }
+.bot-speaking .bot-photo { animation: photoSpeak 0.5s ease-in-out infinite; }
+@keyframes photoSpeak { 0%,100% { transform: scale(1); } 50% { transform: scale(1.02); } }
+.bot-nod .bot-photo { animation: photoNod 0.7s ease-in-out 2; }
+@keyframes photoNod { 0%,100% { transform: rotate(0deg); } 50% { transform: rotate(3deg) translateY(2px); } }
+.bot-error .bot-photo { animation: photoShake 0.4s ease-in-out 4; }
+@keyframes photoShake { 0%,100% { transform: rotate(0deg); } 25% { transform: rotate(-3deg); } 75% { transform: rotate(3deg); } }
+/* walking: a small step rhythm */
+.floating-bot-wrapper.bot-walking .bot-photo { animation: photoStep 0.5s ease-in-out infinite; }
+@keyframes photoStep { 0%,100% { transform: translateY(0) rotate(-1deg); } 50% { transform: translateY(-3px) rotate(1deg); } }
+.floating-bot-wrapper.face-left .bot-photo { transform: scaleX(-1); }
+@media (prefers-reduced-motion: reduce) {
+    .bot-photo, .bot-thinking .bot-photo, .bot-speaking .bot-photo, .bot-nod .bot-photo,
+    .bot-error .bot-photo, .floating-bot-wrapper.bot-walking .bot-photo { animation: none !important; }
+}
