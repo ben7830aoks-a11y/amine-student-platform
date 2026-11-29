@@ -3055,7 +3055,7 @@ ${sciCtx}`;
                     attachBattleRoomSyncListeners(code);
                     publishBattleStateNow();
 
-                    window.resolveUidByStudentId(targetId).then((tUid) => {
+                    ensureBattleRoom(code, roomName).then(() => window.resolveUidByStudentId(targetId)).then((tUid) => {
                         if (!tUid) throw new Error("unregistered");
                         return rtdb.ref(`public/invites/${tUid}`).push().set({
                             fromId: me.id,
@@ -3502,6 +3502,22 @@ ${sciCtx}`;
             }
         }
 
+        // Make sure the battle room exists and is owned by this host, before any invite points to it.
+        // Without this, guests could accept an invite to a room with no owner, and the host could
+        // never publish its state (the rules only let the owner write).
+        async function ensureBattleRoom(code, roomName) {
+            if (!rtdb || !code) throw new Error("no-room");
+            const me = getMe();
+            await rtdb.ref(`public/battles/${code}`).update({
+                roomCode: code,
+                roomName: roomName || `غرفة #${code}`,
+                hostId: me.id,
+                hostName: me.name,
+                hostUid: me.uid || "",
+                updatedAt: firebase.database.ServerValue.TIMESTAMP
+            });
+        }
+
         async function sendCloudInviteToId(rawTargetId, roomCodeOverride, roomNameOverride) {
             const targetId = normId(rawTargetId);
             const me = getMe();
@@ -3523,6 +3539,7 @@ ${sciCtx}`;
                 return false;
             }
             try {
+                await ensureBattleRoom(code, roomName);
                 await rtdb.ref(`public/invites/${tUid}`).push().set({
                     fromId: me.id,
                     fromUid: me.uid || "",
