@@ -82,11 +82,24 @@
         }
     };
 
+    // Translates every element whose id matches a key in the i18n dictionary (state-i18n.js).
+    function applyLanguage(lang) {
+        const dict = (typeof i18n !== 'undefined' && i18n[lang]) ? i18n[lang] : null;
+        if (!dict) return;
+        document.documentElement.lang = lang;
+        document.documentElement.dir = dict.dir || (lang === 'ar' ? 'rtl' : 'ltr');
+        if (dict.pageTitle) document.title = dict.pageTitle;
+        Object.keys(dict).forEach(key => {
+            const el = document.getElementById(key);
+            if (el && typeof dict[key] === 'string' && el.children.length === 0) el.textContent = dict[key];
+        });
+    }
+
     window.saveProfileLanguage = function saveProfileLanguage() {
         const lang = $('profileLangSelect')?.value || 'ar';
         localStorage.setItem(LANG_KEY, lang);
-        if (typeof window.applyAppLanguage === 'function') window.applyAppLanguage(lang);
-        status('تم حفظ اللغة. قد تحتاج إلى إعادة تحميل الصفحة لتطبيقها بالكامل.');
+        applyLanguage(lang);
+        status('تم حفظ اللغة وتطبيقها ✅');
     };
 
     window.changeProfilePassword = async function changeProfilePassword() {
@@ -111,7 +124,10 @@
     };
 
     // Keep the sidebar avatar in sync once the user signs in.
-    window.addEventListener('load', () => setTimeout(() => {
-        if (uid()) loadProfile();
-    }, 2500));
+    // Re-apply the saved language after the app finishes its own startup (it may reset it).
+    const applySaved = () => { const l = localStorage.getItem(LANG_KEY); if (l) applyLanguage(l); };
+    window.addEventListener('load', () => {
+        setTimeout(() => { applySaved(); if (uid()) loadProfile(); }, 2500);
+        setTimeout(applySaved, 6000);
+    });
 })();
