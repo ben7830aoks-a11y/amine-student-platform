@@ -878,3 +878,9 @@ body.bot-paused .bot-teacher-svg * { animation-play-state: paused !important; }
 .ar2-opt.wrong { border-color: #ef4444; color: #f87171; }
 .ar2-scores { margin-top: 10px; font-size: 13px; color: #cbd5e1; }
 @media (max-width: 640px) { .ar2-options { grid-template-columns: 1fr; } }
+
+/* ==================== الغروبات ==================== */
+.pm-col { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
+.pm-admin { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 10px 12px; border-bottom: 1px solid rgba(148,163,184,0.2); }
+.pm-admin .pm-input { flex: 1; min-width: 160px; }
+.pm-admin .pm-friend-list { width: 100%; }

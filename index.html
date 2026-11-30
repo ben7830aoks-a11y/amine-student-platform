@@ -137,6 +137,7 @@
             <button class="nav-btn" id="navAiAssistant" onclick="showMainSection('aiAssistant', this)">🤖 المساعد الذكي AI</button>
             <button class="nav-btn" id="navProfile" onclick="openProfileWindow(this)">👤 الملف الشخصي</button>
             <button class="nav-btn" id="navMessages" onclick="openPrivateMessages(this)">💬 الرسائل الخاصة</button>
+            <button class="nav-btn" id="navGroups" onclick="openGroups(this)">👥 الغروبات</button>
 
             <button type="button" class="nav-btn" onclick="openExternalBridgeModal()" style="color:#a78bfa;">🌐 جسر دعوة وربط ID</button>
             <button type="button" class="nav-btn" onclick="openPrivacySecurityModal()" style="color:#38bdf8;">🛡️ الخصوصية والأمان</button>
@@ -819,6 +820,36 @@
                 </div>
             </div>
 
+            <div id="section-groups" class="main-section hidden">
+                <div class="pm-wrap">
+                    <aside class="pm-friends">
+                        <h3 class="pm-title">➕ إنشاء غروب</h3>
+                        <div class="pm-col">
+                            <input id="grpName" class="pm-input" maxlength="60" placeholder="اسم الغروب">
+                            <button type="button" class="word-tool-btn" onclick="grpCreate()">إنشاء</button>
+                        </div>
+                        <h3 class="pm-title">📨 دعوات الغروبات</h3>
+                        <div id="grpInvites" class="pm-friend-list"></div>
+                        <h3 class="pm-title">📚 غروباتي</h3>
+                        <div id="grpList" class="pm-friend-list"></div>
+                    </aside>
+                    <section class="pm-chat">
+                        <div id="grpHeader" class="pm-header">اختر غروباً أو أنشئ واحداً</div>
+                        <div id="grpAdminBox" class="pm-admin hidden">
+                            <select id="grpInviteSelect" class="pm-input"></select>
+                            <button type="button" class="word-tool-btn" onclick="grpInvite()">دعوة</button>
+                            <div id="grpMembers" class="pm-friend-list"></div>
+                        </div>
+                        <div id="grpMessages" class="pm-messages"></div>
+                        <div class="pm-input-row">
+                            <input id="grpInput" class="pm-input" type="text" maxlength="500" placeholder="اكتب رسالة للغروب..." disabled>
+                            <button id="grpSend" class="word-tool-btn" type="button" disabled>إرسال</button>
+                        </div>
+                        <div id="grpStatus" class="ar2-status"></div>
+                    </section>
+                </div>
+            </div>
+
             <div id="section-sharing" class="main-section hidden">
                 <div class="card">
                     <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
@@ -1409,6 +1440,7 @@
 
     <!-- ==================== ربط البحث بالـ ID والمزامنة السحابية لـ Firebase في كل النوافذ ==================== -->
     <script src="profile.js"></script>
+    <script src="groups.js"></script>
     <script src="battle-v2.js"></script>
     <script src="private-chat.js"></script>
     
