@@ -190,6 +190,8 @@
         } catch (err) { gmsg('تعذر الإرسال: ' + errText(err), true); input.value = text; }
     }
 
+    window.grpAcceptInvite = acceptGroupInvite;
+
     window.openGroups = function (btnEl) {
         if (typeof showMainSection === 'function') showMainSection('groups', btnEl || $('navGroups'));
         else { document.querySelectorAll('.main-section').forEach(s => s.classList.add('hidden')); $('section-groups')?.classList.remove('hidden'); }

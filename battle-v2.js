@@ -268,6 +268,8 @@
         }, 500);
     }
 
+    window.ar2AcceptInvite = acceptInvite;
+
     window.openArenaV2 = function (btnEl) {
         if (typeof showMainSection === 'function') showMainSection('arena2', btnEl || $('navBattleArena'));
         else {
