@@ -132,7 +132,6 @@
 
             <button class="nav-btn active" id="navProjects" onclick="showMainSection('projects', this)">🚀 بناء مشاريع</button>
             <button class="nav-btn" id="navBattleArena" onclick="openArenaV2(this)">⚔️ ساحة المعارك</button>
-            <button class="nav-btn" id="navBattleLegacy" onclick="showMainSection('battleArena', this)">🧪 المعارك المتقدمة (1v1 حتى 4v4 والذكاء الاصطناعي)</button>
             <button class="nav-btn" id="navSharing" onclick="showMainSection('sharing', this)">🤝 مشاركة مشاريع</button>
             <button class="nav-btn" id="navStudyRoom" onclick="showMainSection('studyRoom', this)">👥 غرفة المذاكرة</button>
             <button class="nav-btn" id="navAiAssistant" onclick="showMainSection('aiAssistant', this)">🤖 المساعد الذكي AI</button>
@@ -726,185 +725,7 @@
             </div>
 
             <!-- قسم ساحة المعارك -->
-            <div id="section-battleArena" class="main-section hidden">
-                <div class="card">
-                    <div class="battle-arena-switcher">
-                        <button type="button" class="arena-tab-btn active-arena-tab" id="arenaTabClassic" onclick="switchArenaMode('classic')">⚔️ المعارك المعرفية (1v1 - 4v4)</button>
-                        <button type="button" class="arena-tab-btn" id="arenaTabAiVsAi" onclick="switchArenaMode('aiVsAi')">🧠 معركة AI ضد AI (إنتاج بحث/مصدر)</button>
-                    </div>
-
-                    <div id="classicBattlePanel">
-                        <div class="battle-toolbar">
-                            <div>
-                                <h3 style="font-size:20px; color:var(--accent); margin-bottom:4px;">⚔️ ساحة المعارك المعرفية (1v1 / 2v2 / 3v3 / 4v4)</h3>
-                                <p style="font-size:13px; color:#94a3b8;">أنشئ غرفة معركة، حدد عدد الجولات، أضف متنافسين بالاسم أو الـ ID أو أرسل لهم دعوة حية.</p>
-                            </div>
-                            <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
-                                <button type="button" onclick="openExternalBridgeModal()" style="background:#0284c7; color:#fff; border:none; padding:10px 14px; border-radius:8px; cursor:pointer; font-size:12px; font-weight:bold;">🌐 ربط ID ودعوة</button>
-                                <button type="button" onclick="openCreateBattleRoomModal()" style="background:#8b5cf6; color:#fff; border:none; padding:10px 14px; border-radius:8px; cursor:pointer; font-size:12px; font-weight:bold;">🏠 إنشاء غرفة</button>
-                                <button type="button" onclick="openAddCompetitorModal()" style="background:var(--primary); color:#fff; border:none; padding:10px 14px; border-radius:8px; cursor:pointer; font-size:12px; font-weight:bold;">➕ إضافة متنافس</button>
-                                <select id="battleRoundsSelect" onchange="updateRoundsFromBar()" style="padding:9px 10px; background:var(--bg-dark); color:#fff; border:1px solid var(--border); border-radius:8px; font-size:12px; font-weight:bold;">
-                                    <option value="2">2 جولات</option>
-                                    <option value="3" selected>3 جولات</option>
-                                    <option value="4">4 جولات</option>
-                                    <option value="5">5 جولات</option>
-                                </select>
-                                <select id="battleDomainSelect" style="padding:9px 12px; background:var(--bg-dark); color:#fff; border:1px solid var(--border); border-radius:8px; font-size:13px; font-weight:bold;">
-                                    <option value="programming">💻 برمجة</option>
-                                    <option value="math">📐 رياضيات</option>
-                                    <option value="mixed">⚡ مزيج برمجة ورياضيات</option>
-                                </select>
-                                <button type="button" class="btn" onclick="startNewBattle()" style="width:auto; background:#10b981; padding:10px 18px; font-size:13px;">🔥 ابدأ المعركة</button>
-                            </div>
-                        </div>
-
-                        <div class="battle-room-banner">
-                            <div>
-                                <span style="color:var(--accent); font-weight:bold;">🏠 الغرفة الحالية:</span>
-                                <strong id="battleRoomNameDisplay">غرفة التحدي السريع</strong>
-                                <span id="battleRoomCodeBadge" class="player-id-pill">#ROOM-101</span>
-                                <span id="battleRoundsBadge" class="player-id-pill" style="color:#fbbf24;">3 جولات</span>
-                            </div>
-                            <div style="font-size:12px; color:#cbd5e1;">
-                                النمط: <strong id="battleModeLabel" style="color:#fbbf24;">1 vs 1</strong>
-                            </div>
-                        </div>
-
-                        <div class="battle-mode-selector">
-                            <button type="button" class="battle-mode-btn active-mode" id="modeBtn1v1" onclick="selectBattleSize(1)">⚡ 1 vs 1 (فردية)</button>
-                            <button type="button" class="battle-mode-btn" id="modeBtn2v2" onclick="selectBattleSize(2)">⚔️ 2 vs 2 (ثنائية)</button>
-                            <button type="button" class="battle-mode-btn" id="modeBtn3v3" onclick="selectBattleSize(3)">🛡️ 3 vs 3 (ثلاثية)</button>
-                            <button type="button" class="battle-mode-btn" id="modeBtn4v4" onclick="selectBattleSize(4)">👑 4 vs 4 (رباعية)</button>
-                        </div>
-
-                        <div class="battle-teams-grid">
-                            <div class="team-box team-a">
-                                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-                                    <strong style="color:#38bdf8; font-size:15px;">🔵 فريقك (Alpha)</strong>
-                                    <span id="teamAScoreBadge" style="background:rgba(56,189,248,0.18); color:#38bdf8; padding:3px 10px; border-radius:12px; font-size:12px; font-weight:bold;">0 نقطة</span>
-                                </div>
-                                <div id="teamAPlayersList"></div>
-                            </div>
-                            <div class="vs-badge">VS</div>
-                            <div class="team-box team-b">
-                                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-                                    <strong style="color:#fb7185; font-size:15px;">🔴 الفريق المنافس (Omega)</strong>
-                                    <span id="teamBScoreBadge" style="background:rgba(244,63,94,0.18); color:#fb7185; padding:3px 10px; border-radius:12px; font-size:12px; font-weight:bold;">0 نقطة</span>
-                                </div>
-                                <div id="teamBPlayersList"></div>
-                            </div>
-                        </div>
-
-                        <div id="battleActiveArea" class="battle-question-card hidden">
-                            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
-                                <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                                    <span class="referee-badge">🏛️ سؤال من المنصة</span>
-                                    <span id="battleRoundInfo" style="color:var(--accent); font-weight:bold; font-size:13px;">الجولة 1 / 3</span>
-                                </div>
-                                <span id="battleTimerBadge" style="background:rgba(251,191,36,0.18); color:#fbbf24; border:1px solid #fbbf24; padding:3px 10px; border-radius:12px; font-size:12px; font-weight:bold;">⏱️ 20 ثانية</span>
-                            </div>
-                            <div id="battleQuestionText" style="font-size:15px; font-weight:bold; color:#fff; line-height:1.6; white-space:pre-wrap;"></div>
-                            <div id="battleOptionsGrid" class="battle-options-grid"></div>
-                            <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:14px; align-items:center;">
-                                <button type="button" id="cantAnswerBtn" onclick="handleCantAnswerClick()" style="background:#ef4444; color:#fff; border:none; padding:9px 14px; border-radius:8px; cursor:pointer; font-size:12px; font-weight:bold;">🏳️ لا أستطيع الإجابة (عجز)</button>
-                            </div>
-                            <div id="battleRoundFeedback" style="margin-top:12px; font-size:13px; line-height:1.6;"></div>
-                            <div id="autoNextRoundBanner" class="auto-next-banner hidden"></div>
-                        </div>
-
-                        <div id="battleSummaryArea" class="hidden"></div>
-                    </div>
-
-                    <div id="aiVsAiBattlePanel" class="hidden">
-                        <div class="battle-toolbar">
-                            <div>
-                                <h3 style="font-size:20px; color:var(--accent); margin-bottom:4px;">🧠 معركة AI ضد AI — إضافة خصم بالـ ID</h3>
-                                <p style="font-size:13px; color:#94a3b8;">أضف ID الخصم لربط وكيله بمراجعه الخاصة، وتناظروا لتوليد بحث/مصدر موثق.</p>
-                            </div>
-                            <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
-                                <select id="aiBattleRoundsSelect" style="padding:9px 10px; background:var(--bg-dark); color:#fff; border:1px solid var(--border); border-radius:8px; font-size:12px; font-weight:bold;">
-                                    <option value="2">2 جولات</option>
-                                    <option value="3" selected>3 جولات</option>
-                                    <option value="4">4 جولات</option>
-                                    <option value="5">5 جولات</option>
-                                </select>
-                                <button type="button" class="btn" onclick="startAiVsAiBattle()" style="width:auto; background:#10b981; padding:10px 18px; font-size:13px;">⚡ بدء معركة الوكيلين</button>
-                            </div>
-                        </div>
-
-                        <div class="opponent-id-bar">
-                            <div class="opponent-id-controls">
-                                <span style="font-size:12px; font-weight:bold; color:#fbbf24;">🆔 إضافة خصم للمواجهة:</span>
-                                <input type="text" id="aiOpponentIdInput" class="opponent-id-input" placeholder="أدخل ID الخصم (مثال: #2045)" onkeypress="if(event.key==='Enter') addAiOpponentById()">
-                                <button type="button" class="add-opponent-id-btn" onclick="addAiOpponentById()">+ إضافة خصم</button>
-                                <button type="button" class="copy-mini-btn" onclick="sendLiveInviteToOpponent(document.getElementById('aiOpponentIdInput').value || activeAiOpponentId)">📩 إرسال دعوة حية</button>
-                            </div>
-                            <div id="aiOpponentLinkedBadge" class="opponent-linked-pill">الخصم المرتبط: #3109</div>
-                        </div>
-
-                        <div class="card" style="background:var(--bg-dark); padding:14px; margin-bottom:14px;">
-                            <div class="input-group" style="margin-bottom:0;">
-                                <label>🎯 القضية أو الإشكالية البحثية للمعركة</label>
-                                <input type="text" id="aiBattleTopicInput" value="ما أفضل نهج لهيكلة مشروع ويب تعليمي تفاعلي يجمع بين السرعة وقابلية التوسع؟">
-                            </div>
-                        </div>
-
-                        <div class="ai-fighters-grid">
-                            <div class="ai-fighter-card fighter-1">
-                                <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px;">
-                                    <strong style="color:#38bdf8; font-size:14px;">🤖 وكيلك الذكي (AI-Alpha)</strong>
-                                    <button type="button" onclick="loadCurrentNoteIntoAiSource(1)" style="background:rgba(56,189,248,0.15); color:#38bdf8; border:1px solid #38bdf8; padding:4px 8px; border-radius:6px; cursor:pointer; font-size:11px; font-weight:bold;">📥 سحب من ملاحظتي</button>
-                                </div>
-                                <div class="input-group" style="margin-bottom:8px;">
-                                    <label>اسم الوكيل / المنهج</label>
-                                    <input type="text" id="ai1NameInput" value="محرك الأدلة والتطبيق العملي">
-                                </div>
-                                <div class="input-group" style="margin-bottom:8px;">
-                                    <label>مراجعك الخاصة للوكيل الأول</label>
-                                    <textarea id="ai1SourcesInput" rows="4">المصدر 1: تقسيم الواجهة إلى وحدات مستقلة يقلل تعقيد الصيانة.
-المصدر 2: القياس المباشر للأداء يكشف عنق الزجاجة أسرع من الافتراض النظري.</textarea>
-                                </div>
-                                <div style="display:flex; justify-content:space-between; font-size:12px; color:#cbd5e1;">
-                                    <span>التحمل (HP): <strong id="ai1HpText" style="color:#38bdf8;">100</strong></span>
-                                    <span>النقاط: <strong id="ai1ScoreText">0</strong></span>
-                                </div>
-                                <div class="hp-bar-track"><div id="ai1HpBar" class="hp-bar-fill" style="width:100%; background:#38bdf8;"></div></div>
-                            </div>
-
-                            <div class="ai-fighter-card fighter-2">
-                                <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px;">
-                                    <strong style="color:#fbbf24; font-size:14px;">🦾 وكيل الخصم الذكي (<span id="aiOpponentDisplayTitle">ياسين قاسمي #3109</span>)</strong>
-                                    <button type="button" onclick="saveOpponentIdRefs()" style="background:rgba(245,158,11,0.16); color:#fbbf24; border:1px solid #f59e0b; padding:4px 8px; border-radius:6px; cursor:pointer; font-size:11px; font-weight:bold;">💾 حفظ مراجع هذا الـ ID</button>
-                                </div>
-                                <div class="input-group" style="margin-bottom:8px;">
-                                    <label>اسم وكيل الخصم / المنهج</label>
-                                    <input type="text" id="ai2NameInput" value="وكيل الخصم — ياسين قاسمي (#3109)">
-                                </div>
-                                <div class="input-group" style="margin-bottom:8px;">
-                                    <label>مراجع الخصم حسب الـ ID</label>
-                                    <textarea id="ai2SourcesInput" rows="4"></textarea>
-                                </div>
-                                <div style="display:flex; justify-content:space-between; font-size:12px; color:#cbd5e1;">
-                                    <span>التحمل (HP): <strong id="ai2HpText" style="color:#fbbf24;">100</strong></span>
-                                    <span>النقاط: <strong id="ai2ScoreText">0</strong></span>
-                                </div>
-                                <div class="hp-bar-track"><div id="ai2HpBar" class="hp-bar-fill" style="width:100%; background:#fbbf24;"></div></div>
-                            </div>
-                        </div>
-
-                        <div id="aiBattleLiveArea" class="battle-question-card hidden">
-                            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
-                                <span class="referee-badge">⚖️ مناظرة ذكاء اصطناعي ضد ذكاء اصطناعي</span>
-                                <span id="aiBattleRoundBadge" style="color:var(--accent); font-weight:bold; font-size:13px;">الجولة 1 / 3</span>
-                            </div>
-                            <div id="aiBattleTurnsFeed"></div>
-                            <div id="aiBattleAutoBanner" class="auto-next-banner hidden"></div>
-                        </div>
-
-                        <div id="aiBattleResearchResult" class="hidden"></div>
-                    </div>
-                </div>
-            </div>
+            
 
             <!-- قسم مشاركة مشاريع -->
             <div id="section-profile" class="main-section hidden">
@@ -1249,9 +1070,6 @@
             <button type="button" class="mobile-nav-item active" data-mnav="projects" onclick="jumpToSection('projects', 'calcGraph')">
                 <span class="m-icon">🔢</span><span>الآلة</span>
             </button>
-            <button type="button" class="mobile-nav-item" data-mnav="battleArena" onclick="jumpToSection('battleArena')">
-                <span class="m-icon">⚔️</span><span>المعارك</span>
-            </button>
             <button type="button" class="mobile-nav-item" data-mnav="notes" onclick="jumpToSection('projects', 'notes')">
                 <span class="m-icon">📝</span><span>الملاحظات</span>
             </button>
@@ -1548,7 +1366,6 @@
     <script src="win-notes.js"></script>
     <script src="note-pdf.js"></script>
     <script src="win-workshop.js"></script>
-    <script src="win-battle.js"></script>
     <script src="win-social-study.js"></script>
     <script src="win-ai-ocr.js"></script>
     <script src="shell-bot.js"></script>
