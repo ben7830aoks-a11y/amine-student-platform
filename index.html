@@ -119,6 +119,41 @@
         <aside class="sidebar">
             <div class="sidebar-header">
                 <div style="font-size:28px;" id="navAvatar">👨‍🎓</div>
+            <div class="nav-group">
+                <button type="button" class="nav-btn nav-group-btn">🎓 التعلم</button>
+                <div class="nav-group-items hidden">
+                    <button class="nav-btn active" id="navProjects" onclick="showMainSection('projects', this)">🚀 بناء مشاريع</button>
+                <button class="nav-btn" id="navAiAssistant" onclick="showMainSection('aiAssistant', this)">🤖 المساعد الذكي AI</button>
+                </div>
+            </div>
+            <div class="nav-group">
+                <button type="button" class="nav-btn nav-group-btn">👥 الاجتماعي</button>
+                <div class="nav-group-items hidden">
+                    <button class="nav-btn" id="navMessages" onclick="openPrivateMessages(this)">💬 الرسائل الخاصة</button>
+                <button class="nav-btn" id="navGroups" onclick="openGroups(this)">👥 الغروبات</button>
+                <button class="nav-btn" id="navStudyRoom" onclick="showMainSection('studyRoom', this)">👥 غرفة المذاكرة</button>
+                <button class="nav-btn" id="navSharing" onclick="showMainSection('sharing', this)">🤝 مشاركة مشاريع</button>
+                </div>
+            </div>
+            <div class="nav-group">
+                <button type="button" class="nav-btn nav-group-btn">⚔️ المعارك</button>
+                <div class="nav-group-items hidden">
+                    <button class="nav-btn" id="navBattleArena" onclick="openArenaV2(this)">⚔️ ساحة المعارك</button>
+                </div>
+            </div>
+            <div class="nav-group">
+                <button type="button" class="nav-btn nav-group-btn">⚙️ الحساب</button>
+                <div class="nav-group-items hidden">
+                    <button class="nav-btn" id="navProfile" onclick="openProfileWindow(this)">👤 الملف الشخصي</button>
+                <button type="button" class="nav-btn" onclick="openExternalBridgeModal()" style="color:#a78bfa;">🌐 جسر دعوة وربط ID</button>
+                <button type="button" class="nav-btn" id="botVisibilityNavBtn" onclick="toggleBotVisibility()" style="color:var(--accent);">🤖 إخفاء/إظهار الروبوت</button>
+                <button type="button" class="nav-btn" onclick="lockScreenNow()" style="color:#fbbf24;">🔒 قفل الشاشة</button>
+                <button type="button" class="nav-btn" onclick="openBackupModal()" style="color:#34d399;">💾 نسخة احتياطية</button>
+                <button type="button" class="nav-btn" onclick="openGuideModal()" style="color:#fbbf24;">🧭 دليل الطالب</button>
+                <button type="button" class="nav-btn" onclick="openPrivacySecurityModal()" style="color:#38bdf8;">🛡️ الخصوصية والأمان</button>
+                <button class="nav-btn" id="btnLogout" onclick="logout()" style="color:#ef4444; margin-top:auto;">🚪 خروج</button>
+                </div>
+            </div>
                 <h3 id="navUsername" class="sensitive-content" style="font-size:15px; margin-top:3px;">أمين</h3>
                 <span id="navUserIdentityId" style="font-size:11px; color:var(--accent); display:block; margin-top:4px;">ID: #1001</span>
             </div>
@@ -130,22 +165,22 @@
                 <span class="shortcut-kbd">Ctrl+K</span>
             </button>
 
-            <button class="nav-btn active" id="navProjects" onclick="showMainSection('projects', this)">🚀 بناء مشاريع</button>
-            <button class="nav-btn" id="navBattleArena" onclick="openArenaV2(this)">⚔️ ساحة المعارك</button>
-            <button class="nav-btn" id="navSharing" onclick="showMainSection('sharing', this)">🤝 مشاركة مشاريع</button>
-            <button class="nav-btn" id="navStudyRoom" onclick="showMainSection('studyRoom', this)">👥 غرفة المذاكرة</button>
-            <button class="nav-btn" id="navAiAssistant" onclick="showMainSection('aiAssistant', this)">🤖 المساعد الذكي AI</button>
-            <button class="nav-btn" id="navProfile" onclick="openProfileWindow(this)">👤 الملف الشخصي</button>
-            <button class="nav-btn" id="navMessages" onclick="openPrivateMessages(this)">💬 الرسائل الخاصة</button>
-            <button class="nav-btn" id="navGroups" onclick="openGroups(this)">👥 الغروبات</button>
+            
+            
+            
+            
+            
+            
+            
+            
 
-            <button type="button" class="nav-btn" onclick="openExternalBridgeModal()" style="color:#a78bfa;">🌐 جسر دعوة وربط ID</button>
-            <button type="button" class="nav-btn" onclick="openPrivacySecurityModal()" style="color:#38bdf8;">🛡️ الخصوصية والأمان</button>
-            <button type="button" class="nav-btn" onclick="lockScreenNow()" style="color:#fbbf24;">🔒 قفل الشاشة</button>
-            <button type="button" class="nav-btn" id="botVisibilityNavBtn" onclick="toggleBotVisibility()" style="color:var(--accent);">🤖 إخفاء/إظهار الروبوت</button>
-            <button type="button" class="nav-btn" onclick="openBackupModal()" style="color:#34d399;">💾 نسخة احتياطية</button>
-            <button type="button" class="nav-btn" onclick="openGuideModal()" style="color:#fbbf24;">🧭 دليل الطالب</button>
-            <button class="nav-btn" id="btnLogout" onclick="logout()" style="color:#ef4444; margin-top:auto;">🚪 خروج</button>
+            
+            
+            
+            
+            
+            
+            
         </aside>
 
         <main class="main-area">
@@ -1442,6 +1477,7 @@
     <script src="profile.js"></script>
     <script src="groups.js"></script>
     <script src="battle-v2.js"></script>
+    <script src="nav-hub.js"></script>
     <script src="invite-inbox.js"></script>
     <script src="private-chat.js"></script>
     
