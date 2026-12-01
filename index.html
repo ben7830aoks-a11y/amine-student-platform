@@ -145,7 +145,6 @@
                 <button type="button" class="nav-btn nav-group-btn">⚙️ الحساب</button>
                 <div class="nav-group-items hidden">
                     <button class="nav-btn" id="navProfile" onclick="openProfileWindow(this)">👤 الملف الشخصي</button>
-                <button type="button" class="nav-btn" onclick="openExternalBridgeModal()" style="color:#a78bfa;">🌐 جسر دعوة وربط ID</button>
                 <button type="button" class="nav-btn" id="botVisibilityNavBtn" onclick="toggleBotVisibility()" style="color:var(--accent);">🤖 إخفاء/إظهار الروبوت</button>
                 <button type="button" class="nav-btn" onclick="lockScreenNow()" style="color:#fbbf24;">🔒 قفل الشاشة</button>
                 <button type="button" class="nav-btn" onclick="openBackupModal()" style="color:#34d399;">💾 نسخة احتياطية</button>
@@ -159,11 +158,6 @@
             </div>
 
             <button type="button" class="install-pwa-btn" id="sidebarInstallPwaBtn" onclick="triggerPwaInstall()">📲 تثبيت التطبيق</button>
-
-            <button type="button" class="quick-jump-trigger" onclick="openCommandPalette()" title="بحث وانتقال سريع (Ctrl+K)">
-                <span>🔍 انتقال سريع...</span>
-                <span class="shortcut-kbd">Ctrl+K</span>
-            </button>
 
             
             
@@ -203,7 +197,6 @@
                 </div>
                 <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
                     <button type="button" onclick="triggerPwaInstall()" class="copy-mini-btn" style="border-color:#10b981; color:#34d399;">📲 تثبيت</button>
-                    <button type="button" onclick="openExternalBridgeModal()" class="copy-mini-btn">🌐 ربط ID ودعوة</button>
                     <button type="button" onclick="togglePrivacyMask()" id="topPrivacyMaskBtn" class="copy-mini-btn">🙈 إخفاء المحتوى</button>
                     <button type="button" onclick="copyTextToClipboard(currentUser ? currentUser.id : '#1001', 'تم نسخ معرّفك ID')" class="copy-mini-btn">📋 نسخ الـ ID</button>
                     <button type="button" onclick="dismissWelcomeBanner()" style="background:transparent; border:1px solid var(--border); color:#cbd5e1; padding:6px 10px; border-radius:7px; cursor:pointer; font-size:12px;">إخفاء ✕</button>
@@ -905,7 +898,6 @@
                             <p style="font-size:13px; color:#94a3b8;">ادرس مع زملائك، ابحث بالـ ID وأرسل دعوات أو شارك رابط الدعوة.</p>
                         </div>
                         <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                            <button type="button" class="copy-mini-btn" onclick="openExternalBridgeModal()">🌐 ربط ID ودعوة</button>
                             <button type="button" class="add-friend-btn" onclick="openAddFriendModal()">➕ إضافة / دعوة بالـ ID</button>
                             <div id="studyActiveCountBadge" style="background:var(--bg-dark); padding:8px 14px; border-radius:8px; border:1px solid #10b981; color:#10b981; font-size:13px; font-weight:bold;">
                                 🟢 3 طلاب نشطون الآن
