@@ -940,3 +940,17 @@ body.bot-paused .bot-teacher-svg * { animation-play-state: paused !important; }
 }
 .nav-hub-card:hover { border-color: var(--accent, #38bdf8); background: rgba(56,189,248,0.08); }
 @media (max-width: 480px) { .nav-hub-grid { grid-template-columns: 1fr; } }
+
+/* ==================== الهاتف: أقسام الشريط الجانبي تظهر كصف واحد قابل للتمرير ==================== */
+@media (max-width: 767px) {
+    .sidebar { flex-wrap: nowrap; overflow-x: auto; }
+    .sidebar .nav-group { display: flex; flex-direction: row; flex-wrap: nowrap; gap: 6px; width: auto; flex-shrink: 0; }
+    .sidebar .nav-group-btn { width: auto; flex-shrink: 0; white-space: nowrap; padding: 9px 12px; }
+    .sidebar .nav-group + .nav-group { margin-inline-start: 4px; }
+}
+
+/* ==================== الهاتف: الجرس لا يغطي الأزرار العلوية ==================== */
+@media (max-width: 767px) {
+    #invBell { top: auto; bottom: 96px; inset-inline-end: 12px; width: 42px; height: 42px; }
+    .inv-panel { top: auto; bottom: 150px; inset-inline-end: 8px; max-height: 50vh; }
+}
