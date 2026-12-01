@@ -984,3 +984,27 @@ body.bot-paused .bot-teacher-svg * { animation-play-state: paused !important; }
 .nav-tab-name { background: transparent; border: none; color: inherit; padding: 9px 12px; cursor: pointer; font-size: 13px; font-weight: 700; white-space: nowrap; }
 .nav-tab-close { background: transparent; border: none; color: var(--c-muted); cursor: pointer; font-size: 12px; padding: 4px 6px; border-radius: 6px; }
 .nav-tab-close:hover { color: var(--c-danger); background: rgba(239,68,68,0.1); }
+
+/* ==================== نافذة المحادثات والمذاكرة ==================== */
+.social-off { display: none !important; }
+.social-tabs { display: flex; gap: 6px; margin-bottom: 12px; flex-wrap: wrap; }
+.social-tab {
+    padding: 9px 14px; border-radius: 10px; cursor: pointer; font-size: 13px; font-weight: 700;
+    background: var(--c-surface); color: var(--c-muted); border: 1px solid var(--c-border);
+}
+.social-tab.active { color: #fff; background: var(--c-card); border-color: var(--c-accent); }
+.nav-hidden { display: none !important; }
+
+/* ==================== إخفاء الروبوت وإظهاره ==================== */
+.bot-hide-x {
+    position: absolute; top: -6px; inset-inline-start: -6px; z-index: 5;
+    width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--c-accent);
+    background: var(--c-bg); color: var(--c-text); font-size: 11px; cursor: pointer; line-height: 20px; padding: 0;
+}
+.bot-show-btn {
+    position: fixed; z-index: 90; top: 64px; inset-inline-end: 12px;
+    width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--c-accent);
+    background: var(--c-bg); color: var(--c-text); font-size: 20px; font-weight: 700; cursor: pointer; line-height: 30px; padding: 0;
+}
+.bot-show-btn.hidden { display: none !important; }
+@media (max-width: 767px) { .bot-show-btn { top: auto; bottom: 146px; } }

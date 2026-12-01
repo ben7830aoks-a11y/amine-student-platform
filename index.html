@@ -129,9 +129,10 @@
             <div class="nav-group">
                 <button type="button" class="nav-btn nav-group-btn">👥 الاجتماعي</button>
                 <div class="nav-group-items hidden">
-                    <button class="nav-btn" id="navMessages" onclick="openPrivateMessages(this)">💬 الرسائل الخاصة</button>
-                <button class="nav-btn" id="navGroups" onclick="openGroups(this)">👥 الغروبات</button>
-                <button class="nav-btn" id="navStudyRoom" onclick="showMainSection('studyRoom', this)">👥 غرفة المذاكرة</button>
+                    <button class="nav-btn nav-hidden" id="navMessages" onclick="openPrivateMessages(this)">💬 الرسائل الخاصة</button>
+                <button class="nav-btn nav-hidden" id="navGroups" onclick="openGroups(this)">👥 الغروبات</button>
+                <button class="nav-btn nav-hidden" id="navStudyRoom" onclick="showMainSection('studyRoom', this)">👥 غرفة المذاكرة</button>
+                <button class="nav-btn" id="navSocial" onclick="openSocialWindow(this)">💬 المحادثات والمذاكرة</button>
                 <button class="nav-btn" id="navSharing" onclick="showMainSection('sharing', this)">🤝 مشاركة مشاريع</button>
                 </div>
             </div>
@@ -1141,6 +1142,7 @@
 
         <!-- أيقونة الروبوت الذكي العائم المراقب -->
         <div id="floatingBotWrapper" class="floating-bot-wrapper">
+            <button type="button" id="botHideX" class="bot-hide-x" title="إخفاء الروبوت" onclick="toggleBotVisibility()">✕</button>
             <div id="botInspectorDrawer" class="bot-inspector-drawer hidden">
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
                     <strong style="color:var(--accent); font-size:14px;">🤖 مراقب النافذة الذكي</strong>
@@ -1469,6 +1471,7 @@
     <script src="profile.js"></script>
     <script src="groups.js"></script>
     <script src="battle-v2.js"></script>
+    <script src="nav-social.js"></script>
     <script src="nav-tabs.js"></script>
     <script src="nav-hub.js"></script>
     <script src="invite-inbox.js"></script>
