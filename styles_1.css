@@ -1034,3 +1034,6 @@ body.bot-paused .bot-teacher-svg * { animation-play-state: paused !important; }
 #authScreen .landing-features { text-align: start; }
 #authScreen .auth-container { margin-top: 0; }
 .auth-back { background: transparent; border: none; color: var(--c-accent, #38bdf8); cursor: pointer; font-size: 13px; font-weight: 700; margin-bottom: 10px; padding: 4px 0; }
+
+/* ==================== حالة المزامنة في الملاحظات ==================== */
+#wordAutoSaveIndicator { white-space: nowrap; }
