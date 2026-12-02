@@ -1,24 +1,23 @@
 /* ==========================================================================
    notes-sync.js
    Notes belong to the account:
-   - Each account has its own local cache: smartStudentNotes:{uid}.
-     Another account on the same device never sees these notes.
-   - The cloud copy lives in Firebase: userNotes/{uid}/{noteId}.
-   - Pull on sign-in and merge (newer copy wins; local-only notes are kept).
-   - After each change, only notes whose content changed are pushed.
+   - Per-account device cache: smartStudentNotes:{uid} (works offline).
+   - Cloud copy: userNotes/{uid}/{noteId}.
+   - "Synced" fingerprints are stored on the device. A note is uploaded whenever
+     its fingerprint differs from the stored one, so changes made offline (or when
+     the page was closed) are sent later, when the connection returns.
+   - Upload is triggered by: an edit, sign-in, the browser going online, and
+     the tab being hidden or closed.
    - Notes removed on this device are removed from the cloud too.
-   - The old shared key (smartStudentNotes) is moved to the first account
-     that signs in on this device, then removed.
    Not synced: the extracted text of PDF attachments (it stays on the device).
    ========================================================================== */
 (function () {
     const LEGACY_KEY = 'smartStudentNotes';
-    const SYNCED_PREFIX = 'ssp_synced_note_ids:';
-    const DEBOUNCE_MS = 1200;
+    const DEBOUNCE_MS = 600;
     let started = false;
     let timer = null;
     let busy = false;
-    const sigs = {};
+    let sigs = {};
 
     const $ = (id) => document.getElementById(id);
     const uid = () => (window.getCurrentUid ? window.getCurrentUid() : '');
@@ -26,27 +25,23 @@
     const keyOf = (id) => String(id).replace(/[.#$\[\]\/]/g, '_');
     const clean = (o) => JSON.parse(JSON.stringify(o));
     const localKey = () => LEGACY_KEY + ':' + uid();
-    const syncedKey = () => SYNCED_PREFIX + uid();
+    const sigsKey = () => 'ssp_note_sigs:' + uid();
+    const syncedKey = () => 'ssp_synced_note_ids:' + uid();
     const indicator = (text, bad) => {
         const el = $('wordAutoSaveIndicator');
         if (!el) return;
         el.textContent = text;
         el.style.color = bad ? '#f87171' : '';
     };
-    const syncedIds = () => { try { return JSON.parse(localStorage.getItem(syncedKey()) || '[]'); } catch (_) { return []; } };
-    const rememberIds = (a) => { try { localStorage.setItem(syncedKey(), JSON.stringify(a)); } catch (_) {} };
+    const readJson = (k, fallback) => { try { return JSON.parse(localStorage.getItem(k) || 'null') ?? fallback; } catch (_) { return fallback; } };
+    const writeJson = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) {} };
     const sigOf = (n) => JSON.stringify([n.title, n.content, n.htmlContent, n.attachments || [], n.paperTheme || '']);
 
-    // Write this account's notes only (never the shared key).
     function storeLocal() {
-        if (!uid()) return;
-        try { localStorage.setItem(localKey(), JSON.stringify(notesList)); } catch (_) {}
+        if (uid()) writeJson(localKey(), notesList);
     }
-
-    // Replace what the page holds with this account's notes from the device cache.
     function loadLocal() {
-        let list = [];
-        try { list = JSON.parse(localStorage.getItem(localKey()) || '[]'); } catch (_) {}
+        const list = readJson(localKey(), []);
         notesList = Array.isArray(list) ? list : [];
     }
 
@@ -57,47 +52,62 @@
         snap.forEach(c => {
             const cn = c.val() || {};
             const i = notesList.findIndex(n => keyOf(n.id) === c.key);
-            if (i < 0) notesList.push(Object.assign({}, cn, { id: cn.id != null ? cn.id : c.key }));
-            else if ((cn.updatedAt || 0) > (notesList[i].updatedAt || 0)) {
+            if (i < 0) {
+                const added = Object.assign({}, cn, { id: cn.id != null ? cn.id : c.key });
+                notesList.push(added);
+                sigs[keyOf(added.id)] = sigOf(added);          // came from the cloud: already synced
+            } else if ((cn.updatedAt || 0) > (notesList[i].updatedAt || 0)) {
                 notesList[i] = Object.assign({}, notesList[i], cn, { id: notesList[i].id });
+                sigs[keyOf(notesList[i].id)] = sigOf(notesList[i]);
             }
+            // a newer local copy is kept; its fingerprint differs, so it is uploaded below
         });
-        notesList.forEach(n => { sigs[keyOf(n.id)] = sigOf(n); });
         storeLocal();
-        indicator('☁️ الملاحظات متزامنة مع حسابك');
+        writeJson(sigsKey(), sigs);
     }
 
     async function push() {
         if (busy) { schedule(); return; }
         const d = db(); const u = uid();
         if (!d || !u) return;
+        if (navigator.onLine === false) { indicator('💾 محفوظة على الجهاز، ستُرفع عند عودة الإنترنت'); return; }
         busy = true;
         try {
             const now = new Set();
+            const jobs = [];
             let changed = false;
             for (const n of notesList) {
                 const k = keyOf(n.id);
                 now.add(k);
                 const sg = sigOf(n);
-                if (sigs[k] !== sg) {
-                    n.updatedAt = Date.now();
-                    changed = true;
-                    await d.ref('userNotes/' + u + '/' + k).set(clean(Object.assign({}, n, { id: String(n.id) })));
-                    sigs[k] = sg;
-                }
+                if (sigs[k] === sg) continue;
+                n.updatedAt = Date.now();
+                changed = true;
+                const payload = clean(Object.assign({}, n, { id: String(n.id) }));
+                const sgNow = sigOf(n);
+                jobs.push(d.ref('userNotes/' + u + '/' + k).set(payload).then(() => {
+                    sigs[k] = sgNow;
+                    writeJson(sigsKey(), sigs);
+                }));
             }
-            for (const k of syncedIds()) {
+            for (const k of readJson(syncedKey(), [])) {
                 if (!now.has(k)) {
-                    await d.ref('userNotes/' + u + '/' + k).remove().catch(() => {});
-                    delete sigs[k];
+                    jobs.push(d.ref('userNotes/' + u + '/' + k).remove().then(() => {
+                        delete sigs[k];
+                        writeJson(sigsKey(), sigs);
+                    }));
                 }
             }
-            rememberIds([...now]);
             if (changed) storeLocal();
+            if (jobs.length) {
+                indicator('⏳ جاري المزامنة...');
+                await Promise.all(jobs);
+            }
+            writeJson(syncedKey(), [...now]);
             indicator('☁️ تمت المزامنة');
         } catch (err) {
             console.error('[notes-sync]', err);
-            indicator('⚠️ تعذرت المزامنة (محفوظة محلياً)', true);
+            indicator('⚠️ تعذرت المزامنة، ستُعاد المحاولة', true);
         } finally {
             busy = false;
         }
@@ -110,7 +120,7 @@
 
     function start() {
         started = true;
-        // Move the old shared cache to this account (first sign-in on the device), then drop it.
+        // The old shared cache moves to the first account that signs in on this device.
         try {
             const legacy = localStorage.getItem(LEGACY_KEY);
             if (legacy !== null) {
@@ -119,14 +129,20 @@
             }
         } catch (_) {}
         loadLocal();
+        sigs = readJson(sigsKey(), {});
         window.saveNotesToStorage = function () {
             storeLocal();
             indicator('✓ محفوظ تلقائياً');
             if (started) schedule();
         };
+        const flush = () => { clearTimeout(timer); push(); };
+        document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); });
+        window.addEventListener('pagehide', flush);
+        window.addEventListener('online', schedule);
         pull().then(schedule).catch(err => {
             console.error('[notes-sync] pull', err);
             indicator('⚠️ تعذر جلب ملاحظاتك من الحساب', true);
+            schedule();
         });
     }
 
