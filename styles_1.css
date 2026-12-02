@@ -1037,3 +1037,24 @@ body.bot-paused .bot-teacher-svg * { animation-play-state: paused !important; }
 
 /* ==================== حالة المزامنة في الملاحظات ==================== */
 #wordAutoSaveIndicator { white-space: nowrap; }
+
+/* ==================== الاختبارات ==================== */
+.ex-wrap { max-width: 760px; margin: 0 auto; }
+.ex-filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.ex-select { flex: 1; min-width: 150px; padding: 10px; border-radius: 10px; background: var(--c-surface); color: var(--c-text); border: 1px solid var(--c-border); }
+.ex-status { font-size: 13px; min-height: 18px; margin-bottom: 8px; color: var(--c-success); }
+.ex-card { padding: 14px; margin-bottom: 10px; border-radius: 14px; background: var(--c-card); border: 1px solid var(--c-border); }
+.ex-q { font-weight: 700; margin-bottom: 8px; line-height: 1.7; }
+.ex-opt { display: block; padding: 8px 10px; margin: 4px 0; border-radius: 10px; background: var(--c-surface); border: 1px solid var(--c-border); cursor: pointer; font-size: 14px; }
+.ex-empty { padding: 20px; text-align: center; color: var(--c-muted); }
+.ex-finish { width: 100%; padding: 12px; border-radius: 12px; border: none; background: var(--c-success); color: #fff; font-size: 15px; font-weight: 700; cursor: pointer; margin: 6px 0 14px; }
+.ex-finish.hidden { display: none; }
+.ex-score { font-size: 18px; font-weight: 800; text-align: center; margin: 10px 0; color: var(--c-accent); }
+.ex-res { padding: 12px; margin-bottom: 8px; border-radius: 12px; font-size: 14px; line-height: 1.8; border: 1px solid var(--c-border); }
+.ex-res.ok { border-color: var(--c-success); }
+.ex-res.bad { border-color: var(--c-danger); }
+.ex-expl { color: var(--c-muted); margin-top: 4px; }
+.ex-unverified { color: #fbbf24; font-size: 12px; }
+.ex-add { margin-top: 16px; padding: 12px; border-radius: 14px; background: var(--c-card); border: 1px dashed var(--c-border); }
+.ex-add summary { cursor: pointer; font-weight: 700; color: var(--c-accent); }
+.ex-input { display: block; width: 100%; margin: 8px 0; padding: 9px; border-radius: 10px; background: var(--c-surface); color: var(--c-text); border: 1px solid var(--c-border); }
