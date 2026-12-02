@@ -1,19 +1,23 @@
 /* ==========================================================================
    notes-sync.js
-   Keeps the notes in Firebase, under the account: userNotes/{uid}/{noteId}.
-   - Local storage stays as a cache, so the notes still open offline.
-   - Pull on sign-in and merge (the newer copy wins; local-only notes are kept).
-   - After each change, only the notes whose content changed are pushed.
+   Notes belong to the account:
+   - Each account has its own local cache: smartStudentNotes:{uid}.
+     Another account on the same device never sees these notes.
+   - The cloud copy lives in Firebase: userNotes/{uid}/{noteId}.
+   - Pull on sign-in and merge (newer copy wins; local-only notes are kept).
+   - After each change, only notes whose content changed are pushed.
    - Notes removed on this device are removed from the cloud too.
+   - The old shared key (smartStudentNotes) is moved to the first account
+     that signs in on this device, then removed.
    Not synced: the extracted text of PDF attachments (it stays on the device).
    ========================================================================== */
 (function () {
-    const SYNCED_KEY = 'ssp_synced_note_ids';
+    const LEGACY_KEY = 'smartStudentNotes';
+    const SYNCED_PREFIX = 'ssp_synced_note_ids:';
     const DEBOUNCE_MS = 1200;
     let started = false;
     let timer = null;
     let busy = false;
-    let orig = null;
     const sigs = {};
 
     const $ = (id) => document.getElementById(id);
@@ -21,15 +25,30 @@
     const db = () => (typeof firebase !== 'undefined' && firebase.apps.length ? firebase.database() : null);
     const keyOf = (id) => String(id).replace(/[.#$\[\]\/]/g, '_');
     const clean = (o) => JSON.parse(JSON.stringify(o));
+    const localKey = () => LEGACY_KEY + ':' + uid();
+    const syncedKey = () => SYNCED_PREFIX + uid();
     const indicator = (text, bad) => {
         const el = $('wordAutoSaveIndicator');
         if (!el) return;
         el.textContent = text;
         el.style.color = bad ? '#f87171' : '';
     };
-    const syncedIds = () => { try { return JSON.parse(localStorage.getItem(SYNCED_KEY) || '[]'); } catch (_) { return []; } };
-    const rememberIds = (a) => { try { localStorage.setItem(SYNCED_KEY, JSON.stringify(a)); } catch (_) {} };
+    const syncedIds = () => { try { return JSON.parse(localStorage.getItem(syncedKey()) || '[]'); } catch (_) { return []; } };
+    const rememberIds = (a) => { try { localStorage.setItem(syncedKey(), JSON.stringify(a)); } catch (_) {} };
     const sigOf = (n) => JSON.stringify([n.title, n.content, n.htmlContent, n.attachments || [], n.paperTheme || '']);
+
+    // Write this account's notes only (never the shared key).
+    function storeLocal() {
+        if (!uid()) return;
+        try { localStorage.setItem(localKey(), JSON.stringify(notesList)); } catch (_) {}
+    }
+
+    // Replace what the page holds with this account's notes from the device cache.
+    function loadLocal() {
+        let list = [];
+        try { list = JSON.parse(localStorage.getItem(localKey()) || '[]'); } catch (_) {}
+        notesList = Array.isArray(list) ? list : [];
+    }
 
     async function pull() {
         const d = db(); const u = uid();
@@ -44,7 +63,7 @@
             }
         });
         notesList.forEach(n => { sigs[keyOf(n.id)] = sigOf(n); });
-        orig();
+        storeLocal();
         indicator('☁️ الملاحظات متزامنة مع حسابك');
     }
 
@@ -55,14 +74,14 @@
         busy = true;
         try {
             const now = new Set();
-            let changedLocal = false;
+            let changed = false;
             for (const n of notesList) {
                 const k = keyOf(n.id);
                 now.add(k);
                 const sg = sigOf(n);
                 if (sigs[k] !== sg) {
                     n.updatedAt = Date.now();
-                    changedLocal = true;
+                    changed = true;
                     await d.ref('userNotes/' + u + '/' + k).set(clean(Object.assign({}, n, { id: String(n.id) })));
                     sigs[k] = sg;
                 }
@@ -74,7 +93,7 @@
                 }
             }
             rememberIds([...now]);
-            if (changedLocal) orig();
+            if (changed) storeLocal();
             indicator('☁️ تمت المزامنة');
         } catch (err) {
             console.error('[notes-sync]', err);
@@ -91,9 +110,18 @@
 
     function start() {
         started = true;
-        orig = window.saveNotesToStorage;
+        // Move the old shared cache to this account (first sign-in on the device), then drop it.
+        try {
+            const legacy = localStorage.getItem(LEGACY_KEY);
+            if (legacy !== null) {
+                if (localStorage.getItem(localKey()) === null) localStorage.setItem(localKey(), legacy);
+                localStorage.removeItem(LEGACY_KEY);
+            }
+        } catch (_) {}
+        loadLocal();
         window.saveNotesToStorage = function () {
-            orig();
+            storeLocal();
+            indicator('✓ محفوظ تلقائياً');
             if (started) schedule();
         };
         pull().then(schedule).catch(err => {
@@ -104,9 +132,9 @@
 
     const poll = setInterval(() => {
         if (started) { clearInterval(poll); return; }
-        if (uid() && typeof notesList !== 'undefined' && typeof saveNotesToStorage === 'function' && db()) {
+        if (uid() && typeof notesList !== 'undefined' && db()) {
             clearInterval(poll);
             start();
         }
-    }, 1000);
+    }, 800);
 })();
