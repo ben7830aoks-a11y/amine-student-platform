@@ -72,7 +72,7 @@
     </div>
 
     <!-- شاشة الدخول -->
-    <div id="authScreen" class="auth-wrapper">
+    <div id="authScreen" class="auth-wrapper on-landing">
         <section class="landing-intro" aria-label="منصة الطالب الذكية">
             <h1 class="landing-title">منصة الطالب الذكية</h1>
             <p class="landing-lead">منصة مجانية للطلاب: ذاكر وحدك أو مع أصدقائك، واكتب ملاحظاتك بتنسيق احترافي، واشرح ملفات PDF بالذكاء الاصطناعي، واستعد للامتحانات بمعارك أسئلة ممتعة.</p>
@@ -84,7 +84,7 @@
                 <li>⚔️ معارك أسئلة 1 ضد 1 وفرق حتى 4 ضد 4</li>
             </ul>
             <p class="landing-lead landing-fr">Plateforme étudiante gratuite : calculatrice scientifique, bloc-notes intelligent avec IA, salles d’étude, discussions entre amis et batailles de questions.</p>
-            <button type="button" class="landing-cta" onclick="document.getElementById('loginEmail')?.focus()">ابدأ الآن · Commencer</button>
+            <button type="button" class="landing-cta" onclick="showLoginPage()">ابدأ الآن · Commencer</button>
         </section>
         <div class="lang-dropdown-wrapper">
             <button class="lang-toggle-btn" onclick="toggleLangMenu()">🌐</button>
@@ -96,6 +96,7 @@
         </div>
 
         <div class="auth-container">
+            <button type="button" class="auth-back" onclick="showLandingPage()">← العودة للتعريف</button>
             <div class="logo-icon" id="logoIcon">👨‍🎓</div>
             <h2 id="loginHeaderTitle">منصة الطالب الذكية</h2>
             <p id="loginSubTitle" style="color:#94a3b8; font-size:13px; margin: 5px 0 20px;">الآلة الحاسبة المتقدمة والرسوم البيانية</p>

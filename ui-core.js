@@ -61,3 +61,16 @@ function changeLanguage(lang) {
     const menu = document.getElementById('langMenu');
     if (menu) menu.classList.remove('show');
 }
+
+/* ---- two pages before sign-in: introduction, then the login page ---- */
+function showLoginPage() {
+    const a = document.getElementById('authScreen');
+    if (a) a.classList.remove('on-landing');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    setTimeout(() => document.getElementById('loginEmail')?.focus(), 50);
+}
+function showLandingPage() {
+    const a = document.getElementById('authScreen');
+    if (a) a.classList.add('on-landing');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+}
