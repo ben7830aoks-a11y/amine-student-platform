@@ -1024,4 +1024,23 @@ body.bot-paused .bot-teacher-svg * { animation-play-state: paused !important; }
     background: var(--c-primary, #2563eb); font-size: 15px; font-weight: 700;
 }
 .landing-cta:hover { filter: brightness(1.08); }
-#authScreen.auth-wrapper { flex-direction: column; justify-content: flex-start; padding-top: 28px; }
+
+/* ==================== شاشة الدخول: تعريف على اليمين، وتسجيل الدخول على اليسار ==================== */
+#authScreen.auth-wrapper {
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 410px);
+    gap: 32px; align-items: center; justify-content: center;
+    max-width: 1080px; margin: 0 auto; padding: 32px 20px; min-height: 100vh; box-sizing: border-box;
+}
+#authScreen .landing-intro { margin: 0; padding: 0; max-width: 100%; text-align: start; }
+#authScreen .landing-title { font-size: 30px; }
+#authScreen .landing-lead { text-align: start; }
+#authScreen .landing-features { text-align: start; }
+#authScreen .auth-container { margin-top: 0; }
+.landing-fr { text-align: start; }
+@media (max-width: 860px) {
+    #authScreen.auth-wrapper { grid-template-columns: minmax(0, 1fr); gap: 20px; padding: 20px 14px; }
+    #authScreen .landing-intro { text-align: center; }
+    #authScreen .landing-lead, #authScreen .landing-features { text-align: center; }
+    #authScreen .landing-features { text-align: start; }
+    .landing-title { font-size: 24px; }
+}
