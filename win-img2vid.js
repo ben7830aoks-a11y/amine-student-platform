@@ -859,14 +859,16 @@
           dropzone.addEventListener('drop', (e) => {
             const dt = e.dataTransfer;
             if (dt && dt.files) {
-              handleFiles(dt.files);
+              handleFiles(Array.from(dt.files));
             }
           });
 
           fileInput.addEventListener('change', (e) => {
-            if (e.target.files) {
-              handleFiles(e.target.files);
+            if (e.target.files && e.target.files.length) {
+              // Copy the selection first: clearing the input empties the live FileList on phones.
+              const picked = Array.from(e.target.files);
               e.target.value = '';
+              handleFiles(picked);
             }
           });
         }
