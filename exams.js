@@ -1,49 +1,44 @@
 /* ==========================================================================
-   exams.js  (الاختبارات)
-   - Filter: year, specialty, subject. Exercises: seed (checked by us) + student questions.
-   - "أنهيت" scores the exercise and reveals the answers and explanations.
-   - Student questions are solved by the AI (proxy) and marked as NOT verified.
-   Data: exercises/{year}/{spec}/{subject}/{id}
+   exams.js  (الاختبارات: تمارين كاملة تُصحَّح من صورة الحل المكتوب)
+   - Filters: year, specialty, subject.
+   - Each exercise has a statement and a teacher's solution (the correction key).
+   - The student photographs the handwritten work (up to 3 images).
+   - The AI reads the work, compares it with the key, and grades it out of 20.
+   Data: exercises/{year}/{spec}/{subject}/{id} and userExamResults/{uid}/{id}
    ========================================================================== */
 (function () {
     const SPECS = { info: 'إعلام آلي', math: 'رياضيات' };
     const SUBJECTS = { algebra: 'جبر', analysis: 'تحليل' };
     const YEARS = { y1: 'السنة الأولى', y2: 'السنة الثانية', y3: 'السنة الثالثة' };
+    const MAX_IMAGES = 3;
+    const MAX_SIDE = 1400;
 
-    // Seed questions (checked). Options are 4; answer is the index.
+    // Seed exercises (written and checked by us). The key is used for grading.
     const SEED = {
         y1: {
             math: {
-                algebra: [
-                    { q: 'ما بُعد الفضاء الشعاعي R³ على الحقل R؟', o: ['2', '3', '4', '6'], a: 1, e: 'أساس R³ يتكون من 3 متجهات مستقلة خطياً.' },
-                    { q: 'ما رتبة المصفوفة [[1, 2], [2, 4]]؟', o: ['1', '2', '0', '4'], a: 0, e: 'الصف الثاني ضعف الأول، فالرتبة 1.' },
-                    { q: 'كم عنصراً في الزمرة Z/6Z؟', o: ['4', '5', '6', '12'], a: 2, e: 'العناصر هي 0, 1, 2, 3, 4, 5.' },
-                    { q: 'حل النظام: x + y = 3 و x − y = 1', o: ['(2, 1)', '(1, 2)', '(3, 0)', '(0, 3)'], a: 0, e: 'بجمع المعادلتين: 2x = 4 إذن x = 2 و y = 1.' },
-                    { q: 'أي مجموعة ليست زمرة بعملية الجمع؟', o: ['Z', 'Q', 'N', 'R'], a: 2, e: 'في N لا يوجد معكوس جمعي للعدد 1.' }
-                ],
-                analysis: [
-                    { q: 'ما قيمة lim(x→0) sin(x)/x ؟', o: ['0', '1', '∞', '−1'], a: 1, e: 'هذه نهاية أساسية تساوي 1.' },
-                    { q: 'ما مشتقة x³؟', o: ['3x', 'x²', '3x²', 'x³/3'], a: 2, e: 'd/dx (x^n) = n·x^(n−1).' },
-                    { q: 'ما قيمة ∫ من 0 إلى 1 للدالة 2x dx ؟', o: ['0', '1', '2', '1/2'], a: 1, e: '[x²] من 0 إلى 1 = 1.' },
-                    { q: 'ما قيمة lim(x→∞) 1/x ؟', o: ['0', '1', '∞', '−∞'], a: 0, e: 'كلما كبر x اقترب الكسر من الصفر.' },
-                    { q: 'ما قيمة f′(2) للدالة f(x) = x² ؟', o: ['2', '4', '6', '8'], a: 1, e: 'f′(x) = 2x، إذن f′(2) = 4.' }
-                ]
+                algebra: [{
+                    id: 'm1a1', title: 'استقلال المتجهات',
+                    statement: 'في الفضاء R³ نعتبر المتجهات u = (1, 0, 1)، v = (0, 1, 1)، w = (1, 1, 2).\n1) أثبت أن المتجهات u و v و w مرتبطة خطياً.\n2) أوجد علاقة خطية غير تافهة بينها.',
+                    solution: 'w = u + v، إذن 1·u + 1·v − 1·w = 0 مع معاملات غير معدومة، فالمتجهات مرتبطة خطياً. العلاقة: u + v − w = 0.'
+                }],
+                analysis: [{
+                    id: 'm1n1', title: 'نهاية أساسية',
+                    statement: 'احسب النهاية: lim(x→0) sin(3x) / x، مع تبرير الخطوات.',
+                    solution: 'sin(3x)/x = 3 · sin(3x)/(3x)، وعندما x→0 يكون sin(3x)/(3x)→1، فالنهاية = 3.'
+                }]
             },
             info: {
-                algebra: [
-                    { q: 'كم عدد دوال البول على متغيرين؟', o: ['4', '8', '16', '32'], a: 2, e: 'عدد الدوال = 2^(2^2) = 16.' },
-                    { q: 'كم سطراً في جدول الحقيقة لثلاثة متغيرات منطقية؟', o: ['3', '6', '8', '9'], a: 2, e: 'عدد الصفوف = 2^3 = 8.' },
-                    { q: 'ما محدد المصفوفة [[2, 1], [1, 1]] ؟', o: ['1', '2', '3', '−1'], a: 0, e: '2·1 − 1·1 = 1.' },
-                    { q: 'ما بُعد Z₂³ كفضاء شعاعي على Z₂؟', o: ['2', '3', '6', '8'], a: 1, e: 'عدد عناصره 2³ = 8، فالبعد 3.' },
-                    { q: 'ما المعكوس الجمعي للعدد 3 في Z₅ ؟', o: ['1', '2', '3', '4'], a: 1, e: '3 + 2 = 5 ≡ 0 (mod 5).' }
-                ],
-                analysis: [
-                    { q: 'ما مجموع المتسلسلة 1 + 1/2 + 1/4 + ... ؟', o: ['1', '2', '3', '∞'], a: 1, e: 'مجموع متسلسلة هندسية أساسها 1/2 يساوي 1 / (1 − 1/2) = 2.' },
-                    { q: 'ما قيمة lim(n→∞) (1 + 1/n)^n ؟', o: ['1', 'e', '0', '∞'], a: 1, e: 'هذه النهاية تعريف للعدد e.' },
-                    { q: 'ما مشتقة ln(x) ؟', o: ['1/x', 'x', 'ln x', 'e^x'], a: 0, e: 'd/dx ln(x) = 1/x.' },
-                    { q: 'ما قيمة ∫ من 1 إلى e للدالة 1/x dx ؟', o: ['0', '1', 'e', 'ln e'], a: 1, e: '[ln x] من 1 إلى e = ln e − ln 1 = 1.' },
-                    { q: 'ما قيمة lim(x→0) (1 − cos x)/x² ؟', o: ['0', '1/2', '1', '∞'], a: 1, e: 'نهاية أساسية تساوي 1/2.' }
-                ]
+                algebra: [{
+                    id: 'i1a1', title: 'حساب في Z/5Z',
+                    statement: 'في الحلقة Z/5Z، حُلّ المعادلة 2x + 1 = 0 وبيّن خطوات الحل.',
+                    solution: '2x = −1 = 4 (mod 5)، وبما أن 2·2 = 4 فإن x = 2 (mod 5).'
+                }],
+                analysis: [{
+                    id: 'i1n1', title: 'تكامل بالتجزئة',
+                    statement: 'احسب التكامل: ∫ من 0 إلى 1 للدالة x·eˣ dx، باستعمال التجزئة.',
+                    solution: 'نضع u = x و dv = eˣ dx، فيكون التكامل = [x·eˣ − eˣ] من 0 إلى 1 = (e − e) − (0 − 1) = 1.'
+                }]
             }
         }
     };
@@ -52,10 +47,12 @@
     const uid = () => (window.getCurrentUid ? window.getCurrentUid() : '');
     const db = () => (typeof firebase !== 'undefined' && firebase.apps.length ? firebase.database() : null);
     const ts = () => firebase.database.ServerValue.TIMESTAMP;
-    const msg = (t, bad) => { const el = $('exStatus'); if (el) { el.textContent = t || ''; el.style.color = bad ? '#f87171' : '#34d399'; } };
     const esc = (s) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const msg = (t, bad) => { const el = $('exStatus'); if (el) { el.textContent = t || ''; el.style.color = bad ? '#f87171' : '#34d399'; } };
 
-    let current = [];   // items shown: { id, q, o, a, e, verified, aiSolved }
+    let items = [];
+    let openId = null;
+    let shots = {};   // exId -> [{ mime, data, url }]
 
     function fill(sel, map) {
         const el = $(sel); if (!el) return;
@@ -63,100 +60,140 @@
         Object.keys(map).forEach(k => { const o = document.createElement('option'); o.value = k; o.textContent = map[k]; el.appendChild(o); });
     }
 
-    async function loadExercises() {
+    async function load() {
         const y = $('exYear').value, s = $('exSpec').value, sub = $('exSubject').value;
         const seed = (SEED[y] && SEED[y][s] && SEED[y][s][sub]) || [];
-        const items = seed.map((x, i) => ({ id: 'seed' + i, q: x.q, o: x.o, a: x.a, e: x.e, verified: true }));
+        items = seed.map(x => Object.assign({}, x, { verified: true }));
         const d = db();
         if (d) {
             try {
                 const snap = await d.ref('exercises/' + y + '/' + s + '/' + sub).get();
                 snap.forEach(c => {
                     const v = c.val() || {};
-                    items.push({ id: c.key, q: v.question, o: Object.values(v.options || {}), a: v.answer, e: v.explanation || '', verified: !!v.verified, aiSolved: v.source === 'student' });
+                    items.push({ id: c.key, title: v.title || 'تمرين', statement: v.statement || '', solution: v.solution || '', verified: !!v.verified });
                 });
-            } catch (err) { msg('تعذر تحميل الأسئلة الإضافية: ' + ((err && err.code) || ''), true); }
+            } catch (err) { msg('تعذر تحميل التمارين: ' + ((err && err.code) || ''), true); }
         }
-        current = items;
         render();
     }
 
     function render() {
         const list = $('exList');
         list.innerHTML = '';
-        $('exResult').innerHTML = '';
-        if (!current.length) { list.innerHTML = '<div class="ex-empty">لا توجد أسئلة في هذا القسم بعد. أضف سؤالك أدناه.</div>'; $('exFinish').classList.add('hidden'); return; }
-        current.forEach((it, idx) => {
+        if (!items.length) { list.innerHTML = '<div class="ex-empty">لا توجد تمارين في هذا القسم بعد.</div>'; return; }
+        items.forEach(it => {
             const card = document.createElement('div');
             card.className = 'ex-card';
-            card.innerHTML = `<div class="ex-q">${idx + 1}. ${esc(it.q)}</div>`;
-            it.o.forEach((opt, oi) => {
-                const row = document.createElement('label');
-                row.className = 'ex-opt';
-                row.innerHTML = `<input type="radio" name="ex_${idx}" value="${oi}"> ${esc(opt)}`;
-                card.appendChild(row);
-            });
+            card.innerHTML = `<div class="ex-title">${esc(it.title)}</div>`
+                + `<div class="ex-statement">${esc(it.statement).replace(/\n/g, '<br>')}</div>`
+                + `<button type="button" class="ex-go" data-id="${esc(it.id)}">📷 أرسل حلي المكتوب للتصحيح</button>`
+                + (openId === it.id ? panelHtml(it.id) : '');
             list.appendChild(card);
         });
-        $('exFinish').classList.remove('hidden');
+        list.querySelectorAll('.ex-go').forEach(b => b.onclick = () => { openId = openId === b.dataset.id ? null : b.dataset.id; render(); });
+        list.querySelectorAll('.ex-file').forEach(f => f.onchange = (e) => addFiles(f.dataset.id, e.target.files));
+        list.querySelectorAll('.ex-grade').forEach(b => b.onclick = () => grade(b.dataset.id));
+        list.querySelectorAll('.ex-rm').forEach(b => b.onclick = () => { const [id, i] = b.dataset.key.split('|'); shots[id].splice(Number(i), 1); render(); });
     }
 
-    // "أنهيت": score and reveal the answers.
-    window.exFinish = function () {
-        if (!current.length) return;
-        let score = 0;
-        const out = [];
-        current.forEach((it, idx) => {
-            const chosen = document.querySelector(`input[name="ex_${idx}"]:checked`);
-            const pick = chosen ? Number(chosen.value) : -1;
-            const ok = pick === it.a;
-            if (ok) score++;
-            const note = it.verified ? '' : ' <span class="ex-unverified">⚠️ حل مقترح بالذكاء الاصطناعي، لم يُراجع بعد</span>';
-            out.push(`<div class="ex-res ${ok ? 'ok' : 'bad'}"><div><b>${idx + 1}.</b> ${esc(it.q)}</div>`
-                + `<div>إجابتك: ${pick < 0 ? 'لم تُجب' : esc(it.o[pick])} — الصحيحة: <b>${esc(it.o[it.a])}</b>${note}</div>`
-                + (it.e ? `<div class="ex-expl">💡 ${esc(it.e)}</div>` : '') + '</div>');
-        });
-        $('exResult').innerHTML = `<div class="ex-score">نتيجتك: ${score} من ${current.length}</div>` + out.join('');
-        $('exResult').scrollIntoView({ behavior: 'smooth', block: 'start' });
-    };
+    function panelHtml(id) {
+        const list = (shots[id] || []).map((s, i) => `<div class="ex-thumb"><img src="${s.url}" alt=""><button type="button" class="ex-rm" data-key="${esc(id)}|${i}">✕</button></div>`).join('');
+        return `<div class="ex-panel">
+            <div class="ex-hint">صوّر حلّك بخط واضح، وفي إضاءة جيدة، ولقطة لكل صفحة (حتى ${MAX_IMAGES} صور).</div>
+            <label class="ex-pick">📷 اختر الصور أو التقطها
+                <input type="file" class="ex-file" data-id="${esc(id)}" accept="image/*" capture="environment" multiple hidden>
+            </label>
+            <div class="ex-thumbs">${list}</div>
+            <button type="button" class="ex-grade" data-id="${esc(id)}" ${(shots[id] || []).length ? '' : 'disabled'}>✔ صحّح بالذكاء الاصطناعي</button>
+            <div id="exGrade_${esc(id)}" class="ex-grade-out"></div>
+        </div>`;
+    }
 
-    // Student question: the AI solves it; it is stored as unverified.
-    window.exAddQuestion = async function () {
+    // Resize and re-encode a photo to JPEG, so it is small and the phone does not run out of memory.
+    function toJpeg(file) {
+        return new Promise((resolve, reject) => {
+            const url = URL.createObjectURL(file);
+            const img = new Image();
+            img.onload = () => {
+                const k = Math.min(1, MAX_SIDE / Math.max(img.width, img.height));
+                const c = document.createElement('canvas');
+                c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+                c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+                const data = c.toDataURL('image/jpeg', 0.82).split(',')[1];
+                URL.revokeObjectURL(url);
+                resolve({ mime: 'image/jpeg', data, url: c.toDataURL('image/jpeg', 0.5) });
+            };
+            img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('bad image')); };
+            img.src = url;
+        });
+    }
+
+    async function addFiles(id, fileList) {
+        const picked = Array.from(fileList || []);
+        shots[id] = shots[id] || [];
+        for (const f of picked) {
+            if (shots[id].length >= MAX_IMAGES) { msg('الحد الأقصى ' + MAX_IMAGES + ' صور لكل تمرين', true); break; }
+            if (!/^image\//.test(f.type)) continue;
+            try { shots[id].push(await toJpeg(f)); }
+            catch (_) { msg('تعذرت قراءة إحدى الصور', true); }
+        }
+        render();
+    }
+
+    function consent() {
+        if (localStorage.getItem('ssp_exam_consent') === '1') return true;
+        const ok = confirm('ستُرسل صور حلّك إلى خدمة الذكاء الاصطناعي للتصحيح فقط. هل توافق؟');
+        if (ok) localStorage.setItem('ssp_exam_consent', '1');
+        return ok;
+    }
+
+    function buildPrompt(ex) {
+        return 'أنت أستاذ جامعي تصحّح عمل طالب مكتوباً بخط اليد في الصور المرفقة.\n'
+            + 'نص التمرين:\n' + ex.statement + '\n\n'
+            + 'الحل المرجعي (للمصحِّح فقط، لا تذكره للطالب كنص منسوخ):\n' + (ex.solution || 'غير متوفر، احكم بالصحة المنطقية') + '\n\n'
+            + 'قيّم الحل من 20 نقطة حسب: صحة الخطوات (12)، تبرير الخطوات (4)، النتيجة النهائية (4).\n'
+            + 'أجب بـ JSON فقط دون أي نص آخر، بالشكل:\n'
+            + '{"score": رقم من 0 إلى 20, "steps": "ما صحّ وما أخطأ الطالب فيه بإيجاز", "errors": "أهم الأخطاء وتصحيحها", "tip": "نصيحة قصيرة للتحسين"}';
+    }
+
+    async function grade(id) {
         const d = db(); const u = uid();
         if (!d || !u) { msg('سجّل الدخول أولاً', true); return; }
-        const y = $('exYear').value, s = $('exSpec').value, sub = $('exSubject').value;
-        const q = String($('exNewQ').value || '').trim();
-        const opts = [1, 2, 3, 4].map(i => String($('exNewO' + i).value || '').trim());
-        if (q.length < 6) { msg('اكتب نص السؤال بوضوح', true); return; }
-        if (opts.some(o => !o)) { msg('أدخل الخيارات الأربعة', true); return; }
         if (!window.Platform || !window.Platform.AI_PROXY_URL) { msg('المساعد غير مربوط بالخادم بعد', true); return; }
-        msg('⏳ يحلّ المساعد السؤال...');
-        const prompt = 'حل سؤال اختيار من متعدد التالي. أجب بـ JSON فقط بالشكل {"answer": رقم من 0 إلى 3, "explanation": "شرح قصير بالعربية"} دون أي نص آخر.\n'
-            + 'السؤال: ' + q + '\nالخيارات: 0) ' + opts[0] + ' 1) ' + opts[1] + ' 2) ' + opts[2] + ' 3) ' + opts[3];
+        const ex = items.find(x => x.id === id);
+        if (!ex || !(shots[id] || []).length) return;
+        if (!consent()) return;
+        const out = $('exGrade_' + id);
+        out.textContent = '⏳ يقرأ المساعد الحل ويصحّحه...';
         try {
-            const reply = await window.Platform.askAi(prompt);
-            const clean = String(reply).replace(/```json|```/g, '').trim();
-            const obj = JSON.parse(clean);
-            const a = Number(obj.answer);
-            if (!Number.isInteger(a) || a < 0 || a > 3) throw new Error('bad answer');
-            await d.ref('exercises/' + y + '/' + s + '/' + sub).push().set({
-                question: q, options: opts, answer: a, explanation: String(obj.explanation || '').slice(0, 800),
-                verified: false, source: 'student', createdBy: u, createdAt: ts()
+            const res = await fetch(window.Platform.AI_PROXY_URL, {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ prompt: buildPrompt(ex), images: shots[id].map(s => ({ mime: s.mime, data: s.data })) })
             });
-            ['exNewQ', 'exNewO1', 'exNewO2', 'exNewO3', 'exNewO4'].forEach(id => { $(id).value = ''; });
-            msg('تمت إضافة السؤال ✅ (الحل من المساعد، ويُراجع لاحقاً)');
-            loadExercises();
+            if (!res.ok) throw new Error('proxy ' + res.status);
+            const data = await res.json();
+            const clean = String(data.text || '').replace(/```json|```/g, '').trim();
+            const r = JSON.parse(clean);
+            const score = Number(r.score);
+            if (!Number.isFinite(score) || score < 0 || score > 20) throw new Error('bad score');
+            const s20 = Math.round(score * 10) / 10;
+            out.innerHTML = `<div class="ex-score">العلامة: <b>${s20} / 20</b></div>`
+                + `<div class="ex-block"><b>ما صحّ وما لم يصح:</b> ${esc(r.steps || '')}</div>`
+                + `<div class="ex-block"><b>الأخطاء والتصحيح:</b> ${esc(r.errors || '')}</div>`
+                + `<div class="ex-block"><b>نصيحة:</b> ${esc(r.tip || '')}</div>`
+                + `<div class="ex-note">⚠️ التصحيح من الذكاء الاصطناعي وقد يخطئ. راجع الحل المرجعي.</div>`;
+            await d.ref('userExamResults/' + u + '/' + id).set({ score: s20, exercise: ex.title, subject: $('exSubject').value, createdAt: ts() });
+            msg('تم حفظ النتيجة في حسابك ✅');
         } catch (err) {
             console.error('[exams]', err);
-            msg('تعذر حل السؤال الآن. حاول لاحقاً', true);
+            out.textContent = 'تعذر التصحيح الآن. تأكد من الصور وحاول لاحقاً.';
         }
-    };
+    }
 
     window.openExams = function (btn) {
         if (typeof showMainSection === 'function') showMainSection('exams', btn || $('navExams'));
         fill('exYear', YEARS); fill('exSpec', SPECS); fill('exSubject', SUBJECTS);
-        loadExercises();
+        load();
     };
-
-    window.exLoad = loadExercises;
+    window.exLoad = function () { openId = null; load(); };
 })();

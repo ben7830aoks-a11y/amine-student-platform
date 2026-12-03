@@ -1069,3 +1069,20 @@ body.bot-paused .bot-teacher-svg * { animation-play-state: paused !important; }
 .online-badge.hidden { display: none !important; }
 .online-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--c-success); box-shadow: 0 0 0 3px rgba(16,185,129,0.25); }
 @media (max-width: 767px) { .online-badge { top: auto; bottom: 146px; inset-inline-start: 12px; } }
+
+/* ==================== التمارين الكاملة والتصحيح ==================== */
+.ex-title { font-weight: 800; font-size: 15px; margin-bottom: 6px; color: var(--c-accent); }
+.ex-statement { font-size: 14px; line-height: 1.9; margin-bottom: 10px; white-space: normal; }
+.ex-go { width: 100%; padding: 10px; border-radius: 10px; border: 1px dashed var(--c-accent); background: transparent; color: var(--c-text); font-weight: 700; cursor: pointer; }
+.ex-panel { margin-top: 12px; padding: 12px; border-radius: 12px; background: var(--c-surface); border: 1px solid var(--c-border); }
+.ex-hint { font-size: 12px; color: var(--c-muted); margin-bottom: 8px; line-height: 1.6; }
+.ex-pick { display: block; text-align: center; padding: 12px; border-radius: 10px; background: var(--c-card); border: 1px solid var(--c-border); cursor: pointer; font-weight: 700; }
+.ex-thumbs { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+.ex-thumb { position: relative; width: 84px; height: 84px; border-radius: 8px; overflow: hidden; border: 1px solid var(--c-border); }
+.ex-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.ex-rm { position: absolute; top: 2px; inset-inline-end: 2px; width: 22px; height: 22px; border-radius: 50%; border: none; background: rgba(15,23,42,0.85); color: #fff; cursor: pointer; font-size: 11px; }
+.ex-grade { width: 100%; padding: 12px; border-radius: 10px; border: none; background: var(--c-success); color: #fff; font-weight: 700; cursor: pointer; }
+.ex-grade:disabled { opacity: 0.5; cursor: default; }
+.ex-grade-out { margin-top: 12px; font-size: 14px; line-height: 1.8; }
+.ex-block { margin: 8px 0; padding: 10px; border-radius: 10px; background: var(--c-card); border: 1px solid var(--c-border); }
+.ex-note { font-size: 12px; color: #fbbf24; margin-top: 8px; }
