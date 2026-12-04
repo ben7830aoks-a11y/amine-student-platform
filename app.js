@@ -590,26 +590,36 @@
                 if (typeof notifyWatcherActivity === 'function') notifyWatcherActivity('notes');
             }
 
-            window.handleNoteImageFilesSelected = function (event) {
+            window.handleNoteImageFilesSelected = async function (event) {
                 const files = Array.from((event && event.target && event.target.files) || []).filter(
                     f => f && f.type && f.type.startsWith('image/')
                 );
+                if (event && event.target) event.target.value = '';
                 if (!files.length) return;
 
                 let addedCount = 0;
-                files.forEach(file => {
-                    const reader = new FileReader();
-                    reader.onload = function (ev) {
-                        const dataUrl = ev && ev.target ? ev.target.result : '';
-                        if (!dataUrl) return;
-                        insertFigureElementIntoEditor(dataUrl, file.name);
-                        addedCount++;
-                        if (addedCount === files.length && typeof showToast === 'function') {
-                            showToast(addedCount === 1 ? 'تمت إضافة الصورة مع تحكم يمين ويسار 🖼️' : `تمت إضافة ${addedCount} صور مع تحكم يمين ويسار 🖼️`);
+                for (const file of files) {
+                    try {
+                        let imgSrc = '';
+                        if (window.ImageServer && typeof window.ImageServer.uploadFile === 'function') {
+                            const up = await window.ImageServer.uploadFile(file, { scope: 'notes', allowFallbackDataUrl: true });
+                            imgSrc = up.fullUrl || up.url || up.previewSrc || '';
+                        } else {
+                            imgSrc = await new Promise((resolve) => {
+                                const reader = new FileReader();
+                                reader.onload = (ev) => resolve((ev && ev.target ? ev.target.result : '') || '');
+                                reader.onerror = () => resolve('');
+                                reader.readAsDataURL(file);
+                            });
                         }
-                    };
-                    reader.readAsDataURL(file);
-                });
+                        if (!imgSrc) continue;
+                        insertFigureElementIntoEditor(imgSrc, file.name);
+                        addedCount++;
+                    } catch (_) {}
+                }
+                if (addedCount && typeof showToast === 'function') {
+                    showToast(addedCount === 1 ? 'تم رفع وإدراج الصورة في الملاحظة 🖼️' : `تم رفع وإدراج ${addedCount} صور في الملاحظة 🖼️`);
+                }
             };
         })();
 
@@ -3224,6 +3234,9 @@ ${sciCtx}`;
         ];
 
         function resolveProjectApiUrl(path) {
+            if (window.ImageServer && typeof window.ImageServer.apiUrl === "function") {
+                return window.ImageServer.apiUrl(path);
+            }
             if (window.VoiceComms && typeof window.VoiceComms.apiUrl === "function") {
                 return window.VoiceComms.apiUrl(path);
             }
@@ -3252,7 +3265,10 @@ ${sciCtx}`;
                 const imgIdMatch = trimmed.match(/^\[pimg:([a-zA-Z0-9_-]{8,40})\]$/);
                 if (imgIdMatch) {
                     const id = imgIdMatch[1];
-                    images.push({ kind: "id", id, src: resolveProjectApiUrl("/api/chat-images/" + id) });
+                    const imgSrc = (window.ImageServer && typeof window.ImageServer.resolveUrl === "function")
+                        ? window.ImageServer.resolveUrl(id)
+                        : resolveProjectApiUrl("/api/images/" + id);
+                    images.push({ kind: "id", id, src: imgSrc });
                     return;
                 }
                 const imgUrlMatch = trimmed.match(/^\[pimgurl:(https:\/\/[^\s\]]+)\]$/);
@@ -3445,8 +3461,11 @@ ${sciCtx}`;
                 if (typeof showToast === "function") showToast("الحد الأقصى 4 صور للمشروع الواحد", true);
                 return;
             }
-            if (window.VoiceComms && typeof window.VoiceComms.isStaticHostWithoutBackend === "function" && window.VoiceComms.isStaticHostWithoutBackend()) {
-                if (typeof showToast === "function") showToast("رفع الملفات يتطلب تشغيل خادم المنصة، أو استخدم رابط صورة HTTPS", true);
+            const staticBlocked = window.ImageServer
+                ? window.ImageServer.isStaticHostWithoutBackend()
+                : (window.VoiceComms && typeof window.VoiceComms.isStaticHostWithoutBackend === "function" && window.VoiceComms.isStaticHostWithoutBackend());
+            if (staticBlocked) {
+                if (typeof showToast === "function") showToast("اربط رابط خادم رفع الصور من إعدادات الربط، أو استخدم رابط صورة HTTPS", true);
                 return;
             }
             const pickBtn = document.getElementById("shareProjPickImgBtn");
@@ -3456,26 +3475,32 @@ ${sciCtx}`;
                 pickBtn.textContent = "⏳ جاري رفع الصورة...";
             }
             try {
-                const payload = await compressProjectImageFallback(file);
-                const res = await fetch(resolveProjectApiUrl("/api/chat-images"), {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify(payload)
-                });
-                const data = await res.json().catch(() => ({}));
-                if (!res.ok || !data.id) {
-                    throw new Error(data.error || "تعذر رفع الصورة");
+                let uploaded;
+                if (window.ImageServer && typeof window.ImageServer.uploadFile === "function") {
+                    uploaded = await window.ImageServer.uploadFile(file, { scope: "projects", maxDim: 1280, quality: 0.85 });
+                } else {
+                    const payload = await compressProjectImageFallback(file);
+                    const res = await fetch(resolveProjectApiUrl("/api/images"), {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ mime: payload.mime, dataBase64: payload.dataBase64, scope: "projects" })
+                    });
+                    const data = await res.json().catch(() => ({}));
+                    if (!res.ok || !data.id) {
+                        throw new Error(data.error || "تعذر رفع الصورة");
+                    }
+                    const full = resolveProjectApiUrl("/api/images/" + data.id);
+                    uploaded = { id: data.id, fullUrl: full, previewSrc: `data:${payload.mime};base64,${payload.dataBase64}` };
                 }
-                const imgUrl = resolveProjectApiUrl("/api/chat-images/" + data.id);
                 pendingShareImages.push({
                     kind: "id",
-                    id: data.id,
-                    url: imgUrl,
-                    previewSrc: `data:${payload.mime};base64,${payload.dataBase64}`,
+                    id: uploaded.id,
+                    url: uploaded.fullUrl || resolveProjectApiUrl("/api/images/" + uploaded.id),
+                    previewSrc: uploaded.dataUrl || uploaded.fullUrl,
                     name: file.name || "صورة"
                 });
                 renderPendingShareImagesPreview();
-                if (typeof showToast === "function") showToast("تم إرفاق الصورة للمشروع 🖼️");
+                if (typeof showToast === "function") showToast("تم رفع وإرفاق الصورة للمشروع 🖼️");
             } catch (err) {
                 if (typeof showToast === "function") showToast((err && err.message) || "تعذر رفع الصورة", true);
             } finally {

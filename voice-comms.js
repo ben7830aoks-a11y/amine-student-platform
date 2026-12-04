@@ -750,6 +750,9 @@
     }
 
     function compressImageFile(file) {
+        if (window.ImageServer && typeof window.ImageServer.compressImage === 'function') {
+            return window.ImageServer.compressImage(file, { maxDim: 1280, quality: 0.84 });
+        }
         return new Promise((resolve, reject) => {
             const type = (file && file.type ? file.type.toLowerCase() : '');
             if (type === 'image/gif' && file.size <= 1.8 * 1024 * 1024) {
@@ -802,27 +805,36 @@
         async function uploadAndSend(file) {
             if (!file) return;
             if (typeof opts.canSend === 'function' && !opts.canSend()) return;
-            if (isStaticHostWithoutBackend()) {
-                toast('رفع الصور الفوري يتطلب تشغيل خادم المنصة', true);
+            const staticBlocked = window.ImageServer
+                ? window.ImageServer.isStaticHostWithoutBackend()
+                : isStaticHostWithoutBackend();
+            if (staticBlocked) {
+                toast('اربط رابط خادم رفع الصور من إعدادات الربط أو افتح المنصة من الخادم', true);
                 return;
             }
             const origText = btn.textContent;
             btn.disabled = true;
             btn.textContent = '⏳';
             try {
-                const payload = await compressImageFile(file);
-                const res = await fetch(apiUrl('/api/chat-images'), {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(payload)
-                });
-                const data = await res.json().catch(() => ({}));
-                if (!res.ok || !data.id) {
-                    throw new Error(data.error || 'تعذر رفع الصورة على الخادم');
+                let uploaded;
+                if (window.ImageServer && typeof window.ImageServer.uploadFile === 'function') {
+                    uploaded = await window.ImageServer.uploadFile(file, { scope: 'chat', maxDim: 1280, quality: 0.84 });
+                } else {
+                    const payload = await compressImageFile(file);
+                    const res = await fetch(apiUrl('/api/images'), {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ mime: payload.mime, dataBase64: payload.dataBase64, scope: 'chat' })
+                    });
+                    const data = await res.json().catch(() => ({}));
+                    if (!res.ok || !data.id) {
+                        throw new Error(data.error || 'تعذر رفع الصورة على الخادم');
+                    }
+                    uploaded = data;
                 }
                 const cap = opts.inputEl && opts.inputEl.value ? opts.inputEl.value.replace(/[\[\]|\n\r]/g, ' ').trim().slice(0, 80) : '';
                 if (cap && opts.inputEl) opts.inputEl.value = '';
-                const marker = cap ? `[img:${data.id}|${cap}]` : `[img:${data.id}]`;
+                const marker = cap ? `[img:${uploaded.id}|${cap}]` : `[img:${uploaded.id}]`;
                 await onSendMarker(marker);
                 toast('تم إرسال الصورة 🖼️');
             } catch (err) {
@@ -947,7 +959,9 @@
         if (imgMatch) {
             const imgId = imgMatch[1];
             const caption = (imgMatch[2] || '').trim();
-            const imgSrc = apiUrl('/api/chat-images/' + imgId);
+            const imgSrc = (window.ImageServer && typeof window.ImageServer.resolveUrl === 'function')
+                ? window.ImageServer.resolveUrl(imgId)
+                : apiUrl('/api/images/' + imgId);
 
             const wrap = document.createElement('div');
             wrap.className = 'vc-img-bubble';

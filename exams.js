@@ -66,7 +66,23 @@
         Object.keys(map).forEach(k => { const o = document.createElement('option'); o.value = k; o.textContent = map[k]; el.appendChild(o); });
     }
     function toArr(o) { return o ? Object.values(o) : []; }
-    function imgSrc(i) { return 'data:' + i.mime + ';base64,' + i.data; }
+    function safeImgUrl(raw) {
+        const val = String(raw || '').trim();
+        if (!val) return '';
+        const resolved = (window.ImageServer && typeof window.ImageServer.resolveUrl === 'function')
+            ? window.ImageServer.resolveUrl(val)
+            : val;
+        if (resolved.startsWith('/api/') || /^https?:\/\//i.test(resolved)) return resolved;
+        if (/^data:image\/(png|jpeg|jpg|webp|gif);base64,/i.test(resolved)) return resolved;
+        return '';
+    }
+    function imgSrc(i) {
+        if (!i) return '';
+        if (i.id) return safeImgUrl(i.id);
+        if (i.url) return safeImgUrl(i.url);
+        if (i.mime && i.data) return safeImgUrl('data:' + i.mime + ';base64,' + i.data);
+        return '';
+    }
 
     function current() { return { y: $('exYear').value, s: $('exSpec').value, sub: $('exSubject').value }; }
 
@@ -135,9 +151,10 @@
             card.className = 'ex-card';
             const tag = it.verified ? '<span class="ex-tag ok">✅ من المنصة</span>' : '<span class="ex-tag warn">👤 من طالب، لم يُراجع</span>';
             const done = attempted[it.id] ? `<span class="ex-tag done">آخر علامة: ${attempted[it.id].score} / 20</span>` : '';
-            const imgs = (it.statementImages || []).map(i => `<img class="ex-pic" src="${imgSrc(i)}" alt="">`).join('');
-            const sol = (it.solutionImages || []).length
-                ? `<details class="ex-solpics"><summary>🖼️ صور الحل</summary>${it.solutionImages.map(i => `<img class="ex-pic" src="${imgSrc(i)}" alt="">`).join('')}</details>` : '';
+            const imgs = (it.statementImages || []).map(i => safeImgUrl(imgSrc(i))).filter(Boolean).map(src => `<img class="ex-pic" src="${esc(src)}" alt="" loading="lazy">`).join('');
+            const solPics = (it.solutionImages || []).map(i => safeImgUrl(imgSrc(i))).filter(Boolean);
+            const sol = solPics.length
+                ? `<details class="ex-solpics"><summary>🖼️ صور الحل</summary>${solPics.map(src => `<img class="ex-pic" src="${esc(src)}" alt="" loading="lazy">`).join('')}</details>` : '';
             const mineTag = it.createdBy && it.createdBy === uid() ? '<span class="ex-tag mine">شاركتَها أنت</span>' : '';
             card.innerHTML = `${tag} ${done} ${mineTag}<div class="ex-title">${esc(it.title)}</div>`
                 + `<div class="ex-statement">${esc(it.statement).replace(/\n/g, '<br>')}</div>${imgs}${sol}`
@@ -173,18 +190,28 @@
         box.innerHTML = avg + rows.map(r => `<div class="ex-hrow"><span>${esc(r.exercise || 'تمرين')}</span><b>${r.score} / 20</b></div>`).join('');
     }
 
-    function toObj(arr) { const o = {}; arr.forEach((x, i) => { o[i] = x; }); return o; }
+    function toObj(arr) {
+        const o = {};
+        arr.forEach((x, i) => {
+            if (x && x.id) {
+                o[i] = { mime: x.mime || 'image/jpeg', id: x.id, url: x.url || ('/api/images/' + x.id) };
+            } else if (x) {
+                o[i] = { mime: x.mime || 'image/jpeg', data: x.data || '' };
+            }
+        });
+        return o;
+    }
 
     function drawShareImgs() {
         ['statement', 'solution'].forEach(kind => {
             const box = $(kind === 'statement' ? 'exShStThumbs' : 'exShSoThumbs');
             if (!box) return;
-            box.innerHTML = shareImgs[kind].map((x, i) => `<div class="ex-thumb"><img src="${x.url}" alt=""><button type="button" class="ex-rm" onclick="exShareRm('${kind}',${i})">✕</button></div>`).join('');
+            box.innerHTML = shareImgs[kind].map((x, i) => `<div class="ex-thumb"><img src="${esc(safeImgUrl(x.previewUrl || x.url || imgSrc(x)))}" alt=""><button type="button" class="ex-rm" onclick="exShareRm('${kind}',${i})">✕</button></div>`).join('');
         });
     }
     window.exShareRm = function (kind, i) { shareImgs[kind].splice(i, 1); drawShareImgs(); };
 
-    // Smaller images for sharing (they are stored in the database).
+    // Smaller images for sharing (uploaded to instant image server when available, else compact DB fallback).
     function smallJpeg(file) {
         return new Promise((resolve, reject) => {
             const url = URL.createObjectURL(file);
@@ -208,6 +235,22 @@
             if (shareImgs[kind].length >= MAX_SHARE_IMGS) { msg('الحد ' + MAX_SHARE_IMGS + ' صور لكل قسم', true); break; }
             if (!/^image\//.test(f.type)) continue;
             try {
+                if (window.ImageServer && typeof window.ImageServer.uploadFile === 'function') {
+                    const up = await window.ImageServer.uploadFile(f, {
+                        scope: 'exams',
+                        maxDim: 1100,
+                        quality: 0.78,
+                        allowFallbackDataUrl: true
+                    });
+                    if (up.fromServer && up.id) {
+                        shareImgs[kind].push({ mime: up.mime, id: up.id, url: up.url, previewUrl: up.fullUrl });
+                        continue;
+                    }
+                    if (up.dataBase64 && up.dataBase64.length <= MAX_B64) {
+                        shareImgs[kind].push({ mime: up.mime, data: up.dataBase64, url: up.dataUrl, previewUrl: up.previewSrc });
+                        continue;
+                    }
+                }
                 const x = await smallJpeg(f);
                 if (x.data.length > MAX_B64) { msg('إحدى الصور كبيرة جداً، جرّب لقطة أوضح بحجم أصغر', true); continue; }
                 shareImgs[kind].push(x);
@@ -243,7 +286,7 @@
 
     function drawShots() {
         const box = $('exThumbs'); if (!box) return;
-        box.innerHTML = shots.map((s, i) => `<div class="ex-thumb"><img src="${s.url}" alt=""><button type="button" class="ex-rm" data-i="${i}">✕</button></div>`).join('');
+        box.innerHTML = shots.map((s, i) => `<div class="ex-thumb"><img src="${esc(safeImgUrl(s.url || s.serverUrl))}" alt=""><button type="button" class="ex-rm" data-i="${i}">✕</button></div>`).join('');
         box.querySelectorAll('.ex-rm').forEach(b => b.onclick = () => { shots.splice(Number(b.dataset.i), 1); transcript = ''; drawShots(); renderTranscript(); });
         $('exReadBtn').disabled = shots.length === 0;
     }
@@ -270,7 +313,20 @@
         for (const f of Array.from(fileList || [])) {
             if (shots.length >= MAX_IMAGES) { msg('الحد الأقصى ' + MAX_IMAGES + ' صور', true); break; }
             if (!/^image\//.test(f.type)) continue;
-            try { shots.push(await toJpeg(f)); } catch (_) { msg('تعذرت قراءة إحدى الصور', true); }
+            try {
+                const shot = await toJpeg(f);
+                shots.push(shot);
+                if (window.ImageServer && typeof window.ImageServer.uploadBase64 === 'function' && !window.ImageServer.isStaticHostWithoutBackend()) {
+                    window.ImageServer.uploadBase64(shot.mime, shot.data, { scope: 'exams-solution', name: f.name || 'solution.jpg' })
+                        .then((up) => {
+                            if (up && up.id) {
+                                shot.serverId = up.id;
+                                shot.serverUrl = up.fullUrl;
+                            }
+                        })
+                        .catch(() => {});
+                }
+            } catch (_) { msg('تعذرت قراءة إحدى الصور', true); }
         }
         transcript = '';
         drawShots();

@@ -1,5 +1,7 @@
 const http = require('http');
 const crypto = require('crypto');
+const fs = require('fs');
+const os = require('os');
 const express = require('express');
 const path = require('path');
 const { WebSocketServer, WebSocket } = require('ws');
@@ -159,12 +161,81 @@ app.get('/api/voice-notes/:id', (req, res) => {
   return res.send(clip.buffer);
 });
 
-/* ---------- Bounded in-memory chat images store ---------- */
+/* ---------- Persistent disk-backed instant image upload server ---------- */
 const ALLOWED_IMAGE_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
-const MAX_CHAT_IMAGE_BYTES = 2.5 * 1024 * 1024;
-const MAX_STORED_IMAGES = 400;
-const chatImagesStore = new Map(); // id -> { buffer, mime, createdAt }
-const IMG_ID_RE = /^[a-zA-Z0-9_-]{8,40}$/;
+const MIME_TO_EXT = {
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+  'image/webp': 'webp',
+  'image/gif': 'gif'
+};
+const EXT_TO_MIME = {
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  png: 'image/png',
+  webp: 'image/webp',
+  gif: 'image/gif'
+};
+const MAX_CHAT_IMAGE_BYTES = 4 * 1024 * 1024;
+const MAX_PERSISTED_IMAGES = 1000;
+const MAX_HOT_CACHE_IMAGES = 250;
+const IMG_ID_RE = /^(im|img)_[a-zA-Z0-9_-]{8,40}$/;
+
+const IMAGE_STORE_DIR = path.resolve(
+  process.env.IMAGE_STORE_DIR || path.join(os.tmpdir(), 'ssp-image-store')
+);
+try {
+  fs.mkdirSync(IMAGE_STORE_DIR, { recursive: true });
+} catch (err) {
+  console.error('[image-server] mkdir failed:', err && err.message ? err.message : err);
+}
+
+const imageHotCache = new Map(); // id -> { buffer, mime, scope, createdAt, ext, size }
+const imageIndex = new Map(); // id -> { mime, scope, createdAt, ext, size, fileName }
+
+function safeImageStorePath(fileName) {
+  const cleanName = path.basename(String(fileName || ''));
+  const resolved = path.resolve(IMAGE_STORE_DIR, cleanName);
+  if (!resolved.startsWith(IMAGE_STORE_DIR + path.sep)) {
+    throw new Error('Invalid storage path');
+  }
+  return resolved;
+}
+
+function hydrateImageIndexFromDisk() {
+  try {
+    const entries = fs.readdirSync(IMAGE_STORE_DIR);
+    const recovered = [];
+    for (const entry of entries) {
+      if (!entry.endsWith('.json')) continue;
+      const id = entry.slice(0, -5);
+      if (!IMG_ID_RE.test(id)) continue;
+      try {
+        const metaRaw = fs.readFileSync(safeImageStorePath(entry), 'utf8');
+        const meta = JSON.parse(metaRaw);
+        if (!meta || !ALLOWED_IMAGE_MIMES.has(meta.mime) || !meta.fileName) continue;
+        const binPath = safeImageStorePath(meta.fileName);
+        if (!fs.existsSync(binPath)) continue;
+        recovered.push({
+          id,
+          mime: meta.mime,
+          scope: String(meta.scope || 'general'),
+          createdAt: Number(meta.createdAt) || 0,
+          ext: meta.ext || MIME_TO_EXT[meta.mime] || 'jpg',
+          size: Number(meta.size) || 0,
+          fileName: path.basename(meta.fileName)
+        });
+      } catch (_) {}
+    }
+    recovered.sort((a, b) => a.createdAt - b.createdAt);
+    for (const rec of recovered.slice(-MAX_PERSISTED_IMAGES)) {
+      imageIndex.set(rec.id, rec);
+    }
+  } catch (err) {
+    console.error('[image-server] index load failed:', err && err.message ? err.message : err);
+  }
+}
+hydrateImageIndexFromDisk();
 
 function verifyImageMagicBytes(buf, mime) {
   if (!buf || buf.length < 12) return false;
@@ -184,47 +255,195 @@ function verifyImageMagicBytes(buf, mime) {
   return false;
 }
 
-app.post('/api/chat-images', (req, res) => {
-  const rawMime = String((req.body && req.body.mime) || '').toLowerCase().split(';')[0].trim();
-  const normalizedMime = rawMime === 'image/jpg' ? 'image/jpeg' : rawMime;
+function isAllowedImageOrigin(originHeader) {
+  if (!originHeader) return false;
+  try {
+    const u = new URL(originHeader);
+    const h = u.hostname.toLowerCase();
+    if (h === 'localhost' || h === '127.0.0.1' || h.endsWith('.run.app') || h.endsWith('.github.io')) {
+      return true;
+    }
+    const extra = String(process.env.ALLOWED_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean);
+    return extra.includes(u.origin);
+  } catch (_) {
+    return false;
+  }
+}
+
+function applyImageCors(req, res, next) {
+  const origin = req.headers.origin;
+  if (origin && isAllowedImageOrigin(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  }
+  if (req.method === 'OPTIONS') {
+    return res.status(204).end();
+  }
+  return next();
+}
+
+function persistUploadedImage(buffer, normalizedMime, scope) {
+  const id = 'img_' + crypto.randomBytes(8).toString('hex');
+  const ext = MIME_TO_EXT[normalizedMime] || 'jpg';
+  const fileName = `${id}.${ext}`;
+  const metaName = `${id}.json`;
+  const createdAt = Date.now();
+  const cleanScope = String(scope || 'general').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32) || 'general';
+
+  while (imageIndex.size >= MAX_PERSISTED_IMAGES) {
+    const oldestKey = imageIndex.keys().next().value;
+    if (!oldestKey) break;
+    const oldMeta = imageIndex.get(oldestKey);
+    imageIndex.delete(oldestKey);
+    imageHotCache.delete(oldestKey);
+    try {
+      if (oldMeta && oldMeta.fileName) fs.unlinkSync(safeImageStorePath(oldMeta.fileName));
+      fs.unlinkSync(safeImageStorePath(`${oldestKey}.json`));
+    } catch (_) {}
+  }
+
+  const record = {
+    id,
+    mime: normalizedMime,
+    scope: cleanScope,
+    createdAt,
+    ext,
+    size: buffer.length,
+    fileName
+  };
+
+  fs.writeFileSync(safeImageStorePath(fileName), buffer);
+  fs.writeFileSync(safeImageStorePath(metaName), JSON.stringify(record));
+  imageIndex.set(id, record);
+
+  if (imageHotCache.size >= MAX_HOT_CACHE_IMAGES) {
+    const oldestHot = imageHotCache.keys().next().value;
+    if (oldestHot) imageHotCache.delete(oldestHot);
+  }
+  imageHotCache.set(id, { ...record, buffer });
+
+  return record;
+}
+
+function readStoredImage(id) {
+  if (!IMG_ID_RE.test(id)) return null;
+  const cached = imageHotCache.get(id);
+  if (cached) return cached;
+
+  let meta = imageIndex.get(id);
+  if (!meta) {
+    // Fallback check on disk in case file was written by another worker/restart
+    try {
+      const metaPath = safeImageStorePath(`${id}.json`);
+      if (fs.existsSync(metaPath)) {
+        meta = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
+        if (meta && ALLOWED_IMAGE_MIMES.has(meta.mime)) {
+          imageIndex.set(id, meta);
+        }
+      }
+    } catch (_) {
+      meta = null;
+    }
+  }
+  if (!meta || !meta.fileName) return null;
+
+  try {
+    const binPath = safeImageStorePath(meta.fileName);
+    const buffer = fs.readFileSync(binPath);
+    const mime = meta.mime || EXT_TO_MIME[meta.ext] || 'image/jpeg';
+    const loaded = { ...meta, mime, buffer };
+    if (imageHotCache.size >= MAX_HOT_CACHE_IMAGES) {
+      const oldestHot = imageHotCache.keys().next().value;
+      if (oldestHot) imageHotCache.delete(oldestHot);
+    }
+    imageHotCache.set(id, loaded);
+    return loaded;
+  } catch (_) {
+    return null;
+  }
+}
+
+function handleImageUploadRequest(req, res) {
+  let buffer = null;
+  let normalizedMime = '';
+  let scope = 'general';
+
+  if (Buffer.isBuffer(req.body)) {
+    const ct = String(req.headers['content-type'] || '').toLowerCase().split(';')[0].trim();
+    normalizedMime = ct === 'image/jpg' ? 'image/jpeg' : ct;
+    buffer = req.body;
+    scope = String((req.query && req.query.scope) || 'general');
+  } else {
+    const rawMime = String((req.body && req.body.mime) || '').toLowerCase().split(';')[0].trim();
+    normalizedMime = rawMime === 'image/jpg' ? 'image/jpeg' : rawMime;
+    const dataBase64 = String((req.body && req.body.dataBase64) || '').replace(/^data:[^;]+;base64,/, '').trim();
+    if (!dataBase64) {
+      return res.status(400).json({ error: 'بيانات الصورة فارغة' });
+    }
+    buffer = Buffer.from(dataBase64, 'base64');
+    scope = String((req.body && req.body.scope) || 'general');
+  }
+
   if (!ALLOWED_IMAGE_MIMES.has(normalizedMime)) {
     return res.status(400).json({ error: 'نوع الصورة غير مدعوم (JPG, PNG, WEBP, GIF فقط)' });
   }
-  const dataBase64 = String((req.body && req.body.dataBase64) || '').replace(/^data:[^;]+;base64,/, '').trim();
-  if (!dataBase64) {
-    return res.status(400).json({ error: 'بيانات الصورة فارغة' });
-  }
-  const buffer = Buffer.from(dataBase64, 'base64');
-  if (!buffer.length || buffer.length > MAX_CHAT_IMAGE_BYTES) {
-    return res.status(413).json({ error: 'حجم الصورة يتجاوز الحد المسموح (2.5MB)' });
+  if (!buffer || !buffer.length || buffer.length > MAX_CHAT_IMAGE_BYTES) {
+    return res.status(413).json({ error: 'حجم الصورة يتجاوز الحد المسموح (4MB)' });
   }
   if (!verifyImageMagicBytes(buffer, normalizedMime)) {
     return res.status(400).json({ error: 'توقيع ملف الصورة غير صالح' });
   }
-  const id = 'im_' + crypto.randomBytes(8).toString('hex');
-  if (chatImagesStore.size >= MAX_STORED_IMAGES) {
-    const oldestKey = chatImagesStore.keys().next().value;
-    if (oldestKey) chatImagesStore.delete(oldestKey);
-  }
-  chatImagesStore.set(id, { buffer, mime: normalizedMime, createdAt: Date.now() });
-  return res.json({ id, url: '/api/chat-images/' + id });
-});
 
-app.get('/api/chat-images/:id', (req, res) => {
+  try {
+    const saved = persistUploadedImage(buffer, normalizedMime, scope);
+    return res.json({
+      ok: true,
+      id: saved.id,
+      url: '/api/images/' + saved.id,
+      chatUrl: '/api/chat-images/' + saved.id,
+      mime: saved.mime,
+      size: saved.size,
+      scope: saved.scope
+    });
+  } catch (err) {
+    console.error('[image-server] save failed:', err && err.message ? err.message : err);
+    return res.status(500).json({ error: 'تعذر حفظ الصورة على الخادم' });
+  }
+}
+
+function handleImageGetRequest(req, res) {
   const id = String(req.params.id || '');
   if (!IMG_ID_RE.test(id)) {
     return res.status(400).json({ error: 'Invalid image ID' });
   }
-  const item = chatImagesStore.get(id);
+  const item = readStoredImage(id);
   if (!item) {
     return res.status(404).json({ error: 'Image not found or expired' });
   }
   res.setHeader('Content-Type', item.mime);
   res.setHeader('Content-Length', String(item.buffer.length));
+  res.setHeader('Content-Disposition', 'inline');
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('Cache-Control', 'public, max-age=3600');
+  res.setHeader('Cache-Control', 'public, max-age=604800, immutable');
   return res.send(item.buffer);
+}
+
+app.use(['/api/images', '/api/chat-images'], applyImageCors);
+app.get('/api/images/health', (req, res) => {
+  res.json({
+    ok: true,
+    count: imageIndex.size,
+    maxPersisted: MAX_PERSISTED_IMAGES,
+    maxBytes: MAX_CHAT_IMAGE_BYTES
+  });
 });
+const rawImageParser = express.raw({ type: ['image/jpeg', 'image/png', 'image/webp', 'image/gif'], limit: '4mb' });
+app.post('/api/images', rawImageParser, handleImageUploadRequest);
+app.post('/api/chat-images', rawImageParser, handleImageUploadRequest);
+app.get('/api/images/:id', handleImageGetRequest);
+app.get('/api/chat-images/:id', handleImageGetRequest);
 
 // Transcribe audio using gemini-3.5-transcribe
 app.post('/api/ai-transcribe', async (req, res) => {

@@ -123,14 +123,33 @@
     });
 
     // ---------- images ----------
+    function safeNoteImgSrc(raw) {
+        const val = String(raw || '').trim();
+        if (!val) return '';
+        if (val.startsWith('/api/') || /^https?:\/\//i.test(val)) return val;
+        if (/^data:image\/(png|jpeg|jpg|webp|gif);base64,/i.test(val)) return val;
+        return '';
+    }
+
     function makeFigure(src, alt) {
         const fig = document.createElement('figure');
         fig.className = 'note-img';
         fig.contentEditable = 'false';
         fig.dataset.w = '50';
         fig.style.width = '50%';
-        fig.innerHTML = `<img src="${src}" alt="${esc(alt || '')}" draggable="false">`
-            + ['tl', 'tr', 'bl', 'br'].map(c => `<span class="ni-h ni-${c}" data-corner="${c}"></span>`).join('');
+        const img = document.createElement('img');
+        const safe = safeNoteImgSrc(src);
+        if (safe) img.src = safe;
+        img.alt = String(alt || '');
+        img.draggable = false;
+        img.loading = 'lazy';
+        fig.appendChild(img);
+        ['tl', 'tr', 'bl', 'br'].forEach((c) => {
+            const h = document.createElement('span');
+            h.className = 'ni-h ni-' + c;
+            h.dataset.corner = c;
+            fig.appendChild(h);
+        });
         return fig;
     }
 
@@ -150,14 +169,75 @@
         return c.toDataURL(file.type === 'image/png' ? 'image/png' : 'image/jpeg', 0.9);
     }
 
+    async function uploadAndInsertNoteImage(file) {
+        if (!ed() || !file) return false;
+        if (window.ImageServer && typeof window.ImageServer.uploadFile === 'function') {
+            const up = await window.ImageServer.uploadFile(file, {
+                scope: 'notes',
+                maxDim: MAX_IMG_WIDTH,
+                quality: 0.86,
+                allowFallbackDataUrl: true
+            });
+            const src = up.fullUrl || up.url || up.previewSrc || '';
+            if (!src) return false;
+            insertBlock(makeFigure(src, file.name));
+            return up.fromServer;
+        }
+        const dataUrl = await fileToDataUrl(file);
+        insertBlock(makeFigure(dataUrl, file.name));
+        return false;
+    }
+
     window.handleNoteImageFilesSelected = async function (event) {
         const files = Array.from((event && event.target && event.target.files) || []).filter(f => f && f.type && f.type.startsWith('image/'));
         if (event && event.target) event.target.value = '';
         if (!ed() || !files.length) return;
+        let uploadedCount = 0;
+        let serverCount = 0;
         for (const f of files) {
-            try { insertBlock(makeFigure(await fileToDataUrl(f), f.name)); } catch (_) {}
+            try {
+                const onServer = await uploadAndInsertNoteImage(f);
+                uploadedCount++;
+                if (onServer) serverCount++;
+            } catch (_) {}
+        }
+        if (uploadedCount && typeof showToast === 'function') {
+            showToast(serverCount
+                ? (uploadedCount === 1 ? 'تم رفع الصورة على الخادم وإدراجها في الملاحظة 🖼️' : `تم رفع وإدراج ${uploadedCount} صور على الخادم 🖼️`)
+                : 'تمت إضافة الصورة في الملاحظة 🖼️');
         }
     };
+
+    document.addEventListener('paste', async (e) => {
+        const target = e.target;
+        const editor = ed();
+        if (!editor || !target || !editor.contains(target)) return;
+        const items = e.clipboardData && e.clipboardData.items;
+        if (!items) return;
+        const imgFiles = [];
+        for (let i = 0; i < items.length; i++) {
+            if (items[i].type && items[i].type.startsWith('image/')) {
+                const f = items[i].getAsFile();
+                if (f) imgFiles.push(f);
+            }
+        }
+        if (!imgFiles.length) return;
+        e.preventDefault();
+        for (const f of imgFiles) {
+            try { await uploadAndInsertNoteImage(f); } catch (_) {}
+        }
+    });
+
+    document.addEventListener('drop', async (e) => {
+        const editor = ed();
+        if (!editor || !e.target || !editor.contains(e.target)) return;
+        const files = Array.from((e.dataTransfer && e.dataTransfer.files) || []).filter(f => f && f.type && f.type.startsWith('image/'));
+        if (!files.length) return;
+        e.preventDefault();
+        for (const f of files) {
+            try { await uploadAndInsertNoteImage(f); } catch (_) {}
+        }
+    });
 
     // ---------- table line colour (black by default) ----------
     function tableAtSelection() {

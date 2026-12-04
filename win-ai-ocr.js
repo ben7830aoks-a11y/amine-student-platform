@@ -456,6 +456,7 @@ function previewAiHandwritingImage(event) {
 
     if (!file) {
         selectedHandwritingImageDataUrl = "";
+        window.__lastOcrUploadedImageUrl = "";
         if (wrap) wrap.classList.add("hidden");
         return;
     }
@@ -470,6 +471,17 @@ function previewAiHandwritingImage(event) {
         if (badge) badge.textContent = "الصورة جاهزة للتحويل (" + file.name + ")";
     };
     reader.readAsDataURL(file);
+
+    if (window.ImageServer && typeof window.ImageServer.uploadFile === "function") {
+        window.ImageServer.uploadFile(file, { scope: "ocr", allowFallbackDataUrl: true })
+            .then((up) => {
+                if (up && up.fromServer && up.fullUrl) {
+                    window.__lastOcrUploadedImageUrl = up.fullUrl;
+                    if (badge) badge.textContent = "تم حفظ الصورة على الخادم وجاهزة للتحويل (" + file.name + ")";
+                }
+            })
+            .catch(() => {});
+    }
 }
 
 async function convertHandwritingImageToMachineText() {

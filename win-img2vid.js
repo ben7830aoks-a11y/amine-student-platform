@@ -1026,7 +1026,10 @@
 
             try {
               const firstSlide = Array.isArray(slides) && slides[0];
-              if (firstSlide && firstSlide.img && !(window.VoiceComms && window.VoiceComms.isStaticHostWithoutBackend && window.VoiceComms.isStaticHostWithoutBackend())) {
+              const staticBlocked = window.ImageServer
+                ? window.ImageServer.isStaticHostWithoutBackend()
+                : (window.VoiceComms && window.VoiceComms.isStaticHostWithoutBackend && window.VoiceComms.isStaticHostWithoutBackend());
+              if (firstSlide && firstSlide.img && !staticBlocked) {
                 const cvs = document.createElement('canvas');
                 const w = Math.min(960, firstSlide.img.naturalWidth || firstSlide.img.width || 640);
                 const h = Math.round((firstSlide.img.naturalHeight || firstSlide.img.height || 480) * (w / (firstSlide.img.naturalWidth || firstSlide.img.width || 640)));
@@ -1034,14 +1037,20 @@
                 cvs.height = Math.max(1, h);
                 cvs.getContext('2d').drawImage(firstSlide.img, 0, 0, cvs.width, cvs.height);
                 const dataUrl = cvs.toDataURL('image/jpeg', 0.82);
-                const apiUrl = (window.VoiceComms && window.VoiceComms.apiUrl) ? window.VoiceComms.apiUrl('/api/chat-images') : '/api/chat-images';
-                const res = await fetch(apiUrl, {
-                  method: 'POST',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify({ mime: 'image/jpeg', dataBase64: dataUrl.split(',')[1] || '' })
-                });
-                const up = await res.json().catch(() => ({}));
-                if (res.ok && up.id) images.push({ kind: 'id', id: up.id });
+                const b64 = dataUrl.split(',')[1] || '';
+                if (window.ImageServer && typeof window.ImageServer.uploadBase64 === 'function') {
+                  const up = await window.ImageServer.uploadBase64('image/jpeg', b64, { scope: 'projects', name: 'video-cover.jpg' });
+                  if (up && up.id) images.push({ kind: 'id', id: up.id });
+                } else {
+                  const apiUrl = (window.VoiceComms && window.VoiceComms.apiUrl) ? window.VoiceComms.apiUrl('/api/images') : '/api/images';
+                  const res = await fetch(apiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ mime: 'image/jpeg', dataBase64: b64, scope: 'projects' })
+                  });
+                  const up = await res.json().catch(() => ({}));
+                  if (res.ok && up.id) images.push({ kind: 'id', id: up.id });
+                }
               }
             } catch (_) {}
 

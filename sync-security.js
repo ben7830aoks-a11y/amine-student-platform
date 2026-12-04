@@ -624,10 +624,58 @@ function checkUrlInviteParams() {
     }
 }
 
+async function refreshImageServerStatusUi() {
+    const inp = document.getElementById('imageServerUrlInput');
+    const badge = document.getElementById('imageServerStatusBadge');
+    if (inp && window.ImageServer && typeof window.ImageServer.getBackendUrl === 'function') {
+        inp.value = window.ImageServer.getBackendUrl();
+    }
+    if (!badge || !window.ImageServer || typeof window.ImageServer.checkHealth !== 'function') return;
+    badge.textContent = '⏳ جاري التحقق من خادم رفع الصور...';
+    badge.style.color = '#94a3b8';
+    const health = await window.ImageServer.checkHealth();
+    if (health && health.ok) {
+        const count = Number(health.count ?? health.storedImages ?? 0);
+        badge.textContent = `✅ خادم الصور الفوري متصل ويعمل (${count} صورة محفوظة)`;
+        badge.style.color = '#34d399';
+    } else if (health && health.reason === 'static-host') {
+        badge.textContent = '⚠️ هذه الاستضافة ثابتة — أدخل رابط خادم المنصة أعلاه لتفعيل الرفع الفوري';
+        badge.style.color = '#fbbf24';
+    } else {
+        badge.textContent = '⚠️ تعذر الوصول إلى خادم الصور حالياً';
+        badge.style.color = '#f87171';
+    }
+}
+
+async function saveAndTestImageServerUrl() {
+    const inp = document.getElementById('imageServerUrlInput');
+    const raw = inp ? String(inp.value || '').trim() : '';
+    if (raw && !/^https?:\/\/.+/i.test(raw)) {
+        if (typeof showToast === 'function') showToast('أدخل رابطاً يبدأ بـ https:// أو http://', true);
+        return;
+    }
+    if (window.ImageServer && typeof window.ImageServer.setBackendUrl === 'function') {
+        window.ImageServer.setBackendUrl(raw);
+    } else {
+        try {
+            if (raw) localStorage.setItem('ssp_backend_url', raw.replace(/\/+$/, ''));
+            else localStorage.removeItem('ssp_backend_url');
+        } catch (_) {}
+    }
+    await refreshImageServerStatusUi();
+    const health = window.ImageServer ? await window.ImageServer.checkHealth() : null;
+    if (typeof showToast === 'function') {
+        showToast(health && health.ok ? 'تم التحقق من خادم الصور الفوري بنجاح 🖼️' : 'تم حفظ الرابط، تأكد من تشغيل الخادم على الرابط المدخل', !(health && health.ok));
+    }
+}
+
+window.saveAndTestImageServerUrl = saveAndTestImageServerUrl;
+
 function openExternalBridgeModal() {
     const inp = document.getElementById('inviteRoomLinkInput');
     if (inp) inp.value = buildInviteUrl();
     document.getElementById('externalBridgeModal')?.classList.remove('hidden');
+    refreshImageServerStatusUi();
 }
 
 function closeExternalBridgeModal() {

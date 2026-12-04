@@ -1537,6 +1537,14 @@
                 </div>
                 <div id="freeDbStatusText" style="font-size:11px; color:#94a3b8; margin-top:5px;">الحالة: محلي + مزامنة التبويبات (`BroadcastChannel`)</div>
             </div>
+            <div class="input-group" style="border-top:1px solid var(--border); padding-top:12px; margin-top:12px;">
+                <label>🖼️ خادم رفع الصور الفوري (يعمل تلقائياً عند فتح المنصة من الخادم)</label>
+                <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                    <input type="url" id="imageServerUrlInput" placeholder="اتركه فارغاً للاستخدام التلقائي أو أدخل https://..." dir="ltr" style="flex:1; min-width:180px; font-family:monospace; font-size:12px;">
+                    <button type="button" onclick="saveAndTestImageServerUrl()" style="background:#0284c7; color:#fff; border:none; padding:9px 14px; border-radius:8px; cursor:pointer; font-size:12px; font-weight:bold; white-space:nowrap;">حفظ وفحص الخادم</button>
+                </div>
+                <div id="imageServerStatusBadge" style="font-size:11px; color:#94a3b8; margin-top:5px;">جاهز للرفع الفوري في المحادثات، المشاريع، الملاحظات، والاختبارات</div>
+            </div>
             <div style="display:flex; justify-content:flex-end; margin-top:14px;">
                 <button type="button" onclick="closeExternalBridgeModal()" style="background:#475569; color:#fff; border:none; padding:9px 16px; border-radius:8px; cursor:pointer; font-weight:bold;">إغلاق</button>
             </div>
@@ -1780,6 +1788,7 @@
     <script src="https://cdn.jsdelivr.net/npm/browser-image-compression@2.0.2/dist/browser-image-compression.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/zod@3.23.8/lib/index.umd.js"></script>
     <script src="platform-libs.js"></script>
+    <script src="image-upload.js"></script>
     <script src="state-i18n.js"></script>
     <script src="sync-security.js"></script>
     <script src="ui-core.js"></script>
