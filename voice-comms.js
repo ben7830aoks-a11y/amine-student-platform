@@ -6,6 +6,7 @@
    ========================================================================== */
 (function () {
     const VOICE_MARKER_RE = /^\[voice:([a-zA-Z0-9_-]{8,40})\|(\d+)s\]$/;
+    const IMG_MARKER_RE = /^\[img:([a-zA-Z0-9_-]{8,40})(?:\|([^\]]{0,120}))?\]$/;
     const NOTE_MARKER_PREFIX = '[note:';
     const REPLY_MARKER_RE = /^\[reply:([^\]|]{1,32})\|([^\]]{1,90})\]\n?([\s\S]*)$/;
     const RTC_CONFIG = {
@@ -33,15 +34,41 @@
     let ws = null;
     let wsPeerId = '';
     let wsConnected = false;
+    let wsEverOpened = false;
+    let wsFailedAttempts = 0;
+    let wsDisabledReason = '';
     let currentRoom = '';
     let reconnectTimer = null;
     const roomListeners = new Set();
     const typingListeners = new Map(); // room -> Set<fn>
     const wbListeners = new Set();
     const dmCallListeners = new Set();
+    const arenaListeners = new Set();
     let roomPeers = [];
 
+    function getBackendBaseUrl() {
+        const raw = window.APP_BACKEND_URL || (() => { try { return localStorage.getItem('ssp_backend_url') || ''; } catch (_) { return ''; } })();
+        return String(raw || '').trim().replace(/\/+$/, '');
+    }
+
+    function apiUrl(path) {
+        const p = String(path || '');
+        const base = getBackendBaseUrl();
+        if (base) return base + p;
+        return p;
+    }
+
+    function isStaticHostWithoutBackend() {
+        if (getBackendBaseUrl()) return false;
+        const h = (location.hostname || '').toLowerCase();
+        return h.endsWith('.github.io') || location.protocol === 'file:';
+    }
+
     function wsUrl() {
+        const base = getBackendBaseUrl();
+        if (base) {
+            return base.replace(/^https:/i, 'wss:').replace(/^http:/i, 'ws:') + '/ws';
+        }
         const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
         return proto + '//' + location.host + '/ws';
     }
@@ -55,15 +82,25 @@
     }
 
     function connectWs() {
+        if (wsDisabledReason) return;
+        if (isStaticHostWithoutBackend()) {
+            wsDisabledReason = 'يتطلب تشغيل خادم المنصة للتواصل الفوري';
+            renderStudyVoiceUi();
+            return;
+        }
         if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return;
         try {
             ws = new WebSocket(wsUrl());
         } catch (_) {
+            wsDisabledReason = 'تعذر إنشاء اتصال الخادم الفوري';
             return;
         }
 
         ws.onopen = () => {
             wsConnected = true;
+            wsEverOpened = true;
+            wsFailedAttempts = 0;
+            wsDisabledReason = '';
             const actor = me();
             if (actor.uid) {
                 sendWs({
@@ -129,6 +166,10 @@
                 wbListeners.forEach((fn) => { try { fn(msg); } catch (_) {} });
                 return;
             }
+            if (msg.type === 'arena:chat' || msg.type === 'arena:react') {
+                arenaListeners.forEach((fn) => { try { fn(msg); } catch (_) {} });
+                return;
+            }
             if (msg.type.startsWith('dm-call:')) {
                 dmCallListeners.forEach((fn) => { try { fn(msg); } catch (_) {} });
             }
@@ -137,7 +178,15 @@
         ws.onclose = () => {
             wsConnected = false;
             clearTimeout(reconnectTimer);
-            reconnectTimer = setTimeout(connectWs, 3000);
+            if (!wsEverOpened) {
+                wsFailedAttempts++;
+                if (wsFailedAttempts >= 2) {
+                    wsDisabledReason = 'خادم الصوت الفوري غير متاح على هذا الرابط';
+                    renderStudyVoiceUi();
+                    return;
+                }
+            }
+            reconnectTimer = setTimeout(connectWs, wsEverOpened ? 3000 : 4000);
         };
     }
 
@@ -425,9 +474,13 @@
 
         const voicePeers = roomPeers.filter((p) => p.inVoice);
         if (statusEl) {
-            statusEl.textContent = voicePeers.length
-                ? `${voicePeers.length} في المكالمة الصوتية`
-                : 'الغرفة الصوتية هادئة — اضغط للحديث مع زملائك';
+            if (wsDisabledReason && !voiceState.inVoice) {
+                statusEl.textContent = wsDisabledReason;
+            } else {
+                statusEl.textContent = voicePeers.length
+                    ? `${voicePeers.length} في المكالمة الصوتية`
+                    : 'الغرفة الصوتية هادئة — اضغط للحديث مع زملائك';
+            }
         }
         if (listEl) {
             listEl.innerHTML = '';
@@ -494,6 +547,14 @@
                     else if (typeof sendStudyMessage === 'function') sendStudyMessage();
                 }
             });
+            mountImageAttachControl(wrap, async (marker) => {
+                if (chatInput) {
+                    chatInput.value = marker;
+                    const sendBtn = inputRow.querySelector('button[onclick*="sendStudyMessage"]');
+                    if (sendBtn) sendBtn.click();
+                    else if (typeof sendStudyMessage === 'function') sendStudyMessage();
+                }
+            }, { inputEl: chatInput });
             const shareNoteBtn = document.createElement('button');
             shareNoteBtn.type = 'button';
             shareNoteBtn.className = 'vc-tool-icon-btn';
@@ -603,7 +664,7 @@
                     if (wasCanceled || !blob.size) return;
                     try {
                         const dataBase64 = await blobToBase64(blob);
-                        const res = await fetch('/api/voice-notes', {
+                        const res = await fetch(apiUrl('/api/voice-notes'), {
                             method: 'POST',
                             headers: { 'Content-Type': 'application/json' },
                             body: JSON.stringify({ mime: blobMime, dataBase64, durationSec: dur })
@@ -649,6 +710,155 @@
             if (mediaRec && mediaRec.state === 'recording') mediaRec.stop();
             else reset();
         };
+    }
+
+    /* ==================== 3b. Image Attachment & Lightbox in Chats ==================== */
+    function openImageLightbox(src, caption) {
+        let modal = $('vcImgLightbox');
+        if (!modal) {
+            modal = document.createElement('div');
+            modal.id = 'vcImgLightbox';
+            modal.className = 'vc-lightbox hidden';
+            const inner = document.createElement('div');
+            inner.className = 'vc-lightbox-inner';
+            const closeBtn = document.createElement('button');
+            closeBtn.type = 'button';
+            closeBtn.className = 'vc-lightbox-close';
+            closeBtn.textContent = '✕';
+            closeBtn.onclick = () => modal.classList.add('hidden');
+            const img = document.createElement('img');
+            img.id = 'vcLightboxImg';
+            img.alt = 'معاينة الصورة';
+            const cap = document.createElement('div');
+            cap.id = 'vcLightboxCap';
+            cap.className = 'vc-lightbox-cap';
+            inner.append(closeBtn, img, cap);
+            modal.appendChild(inner);
+            modal.addEventListener('click', (e) => {
+                if (e.target === modal) modal.classList.add('hidden');
+            });
+            document.body.appendChild(modal);
+        }
+        const imgEl = $('vcLightboxImg');
+        const capEl = $('vcLightboxCap');
+        if (imgEl) imgEl.src = src;
+        if (capEl) {
+            capEl.textContent = caption || '';
+            capEl.classList.toggle('hidden', !caption);
+        }
+        modal.classList.remove('hidden');
+    }
+
+    function compressImageFile(file) {
+        return new Promise((resolve, reject) => {
+            const type = (file && file.type ? file.type.toLowerCase() : '');
+            if (type === 'image/gif' && file.size <= 1.8 * 1024 * 1024) {
+                blobToBase64(file).then((dataBase64) => resolve({ mime: 'image/gif', dataBase64 })).catch(reject);
+                return;
+            }
+            const reader = new FileReader();
+            reader.onerror = () => reject(new Error('تعذر قراءة ملف الصورة'));
+            reader.onload = () => {
+                const img = new Image();
+                img.onerror = () => reject(new Error('ملف الصورة غير صالح'));
+                img.onload = () => {
+                    const maxDim = 1280;
+                    let w = img.naturalWidth || img.width || 800;
+                    let h = img.naturalHeight || img.height || 600;
+                    if (w > maxDim || h > maxDim) {
+                        const scale = Math.min(maxDim / w, maxDim / h);
+                        w = Math.max(1, Math.round(w * scale));
+                        h = Math.max(1, Math.round(h * scale));
+                    }
+                    const cvs = document.createElement('canvas');
+                    cvs.width = w;
+                    cvs.height = h;
+                    const ctx = cvs.getContext('2d');
+                    ctx.drawImage(img, 0, 0, w, h);
+                    const outMime = type === 'image/png' && file.size < 450 * 1024 ? 'image/png' : 'image/jpeg';
+                    const dataUrl = cvs.toDataURL(outMime, 0.84);
+                    resolve({ mime: outMime, dataBase64: dataUrl.split(',')[1] || '' });
+                };
+                img.src = String(reader.result || '');
+            };
+            reader.readAsDataURL(file);
+        });
+    }
+
+    function mountImageAttachControl(hostEl, onSendMarker, options) {
+        if (!hostEl) return;
+        const opts = options || {};
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'vc-tool-icon-btn';
+        btn.title = 'إرفاق وإرسال صورة';
+        btn.textContent = '🖼️';
+
+        const fileInp = document.createElement('input');
+        fileInp.type = 'file';
+        fileInp.accept = 'image/png,image/jpeg,image/webp,image/gif';
+        fileInp.style.display = 'none';
+
+        async function uploadAndSend(file) {
+            if (!file) return;
+            if (typeof opts.canSend === 'function' && !opts.canSend()) return;
+            if (isStaticHostWithoutBackend()) {
+                toast('رفع الصور الفوري يتطلب تشغيل خادم المنصة', true);
+                return;
+            }
+            const origText = btn.textContent;
+            btn.disabled = true;
+            btn.textContent = '⏳';
+            try {
+                const payload = await compressImageFile(file);
+                const res = await fetch(apiUrl('/api/chat-images'), {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok || !data.id) {
+                    throw new Error(data.error || 'تعذر رفع الصورة على الخادم');
+                }
+                const cap = opts.inputEl && opts.inputEl.value ? opts.inputEl.value.replace(/[\[\]|\n\r]/g, ' ').trim().slice(0, 80) : '';
+                if (cap && opts.inputEl) opts.inputEl.value = '';
+                const marker = cap ? `[img:${data.id}|${cap}]` : `[img:${data.id}]`;
+                await onSendMarker(marker);
+                toast('تم إرسال الصورة 🖼️');
+            } catch (err) {
+                toast((err && err.message) || 'تعذر إرسال الصورة', true);
+            } finally {
+                btn.disabled = false;
+                btn.textContent = origText;
+                fileInp.value = '';
+            }
+        }
+
+        btn.onclick = () => {
+            if (typeof opts.canSend === 'function' && !opts.canSend()) return;
+            fileInp.click();
+        };
+        fileInp.onchange = () => {
+            const f = fileInp.files && fileInp.files[0];
+            if (f) uploadAndSend(f);
+        };
+        if (opts.inputEl) {
+            opts.inputEl.addEventListener('paste', (e) => {
+                const items = e.clipboardData && e.clipboardData.items;
+                if (!items) return;
+                for (let i = 0; i < items.length; i++) {
+                    if (items[i].type && items[i].type.startsWith('image/')) {
+                        const f = items[i].getAsFile();
+                        if (f) {
+                            e.preventDefault();
+                            uploadAndSend(f);
+                            break;
+                        }
+                    }
+                }
+            });
+        }
+        hostEl.append(btn, fileInp);
     }
 
     /* ==================== 4. Render Voice Notes & Shared Notes in Any Chat ==================== */
@@ -705,7 +915,7 @@
             const audio = document.createElement('audio');
             audio.controls = true;
             audio.preload = 'none';
-            audio.src = '/api/voice-notes/' + voiceId;
+            audio.src = apiUrl('/api/voice-notes/' + voiceId);
             audio.className = 'vc-audio-player';
 
             const trOut = document.createElement('div');
@@ -730,6 +940,64 @@
 
             card.append(top, audio, trOut);
             container.appendChild(card);
+            return;
+        }
+
+        const imgMatch = txt.match(IMG_MARKER_RE);
+        if (imgMatch) {
+            const imgId = imgMatch[1];
+            const caption = (imgMatch[2] || '').trim();
+            const imgSrc = apiUrl('/api/chat-images/' + imgId);
+
+            const wrap = document.createElement('div');
+            wrap.className = 'vc-img-bubble';
+
+            const imgEl = document.createElement('img');
+            imgEl.className = 'vc-chat-img';
+            imgEl.src = imgSrc;
+            imgEl.loading = 'lazy';
+            imgEl.alt = caption || 'صورة مرسلة';
+            imgEl.onclick = () => openImageLightbox(imgSrc, caption);
+            imgEl.onerror = () => {
+                imgEl.alt = 'انتهت صلاحية الصورة المؤقتة على الخادم';
+            };
+            wrap.appendChild(imgEl);
+
+            if (caption) {
+                const capEl = document.createElement('div');
+                capEl.className = 'vc-img-caption';
+                capEl.textContent = caption;
+                wrap.appendChild(capEl);
+            }
+
+            const acts = document.createElement('div');
+            acts.className = 'vc-img-actions';
+            const zoomBtn = document.createElement('button');
+            zoomBtn.type = 'button';
+            zoomBtn.className = 'vc-transcribe-btn';
+            zoomBtn.textContent = '🔍 تكبير';
+            zoomBtn.onclick = () => openImageLightbox(imgSrc, caption);
+
+            const saveNoteBtn = document.createElement('button');
+            saveNoteBtn.type = 'button';
+            saveNoteBtn.className = 'vc-transcribe-btn';
+            saveNoteBtn.textContent = '📝 للملاحظة';
+            saveNoteBtn.onclick = () => {
+                const editor = document.getElementById('wordRichEditor');
+                if (!editor) { toast('افتح دفتر الملاحظات لإدراج الصورة', true); return; }
+                const fig = document.createElement('figure');
+                fig.className = 'note-img';
+                const inserted = document.createElement('img');
+                inserted.src = imgSrc;
+                inserted.alt = caption || 'صورة محادثة';
+                fig.appendChild(inserted);
+                editor.appendChild(fig);
+                if (typeof updateCurrentNoteContent === 'function') updateCurrentNoteContent();
+                toast('تم إدراج الصورة في الملاحظة الحالية 📝');
+            };
+            acts.append(zoomBtn, saveNoteBtn);
+            wrap.appendChild(acts);
+            container.appendChild(wrap);
             return;
         }
 
@@ -987,12 +1255,16 @@ ${lines.join('\n')}`;
         connectWs,
         joinRoom: joinWsRoom,
         sendWs,
+        apiUrl,
+        isRealtimeAvailable: () => !wsDisabledReason && !isStaticHostWithoutBackend(),
         getCurrentRoom: () => currentRoom,
         getPeerId: () => wsPeerId,
         getStudyVoiceRoomId,
         onWhiteboardMessage: (fn) => { if (typeof fn === 'function') wbListeners.add(fn); },
         onDmCallSignal: (fn) => { if (typeof fn === 'function') dmCallListeners.add(fn); },
+        onArenaMessage: (fn) => { if (typeof fn === 'function') arenaListeners.add(fn); },
         mountVoiceNoteControl,
+        mountImageAttachControl,
         renderMessageBody,
         encodeReplyPrefix,
         buildCurrentNoteShareMarker,

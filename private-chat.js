@@ -7,6 +7,7 @@
    - Voice notes (mic), shared note cards, timestamps, and AI chat summary
    ========================================================================== */
 (function () {
+    const MAX_LEN = 500;
     const READ_STORE_KEY = 'ssp_pm_read_v1';
     let friends = [];
     let onlineMap = {};
@@ -191,6 +192,17 @@
             window.VoiceComms.mountVoiceNoteControl(tools, async (marker) => {
                 await sendRawText(marker);
             });
+            if (typeof window.VoiceComms.mountImageAttachControl === 'function') {
+                window.VoiceComms.mountImageAttachControl(tools, async (marker) => {
+                    await sendRawText(marker);
+                }, {
+                    inputEl: $('pmInput'),
+                    canSend: () => {
+                        if (!activeConvId) { toast('اختر صديقاً أولاً', true); return false; }
+                        return true;
+                    }
+                });
+            }
             const noteBtn = document.createElement('button');
             noteBtn.type = 'button';
             noteBtn.className = 'vc-tool-icon-btn';

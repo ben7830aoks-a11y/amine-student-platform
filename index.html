@@ -992,20 +992,38 @@
             <div id="section-arena2" class="main-section hidden">
                 <div class="ar2-wrap">
                     <div class="ar2-card">
-                        <h2 class="ar2-title">⚔️ ساحة المعارك</h2>
-                        <p class="ar2-sub">أنشئ غرفة، وأرسل دعوة بالـ ID، وانتظر انضمام الطرف الآخر.</p>
-                        <div class="ar2-row">
-                            <button type="button" class="word-tool-btn" onclick="ar2CreateRoom()">+ إنشاء غرفة</button>
+                        <div class="ar2-header-top">
+                            <div>
+                                <h2 class="ar2-title">⚔️ ساحة المعارك التعليمية المطوّرة</h2>
+                                <p class="ar2-sub">أنشئ غرفة أو انضم بالكود، خصّص التخصص والجولات، وتنافس مع زملائك بسرعة وذكاء.</p>
+                            </div>
                             <span id="ar2RoomCode" class="ar2-code">لا توجد غرفة بعد</span>
                         </div>
+
                         <div class="ar2-row">
-                            <input id="ar2Target" class="ar2-input" placeholder="ID الصديق (مثال: 656857)">
-                            <button type="button" class="word-tool-btn" onclick="ar2SendInvite()">إرسال دعوة</button>
+                            <button type="button" class="word-tool-btn" onclick="ar2CreateRoom()">➕ إنشاء غرفة</button>
+                            <button type="button" id="ar2CopyCodeBtn" class="word-tool-btn hidden" onclick="ar2CopyRoomCode()">📋 نسخ الكود</button>
+                            <button type="button" id="ar2SwitchTeamBtn" class="word-tool-btn hidden" onclick="ar2SwitchTeam()">🔄 تبديل الفريق</button>
+                            <button type="button" id="ar2LeaveBtn" class="word-tool-btn hidden" onclick="ar2LeaveRoom()" style="color:#fca5a5;">🚪 مغادرة</button>
                         </div>
-                        <h3 class="ar2-sub-title">الدعوات الواردة</h3>
-                        <div id="ar2Invites" class="ar2-list"></div>
+
                         <div class="ar2-row">
-                            <label class="ar2-sub">النمط:
+                            <input id="ar2JoinCode" class="ar2-input" placeholder="كود الغرفة للانضمام المباشر (مثال: R4521)">
+                            <button type="button" class="word-tool-btn" onclick="ar2JoinByCode()">🎯 انضمام بالكود</button>
+                        </div>
+
+                        <div class="ar2-settings-grid">
+                            <label class="ar2-setting-field">📚 التخصص:
+                                <select id="ar2Domain" class="ar2-input">
+                                    <option value="mixed">🎯 مختلط (جميع المجالات)</option>
+                                    <option value="programming">💻 البرمجة وعلوم الحاسوب</option>
+                                    <option value="math">📐 الرياضيات</option>
+                                    <option value="science">🧪 العلوم والفيزياء</option>
+                                    <option value="general">🧠 ثقافة عامة ومنطق</option>
+                                    <option value="ai_note">✨ أسئلة AI من ملاحظتي الحالية</option>
+                                </select>
+                            </label>
+                            <label class="ar2-setting-field">👥 النمط:
                                 <select id="ar2Mode" class="ar2-input">
                                     <option value="2">1 ضد 1</option>
                                     <option value="4">2 ضد 2</option>
@@ -1013,15 +1031,70 @@
                                     <option value="8">4 ضد 4</option>
                                 </select>
                             </label>
-                            <button type="button" class="word-tool-btn" onclick="ar2StartGame()">▶ ابدأ المعركة (للمضيف)</button>
+                            <label class="ar2-setting-field">🔢 عدد الجولات:
+                                <select id="ar2Rounds" class="ar2-input">
+                                    <option value="3">3 جولات</option>
+                                    <option value="5" selected>5 جولات</option>
+                                    <option value="7">7 جولات</option>
+                                    <option value="10">10 جولات</option>
+                                </select>
+                            </label>
+                            <label class="ar2-setting-field">⏱️ زمن الجولة:
+                                <select id="ar2RoundSec" class="ar2-input">
+                                    <option value="15">15 ثانية (سريع)</option>
+                                    <option value="20" selected>20 ثانية (قياسي)</option>
+                                    <option value="30">30 ثانية (تحليلي)</option>
+                                </select>
+                            </label>
                         </div>
+
+                        <div class="ar2-row" style="margin-top:8px;">
+                            <input id="ar2Target" class="ar2-input" placeholder="دعوة صديق بـ ID (مثال: 656857)">
+                            <button type="button" class="word-tool-btn" onclick="ar2SendInvite()">📨 إرسال دعوة</button>
+                            <button type="button" id="ar2StartBtn" class="word-tool-btn" onclick="ar2StartGame()" style="background:#10b981;color:#fff;border-color:#10b981;">▶ ابدأ المعركة (للمضيف)</button>
+                        </div>
+
+                        <h3 class="ar2-sub-title">📩 الدعوات الواردة</h3>
+                        <div id="ar2Invites" class="ar2-list"></div>
+
                         <div id="ar2Game" class="ar2-game hidden">
-                            <div class="ar2-timer" id="ar2Timer">--</div>
+                            <div class="ar2-hud-top">
+                                <span id="ar2RoundBadge" class="ar2-pill">الجولة 1 / 5</span>
+                                <span id="ar2DomainBadge" class="ar2-pill">مختلط</span>
+                                <span id="ar2StreakBadge" class="ar2-pill ar2-pill-streak">🔥 سلسلة: 0</span>
+                                <div class="ar2-timer" id="ar2Timer">⏱ 20 ث</div>
+                            </div>
+                            <div class="ar2-timer-track"><div id="ar2TimerFill" class="ar2-timer-fill"></div></div>
                             <div class="ar2-question" id="ar2Question"></div>
                             <div class="ar2-options" id="ar2Options"></div>
+                            <div class="ar2-lifelines">
+                                <button type="button" id="ar2Btn5050" class="word-tool-btn" onclick="ar2Use5050()">✂️ حذف إجابتين (50/50)</button>
+                                <button type="button" id="ar2BtnHint" class="word-tool-btn" onclick="ar2UseAiHint()">💡 تلميح ذكي AI</button>
+                            </div>
+                            <div id="ar2HintBox" class="ar2-hint-box hidden"></div>
+                            <div id="ar2RoundFeedback" class="ar2-feedback"></div>
                             <div class="ar2-scores" id="ar2Scores"></div>
                         </div>
-                        <h3 class="ar2-sub-title">اللاعبون في الغرفة</h3>
+
+                        <div id="ar2Summary" class="ar2-summary hidden"></div>
+
+                        <div id="ar2LiveChatBox" class="ar2-chat-mini hidden">
+                            <div class="ar2-react-bar">
+                                <span style="font-size:12px;color:#94a3b8;">تفاعل سريع:</span>
+                                <button type="button" class="ar2-react-btn" onclick="ar2SendReaction('🔥')">🔥</button>
+                                <button type="button" class="ar2-react-btn" onclick="ar2SendReaction('👏')">👏</button>
+                                <button type="button" class="ar2-react-btn" onclick="ar2SendReaction('⚡')">⚡</button>
+                                <button type="button" class="ar2-react-btn" onclick="ar2SendReaction('🤯')">🤯</button>
+                                <button type="button" class="ar2-react-btn" onclick="ar2SendReaction('🏆')">🏆</button>
+                            </div>
+                            <div id="ar2ChatFeed" class="ar2-chat-feed"></div>
+                            <div class="ar2-row" style="margin-bottom:0;">
+                                <input id="ar2ChatInput" class="ar2-input" maxlength="160" placeholder="شجّع فريقك أو اكتب رسالة لغرفة المعركة...">
+                                <button type="button" class="word-tool-btn" onclick="ar2SendChat()">إرسال</button>
+                            </div>
+                        </div>
+
+                        <h3 class="ar2-sub-title">👥 اللاعبون في الغرفة</h3>
                         <div id="ar2Players" class="ar2-list"></div>
                         <div id="ar2Status" class="ar2-status"></div>
                     </div>

@@ -167,6 +167,17 @@
             window.VoiceComms.mountVoiceNoteControl(tools, async (marker) => {
                 await sendRawGroupText(marker);
             });
+            if (typeof window.VoiceComms.mountImageAttachControl === 'function') {
+                window.VoiceComms.mountImageAttachControl(tools, async (marker) => {
+                    await sendRawGroupText(marker);
+                }, {
+                    inputEl: $('grpInput'),
+                    canSend: () => {
+                        if (!activeGid) { gmsg('اختر غروباً أولاً', true); return false; }
+                        return true;
+                    }
+                });
+            }
             const noteBtn = document.createElement('button');
             noteBtn.type = 'button';
             noteBtn.className = 'vc-tool-icon-btn';
@@ -392,18 +403,28 @@
                 row.className = 'pm-msg ' + (mine ? 'pm-msg-mine' : 'pm-msg-theirs');
 
                 const tStr = fmtTime(m.createdAt);
-                const who = mine ? '' : (m.senderName || 'عضو');
+                const cachedWho = mine ? '' : (m.senderName || (m.senderId && profileNames[m.senderId]) || 'عضو');
                 const meta = document.createElement('div');
                 meta.className = 'pm-msg-meta';
                 meta.style.cssText = 'display:flex; justify-content:space-between; align-items:center; gap:8px;';
                 const whoSpan = document.createElement('span');
-                whoSpan.textContent = [who, tStr].filter(Boolean).join(' · ');
+                whoSpan.textContent = [cachedWho, tStr].filter(Boolean).join(' · ');
+                if (!mine && !m.senderName && m.senderId && !profileNames[m.senderId]) {
+                    resolveProfileName(m.senderId).then((resolved) => {
+                        if (resolved && whoSpan.isConnected) {
+                            whoSpan.textContent = [resolved, tStr].filter(Boolean).join(' · ');
+                        }
+                    });
+                }
                 const rBtn = document.createElement('button');
                 rBtn.type = 'button';
                 rBtn.className = 'vc-msg-reply-btn';
                 rBtn.textContent = '↩️';
                 rBtn.title = 'رد على الرسالة';
-                rBtn.onclick = () => setPendingReply(mine ? 'أنت' : (m.senderName || 'عضو'), m.text || '');
+                rBtn.onclick = () => {
+                    const senderLabel = mine ? 'أنت' : (m.senderName || (m.senderId && profileNames[m.senderId]) || 'عضو');
+                    setPendingReply(senderLabel, m.text || '');
+                };
                 meta.append(whoSpan, rBtn);
                 row.appendChild(meta);
 
@@ -441,14 +462,20 @@
     }
 
     async function sendRawGroupText(rawText) {
+        const d = db();
+        const u = me();
         let composed = String(rawText || '').trim();
         if (pendingReply && window.VoiceComms && typeof window.VoiceComms.encodeReplyPrefix === 'function') {
             composed = window.VoiceComms.encodeReplyPrefix(pendingReply.who, pendingReply.snippet) + composed;
         }
         const text = composed.slice(0, MAX_LEN);
-        if (!text || !activeGid) return false;
+        if (!text || !activeGid || !d || !u) return false;
+        if (activeMeta && activeMeta.members && !activeMeta.members[u]) {
+            gmsg('لم تعد عضواً في هذا الغروب', true);
+            return false;
+        }
         try {
-            await db().ref('messages/' + activeGid).push().set({ senderId: me(), senderName: meName(), text, createdAt: ts() });
+            await d.ref('messages/' + activeGid).push().set({ senderId: u, text, createdAt: ts() });
             clearPendingReply();
             markGroupRead(activeGid);
             if (window.VoiceComms) window.VoiceComms.sendWs({ type: 'chat:typing', typing: false });

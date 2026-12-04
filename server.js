@@ -159,6 +159,73 @@ app.get('/api/voice-notes/:id', (req, res) => {
   return res.send(clip.buffer);
 });
 
+/* ---------- Bounded in-memory chat images store ---------- */
+const ALLOWED_IMAGE_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
+const MAX_CHAT_IMAGE_BYTES = 2.5 * 1024 * 1024;
+const MAX_STORED_IMAGES = 160;
+const chatImagesStore = new Map(); // id -> { buffer, mime, createdAt }
+const IMG_ID_RE = /^[a-zA-Z0-9_-]{8,40}$/;
+
+function verifyImageMagicBytes(buf, mime) {
+  if (!buf || buf.length < 12) return false;
+  if (mime === 'image/png') {
+    return buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47;
+  }
+  if (mime === 'image/jpeg') {
+    return buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
+  }
+  if (mime === 'image/gif') {
+    const hdr = buf.slice(0, 6).toString('ascii');
+    return hdr === 'GIF87a' || hdr === 'GIF89a';
+  }
+  if (mime === 'image/webp') {
+    return buf.slice(0, 4).toString('ascii') === 'RIFF' && buf.slice(8, 12).toString('ascii') === 'WEBP';
+  }
+  return false;
+}
+
+app.post('/api/chat-images', (req, res) => {
+  const rawMime = String((req.body && req.body.mime) || '').toLowerCase().split(';')[0].trim();
+  const normalizedMime = rawMime === 'image/jpg' ? 'image/jpeg' : rawMime;
+  if (!ALLOWED_IMAGE_MIMES.has(normalizedMime)) {
+    return res.status(400).json({ error: 'نوع الصورة غير مدعوم (JPG, PNG, WEBP, GIF فقط)' });
+  }
+  const dataBase64 = String((req.body && req.body.dataBase64) || '').replace(/^data:[^;]+;base64,/, '').trim();
+  if (!dataBase64) {
+    return res.status(400).json({ error: 'بيانات الصورة فارغة' });
+  }
+  const buffer = Buffer.from(dataBase64, 'base64');
+  if (!buffer.length || buffer.length > MAX_CHAT_IMAGE_BYTES) {
+    return res.status(413).json({ error: 'حجم الصورة يتجاوز الحد المسموح (2.5MB)' });
+  }
+  if (!verifyImageMagicBytes(buffer, normalizedMime)) {
+    return res.status(400).json({ error: 'توقيع ملف الصورة غير صالح' });
+  }
+  const id = 'im_' + crypto.randomBytes(8).toString('hex');
+  if (chatImagesStore.size >= MAX_STORED_IMAGES) {
+    const oldestKey = chatImagesStore.keys().next().value;
+    if (oldestKey) chatImagesStore.delete(oldestKey);
+  }
+  chatImagesStore.set(id, { buffer, mime: normalizedMime, createdAt: Date.now() });
+  return res.json({ id, url: '/api/chat-images/' + id });
+});
+
+app.get('/api/chat-images/:id', (req, res) => {
+  const id = String(req.params.id || '');
+  if (!IMG_ID_RE.test(id)) {
+    return res.status(400).json({ error: 'Invalid image ID' });
+  }
+  const item = chatImagesStore.get(id);
+  if (!item) {
+    return res.status(404).json({ error: 'Image not found or expired' });
+  }
+  res.setHeader('Content-Type', item.mime);
+  res.setHeader('Content-Length', String(item.buffer.length));
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Cache-Control', 'public, max-age=3600');
+  return res.send(item.buffer);
+});
+
 // Transcribe audio using gemini-3.5-transcribe
 app.post('/api/ai-transcribe', async (req, res) => {
   const ai = getAiClient();
@@ -587,6 +654,35 @@ wss.on('connection', (ws) => {
       whiteboards.set(roomId, []);
       broadcastRoom(roomId, { type: 'wb:clear', room: roomId, by: entry.peer.name });
       return;
+    }
+
+    if (msg.type === 'arena:chat') {
+      const text = String(msg.text || '').replace(/\s+/g, ' ').trim().slice(0, 180);
+      if (!text) return;
+      broadcastRoom(roomId, {
+        type: 'arena:chat',
+        room: roomId,
+        peerId,
+        uid: entry.peer.uid,
+        name: entry.peer.name,
+        text,
+        at: Date.now()
+      });
+      return;
+    }
+
+    if (msg.type === 'arena:react') {
+      const allowedEmojis = new Set(['🔥', '👏', '⚡', '🤯', '🏆', '💡']);
+      const emoji = allowedEmojis.has(msg.emoji) ? msg.emoji : '';
+      if (!emoji) return;
+      broadcastRoom(roomId, {
+        type: 'arena:react',
+        room: roomId,
+        peerId,
+        name: entry.peer.name,
+        emoji,
+        at: Date.now()
+      });
     }
   });
 

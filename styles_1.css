@@ -1762,3 +1762,236 @@ body.bot-paused .bot-teacher-svg * { animation-play-state: paused !important; }
     box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.35);
 }
 
+/* ==================== صور المحادثات ومعاينة التكبير ==================== */
+.vc-img-bubble {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-top: 4px;
+    max-width: 280px;
+}
+.vc-chat-img {
+    width: 100%;
+    max-height: 240px;
+    object-fit: cover;
+    border-radius: 10px;
+    border: 1px solid rgba(148, 163, 184, 0.28);
+    cursor: zoom-in;
+    background: #020617;
+}
+.vc-img-caption {
+    font-size: 12px;
+    color: #e2e8f0;
+    line-height: 1.5;
+}
+.vc-img-actions {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+.vc-lightbox {
+    position: fixed;
+    inset: 0;
+    z-index: 10050;
+    background: rgba(2, 6, 23, 0.88);
+    backdrop-filter: blur(6px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 18px;
+}
+.vc-lightbox-inner {
+    position: relative;
+    max-width: min(94vw, 860px);
+    max-height: 90vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+}
+.vc-lightbox-inner img {
+    max-width: 100%;
+    max-height: 78vh;
+    border-radius: 12px;
+    border: 1px solid rgba(148, 163, 184, 0.35);
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+}
+.vc-lightbox-close {
+    position: absolute;
+    top: -12px;
+    right: -12px;
+    width: 34px;
+    height: 34px;
+    border-radius: 999px;
+    border: 1px solid rgba(148, 163, 184, 0.4);
+    background: #0f172a;
+    color: #f8fafc;
+    font-weight: 800;
+    cursor: pointer;
+}
+.vc-lightbox-cap {
+    color: #e2e8f0;
+    font-size: 13px;
+    text-align: center;
+}
+
+/* ==================== تحسينات ساحة المعارك التعليمية ==================== */
+.ar2-wrap { max-width: 780px; }
+.ar2-header-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 10px;
+}
+.ar2-settings-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
+    gap: 8px;
+    margin-top: 8px;
+}
+.ar2-setting-field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 12px;
+    color: #cbd5e1;
+}
+.ar2-setting-field .ar2-input {
+    min-width: 0;
+    width: 100%;
+}
+.ar2-hud-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 8px;
+}
+.ar2-pill {
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+    background: rgba(56, 189, 248, 0.14);
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    color: #bae6fd;
+}
+.ar2-pill-streak {
+    background: rgba(245, 158, 11, 0.15);
+    border-color: rgba(245, 158, 11, 0.4);
+    color: #fde68a;
+}
+.ar2-timer-track {
+    width: 100%;
+    height: 7px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.85);
+    border: 1px solid rgba(148, 163, 184, 0.22);
+    overflow: hidden;
+    margin-bottom: 12px;
+}
+.ar2-timer-fill {
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(90deg, #ef4444, #f59e0b, #10b981);
+    transition: width 0.22s linear;
+}
+.ar2-lifelines {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 10px;
+}
+.ar2-hint-box {
+    margin-top: 8px;
+    padding: 8px 11px;
+    border-radius: 9px;
+    background: rgba(250, 204, 21, 0.12);
+    border: 1px solid rgba(250, 204, 21, 0.38);
+    color: #fef08a;
+    font-size: 12px;
+    line-height: 1.6;
+}
+.ar2-feedback {
+    margin-top: 8px;
+    font-size: 13px;
+    font-weight: 700;
+    min-height: 20px;
+}
+.ar2-summary {
+    margin: 12px 0;
+    padding: 14px;
+    border-radius: 14px;
+    background: rgba(15, 23, 42, 0.85);
+    border: 1px solid rgba(56, 189, 248, 0.38);
+}
+.ar2-summary-head h3 {
+    margin: 0 0 6px;
+    color: #f8fafc;
+    font-size: 17px;
+}
+.ar2-mvp-badge {
+    display: inline-block;
+    margin-top: 6px;
+    padding: 5px 10px;
+    border-radius: 9px;
+    background: rgba(250, 204, 21, 0.16);
+    border: 1px solid rgba(250, 204, 21, 0.4);
+    color: #fde047;
+    font-size: 12px;
+    font-weight: 700;
+}
+.ar2-mistake-item {
+    padding: 8px 10px;
+    border-radius: 8px;
+    background: rgba(30, 41, 59, 0.78);
+    border: 1px solid rgba(148, 163, 184, 0.2);
+    font-size: 12px;
+    margin-bottom: 6px;
+    line-height: 1.6;
+}
+.ar2-chat-mini {
+    margin: 12px 0;
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: rgba(15, 23, 42, 0.7);
+    border: 1px solid rgba(148, 163, 184, 0.22);
+}
+.ar2-react-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 8px;
+}
+.ar2-react-btn {
+    background: rgba(30, 41, 59, 0.9);
+    border: 1px solid rgba(148, 163, 184, 0.25);
+    border-radius: 8px;
+    padding: 3px 8px;
+    font-size: 14px;
+    cursor: pointer;
+}
+.ar2-react-btn:hover {
+    border-color: #38bdf8;
+    transform: translateY(-1px);
+}
+.ar2-chat-feed {
+    max-height: 125px;
+    overflow-y: auto;
+    margin-bottom: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 12px;
+}
+.ar2-chat-line {
+    padding: 4px 8px;
+    border-radius: 7px;
+    background: rgba(30, 41, 59, 0.65);
+    color: #e2e8f0;
+}
+
