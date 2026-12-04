@@ -922,6 +922,7 @@
                     <div class="ex-tabs">
                         <button type="button" class="ex-tab active" data-view="list" onclick="exSetView('list')">📚 التمارين</button>
                         <button type="button" class="ex-tab" data-view="correct" onclick="exSetView('correct')">📷 تصحيح بالصور</button>
+                        <button type="button" class="ex-tab" data-view="history" onclick="exSetView('history')">📊 سجلّي</button>
                     </div>
                     <div class="ex-filters">
                         <select id="exYear" class="ex-select" onchange="exLoad()"></select>
@@ -931,6 +932,14 @@
                     <div id="exStatus" class="ex-status"></div>
 
                     <div id="exViewList">
+                        <div class="ex-filters">
+                            <input id="exSearch" class="ex-select" placeholder="🔍 ابحث في التمارين" oninput="exFilterChanged()">
+                            <select id="exFilter" class="ex-select" onchange="exFilterChanged()">
+                                <option value="all">الكل</option>
+                                <option value="todo">لم أحلّها</option>
+                                <option value="done">حللتها</option>
+                            </select>
+                        </div>
                         <div id="exList" class="ex-list"></div>
                         <details class="ex-add">
                             <summary>➕ شارك تمرينك مع الطلاب</summary>
@@ -951,9 +960,15 @@
                             </label>
                             <div class="ex-hint">لقطة لكل صفحة، بخط واضح وإضاءة جيدة (حتى 3 صور). الصور الفارغة أو غير المتعلقة بالتمرين تأخذ 0.</div>
                             <div id="exThumbs" class="ex-thumbs"></div>
-                            <button id="exGradeBtn" type="button" class="ex-grade" onclick="exGrade()" disabled>✔ صحّح بالذكاء الاصطناعي</button>
+                            <button id="exReadBtn" type="button" class="word-tool-btn" onclick="exRead()" disabled>1) اقرأ الصور</button>
+                            <div id="exReading" class="ex-grade-out"></div>
+                            <button id="exGradeBtn" type="button" class="ex-grade" onclick="exGrade()" disabled>2) نعم، هذا حلّي، صحّح</button>
                             <div id="exResult" class="ex-grade-out"></div>
                         </div>
+                    </div>
+
+                    <div id="exViewHistory" class="hidden">
+                        <div id="exHistory" class="ex-panel"></div>
                     </div>
                 </div>
             </div>
