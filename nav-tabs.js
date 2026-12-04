@@ -12,7 +12,8 @@
 
     function labelFor(sectionId) {
         if (sectionId === 'section-projects') return '🚀 بناء مشاريع';
-        if (sectionId === 'section-aiAssistant') return '🤖 المساعد الذكي AI';
+        if (sectionId === 'section-exams') return '📝 الاختبارات';
+        if (sectionId === 'section-aiAssistant') return '🤖 ذكاء اصطناعي';
         if (sectionId === 'section-studyRoom') return '👥 غرفة المذاكرة';
         if (sectionId === 'section-sharing') return '🤝 مشاركة مشاريع';
         const key = sectionId.replace(/^section-/, '');

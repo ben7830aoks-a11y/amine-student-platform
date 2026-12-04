@@ -97,13 +97,24 @@
         renderDirectBar(group);
 
         if (opts.fromClick) {
-            const visibleItems = getVisibleItems(group);
-            if (visibleItems.length === 1) {
-                visibleItems[0].click();
-            } else if (!wasOpen && visibleItems.length > 1) {
-                const alreadyActiveInGroup = visibleItems.some((b) => b.classList.contains('active'));
-                if (!alreadyActiveInGroup && visibleItems[0]) {
+            const gText = (groupBtn.textContent || '').trim();
+            let catId = '';
+            if (gText.includes('التعلم')) catId = 'learning';
+            else if (gText.includes('الاجتماعي')) catId = 'social';
+            else if (gText.includes('المعارك')) catId = 'battles';
+            else if (gText.includes('الحساب')) catId = 'account';
+
+            if (catId && window.AppHub && typeof window.AppHub.openCategory === 'function') {
+                window.AppHub.openCategory(catId);
+            } else {
+                const visibleItems = getVisibleItems(group);
+                if (visibleItems.length === 1) {
                     visibleItems[0].click();
+                } else if (!wasOpen && visibleItems.length > 1) {
+                    const alreadyActiveInGroup = visibleItems.some((b) => b.classList.contains('active'));
+                    if (!alreadyActiveInGroup && visibleItems[0]) {
+                        visibleItems[0].click();
+                    }
                 }
             }
             syncActiveHighlights();
