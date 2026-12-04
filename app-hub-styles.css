@@ -1,0 +1,183 @@
+/* ==========================================================================
+   app-hub-styles.css
+   Styles for the standalone category hub pages (Learning, Social, Battles, Account).
+   ========================================================================== */
+.app-category-hub {
+    padding: 24px;
+    max-width: 1100px;
+    margin: 0 auto;
+    direction: rtl;
+}
+.hub-hero {
+    text-align: center;
+    margin-bottom: 24px;
+    background: linear-gradient(135deg, rgba(30, 41, 59, 0.9), rgba(15, 23, 42, 0.95));
+    border: 1px solid rgba(56, 189, 248, 0.3);
+    border-radius: 18px;
+    padding: 24px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+}
+.hub-hero h2 {
+    color: var(--accent, #38bdf8);
+    font-size: 22px;
+    margin-bottom: 8px;
+}
+.hub-hero p {
+    color: var(--c-muted, #94a3b8);
+    font-size: 14px;
+    margin: 0;
+}
+.hub-cards-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 18px;
+}
+.hub-category-card {
+    background: var(--c-card, #111c33);
+    border: 2px solid rgba(148, 163, 184, 0.2);
+    border-radius: 16px;
+    padding: 20px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    cursor: pointer;
+    transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+}
+.hub-category-card:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 14px 35px rgba(0, 0, 0, 0.4);
+    border-color: var(--accent, #38bdf8);
+}
+.hub-cat-icon {
+    width: 56px;
+    height: 56px;
+    border-radius: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 26px;
+    flex-shrink: 0;
+}
+.hub-cat-info {
+    flex: 1;
+}
+.hub-cat-info h3 {
+    color: #fff;
+    font-size: 16px;
+    margin: 0 0 4px 0;
+}
+.hub-cat-info p {
+    color: var(--c-muted, #94a3b8);
+    font-size: 12px;
+    margin: 0 0 8px 0;
+    line-height: 1.4;
+}
+.hub-cat-count {
+    display: inline-block;
+    font-size: 11px;
+    color: var(--accent, #38bdf8);
+    background: rgba(56, 189, 248, 0.1);
+    padding: 3px 8px;
+    border-radius: 999px;
+    font-weight: 700;
+}
+.hub-cat-arrow {
+    color: var(--c-muted, #94a3b8);
+    font-size: 20px;
+    font-weight: bold;
+    transition: transform 0.2s ease;
+}
+.hub-category-card:hover .hub-cat-arrow {
+    transform: translateX(-4px);
+    color: var(--accent, #38bdf8);
+}
+
+.hub-subview-header {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin-bottom: 20px;
+    background: rgba(15, 23, 42, 0.85);
+    border: 1px solid rgba(148, 163, 184, 0.2);
+    border-radius: 14px;
+    padding: 14px 18px;
+}
+.hub-back-btn {
+    background: var(--primary, #2563eb);
+    color: #fff;
+    border: none;
+    padding: 8px 14px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: bold;
+}
+.hub-subview-header h2 {
+    color: #fff;
+    font-size: 18px;
+    margin: 0;
+}
+.hub-subview-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 14px;
+}
+.hub-sub-item-card {
+    background: var(--c-card, #111c33);
+    border: 1px solid rgba(148, 163, 184, 0.2);
+    border-radius: 12px;
+    padding: 16px;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    cursor: pointer;
+    transition: background 0.2s ease, border-color 0.2s ease;
+}
+.hub-sub-item-card:hover {
+    background: rgba(30, 41, 59, 0.95);
+    border-color: var(--accent, #38bdf8);
+}
+.hub-sub-icon {
+    width: 44px;
+    height: 44px;
+    border-radius: 10px;
+    background: rgba(56, 189, 248, 0.12);
+    color: var(--accent, #38bdf8);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 22px;
+    flex-shrink: 0;
+}
+.hub-sub-text h4 {
+    color: #fff;
+    font-size: 14px;
+    margin: 0 0 3px 0;
+}
+.hub-sub-text p {
+    color: var(--c-muted, #94a3b8);
+    font-size: 12px;
+    margin: 0;
+    line-height: 1.4;
+}
+
+.hub-sidebar-btn {
+    display: block;
+    width: 100%;
+    margin-bottom: 12px;
+    background: linear-gradient(135deg, #2563eb, #1d4ed8);
+    color: #fff;
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    border-radius: 10px;
+    padding: 10px 12px;
+    font-size: 13px;
+    font-weight: bold;
+    cursor: pointer;
+    text-align: center;
+    box-shadow: 0 4px 12px rgba(37, 99, 235, 0.3);
+    transition: transform 0.15s ease;
+}
+.hub-sidebar-btn:hover {
+    transform: translateY(-1px);
+}
