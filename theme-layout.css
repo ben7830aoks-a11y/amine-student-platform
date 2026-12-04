@@ -115,27 +115,12 @@
             background: var(--card-bg); border: 1px solid var(--border); color: var(--accent);
             padding: 2px 6px; border-radius: 5px; font-size: 10px; font-family: monospace;
         }
-        .mobile-bottom-nav { display: none; }
+        .mobile-bottom-nav { display: none !important; }
         @media(max-width: 767px) {
-            .main-area { padding: 14px 12px calc(108px + env(safe-area-inset-bottom)); }
+            .main-area { padding: 14px 12px calc(24px + env(safe-area-inset-bottom)); }
             .quick-jump-trigger { width: auto; padding: 8px 10px; }
             .quick-jump-trigger .shortcut-kbd { display: none; }
-            .mobile-bottom-nav {
-                position: fixed; bottom: 0; left: 0; right: 0;
-                background: rgba(30, 41, 59, 0.96); backdrop-filter: blur(8px);
-                border-top: 1px solid var(--border); display: grid;
-                grid-template-columns: repeat(5, 1fr); z-index: 60;
-                padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
-                box-shadow: 0 -6px 20px rgba(0,0,0,0.35);
-            }
-            .mobile-nav-item {
-                background: transparent; border: none; color: #94a3b8;
-                display: flex; flex-direction: column; align-items: center; justify-content: center;
-                gap: 2px; font-size: 10px; font-weight: bold; padding: 5px 2px;
-                border-radius: 8px; cursor: pointer;
-            }
-            .mobile-nav-item span.m-icon { font-size: 16px; }
-            .mobile-nav-item.active { color: #fff; background: rgba(59, 130, 246, 0.25); }
+            .mobile-bottom-nav { display: none !important; }
         }
 
         .student-welcome-banner {
