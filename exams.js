@@ -191,8 +191,10 @@
         const d = db(); const u = uid();
         if (!d || !u) { msg('سجّل الدخول أولاً', true); return; }
         if (!window.Platform || !window.Platform.AI_PROXY_URL) { msg('المساعد غير مربوط بالخادم بعد', true); return; }
-        const ex = items.find(i => i.id === $('exPickEx').value);
-        if (!ex) { msg('اختر تمريناً', true); return; }
+        const typed = String(($('exTypedStatement') && $('exTypedStatement').value) || '').trim();
+        let ex = items.find(i => i.id === $('exPickEx').value);
+        if (typed.length >= 10) ex = { id: 'typed', title: 'تمرين مكتوب', statement: typed, solution: '' };
+        if (!ex) { msg('اختر تمريناً أو اكتب نصه', true); return; }
         if (!shots.length) { msg('أضف صور حلّك أولاً', true); return; }
         if (!consent()) return;
         const out = $('exResult');
