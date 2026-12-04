@@ -82,6 +82,101 @@
         });
     }
 
+    function escapeHtml(str) {
+        return String(str || '').replace(/[&<>"']/g, (s) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[s]));
+    }
+
+    function renderGrpHeader() {
+        const header = $('grpHeader');
+        if (!header) return;
+        header.innerHTML = '';
+        header.classList.add('pm-header-bar');
+
+        const leftBox = document.createElement('div');
+        leftBox.style.cssText = 'display:flex; align-items:center; gap:10px; min-width:0;';
+
+        const backBtn = document.createElement('button');
+        backBtn.id = 'grpBackBtn';
+        backBtn.type = 'button';
+        backBtn.className = 'pm-back-btn';
+        backBtn.title = 'العودة لقائمة الغروبات';
+        backBtn.innerHTML = '←';
+        backBtn.onclick = exitGroupToGroupsList;
+        leftBox.appendChild(backBtn);
+
+        const info = document.createElement('div');
+        info.className = 'pm-header-user-info';
+        if (activeGid && activeMeta) {
+            const isOwner = activeMeta.createdBy === me();
+            info.innerHTML = `
+                <div style="font-weight:800; font-size:14px; color:#fff; display:flex; align-items:center; gap:6px;">
+                    <span>👥 ${escapeHtml(activeMeta.name || 'غروب')}</span>
+                    ${isOwner ? '<span style="font-size:11px; background:rgba(56,189,248,0.2); color:#38bdf8; padding:2px 6px; border-radius:6px;">مشرف</span>' : ''}
+                </div>
+                <div style="font-size:11px; color:#94a3b8;">مجموعة مذاكرة مشتركة</div>
+            `;
+        } else {
+            info.innerHTML = `
+                <div style="font-weight:800; font-size:14px; color:#fff;">اختر غروباً أو أنشئ واحداً</div>
+                <div style="font-size:11px; color:#94a3b8;">انقر على أي غروب لفتح الدردشة الجماعية</div>
+            `;
+        }
+        leftBox.appendChild(info);
+
+        const acts = document.createElement('div');
+        acts.style.cssText = 'display:flex; gap:6px; flex-wrap:wrap; align-items:center;';
+
+        const wbBtn = document.createElement('button');
+        wbBtn.id = 'grpWbToggleBtn';
+        wbBtn.type = 'button';
+        wbBtn.className = 'vc-btn vc-btn-ghost' + (activeGid ? '' : ' hidden');
+        wbBtn.textContent = '🎨 سبورة';
+        wbBtn.onclick = () => {
+            const wbMount = $('grpWhiteboardMount');
+            if (!grpWbInst && window.StudyWhiteboard && wbMount) {
+                grpWbInst = window.StudyWhiteboard.mount(wbMount, { getRoomId: () => activeGid || 'group:default' });
+            }
+            if (!grpWbInst) return;
+            const open = grpWbInst.toggle();
+            wbBtn.textContent = open ? '🎨 إخفاء' : '🎨 سبورة';
+            wbBtn.className = 'vc-btn ' + (open ? 'vc-btn-primary' : 'vc-btn-ghost');
+        };
+
+        const aiBtn = document.createElement('button');
+        aiBtn.type = 'button';
+        aiBtn.className = 'vc-btn vc-btn-ai';
+        aiBtn.textContent = '✨ تلخيص بالـ AI';
+        aiBtn.onclick = () => {
+            if (window.VoiceComms && window.VoiceComms.summarizeVisibleChat) {
+                const gname = (activeMeta && activeMeta.name) || 'الغروب';
+                window.VoiceComms.summarizeVisibleChat(gname, 'grpMessages', 'grpAiSummaryBox');
+            }
+        };
+        acts.append(wbBtn, aiBtn);
+        header.append(leftBox, acts);
+    }
+
+    function exitGroupToGroupsList() {
+        activeGid = null;
+        activeMeta = null;
+        if (msgRef) { msgRef.off(); msgRef = null; }
+        if (groupRef) { groupRef.off(); groupRef = null; }
+        const wrap = document.querySelector('#section-groups .pm-wrap');
+        if (wrap) {
+            wrap.classList.remove('view-chat');
+            wrap.classList.add('view-list');
+        }
+        $('section-groups')?.classList.remove('chat-open');
+        renderGrpHeader();
+        const input = $('grpInput');
+        const sendBtn = $('grpSend');
+        if (input) { input.disabled = true; input.value = ''; }
+        if (sendBtn) sendBtn.disabled = true;
+        $('grpAdminBox')?.classList.add('hidden');
+        renderGroupList();
+    }
+    window.exitGroupToGroupsList = exitGroupToGroupsList;
+
     function ensureEnhancedUi() {
         if (uiEnhanced) return;
         const chatSec = document.querySelector('#section-groups .pm-chat');
@@ -90,33 +185,7 @@
         if (!chatSec || !inputRow || !header) return;
         uiEnhanced = true;
 
-        header.classList.add('pm-header-bar');
-        const titleSpan = document.createElement('span');
-        titleSpan.id = 'grpHeaderTitle';
-        titleSpan.textContent = header.textContent || 'اختر غروباً أو أنشئ واحداً';
-        header.textContent = '';
-
-        const acts = document.createElement('div');
-        acts.style.cssText = 'display:flex; gap:6px; flex-wrap:wrap; align-items:center;';
-
-        const wbBtn = document.createElement('button');
-        wbBtn.id = 'grpWbToggleBtn';
-        wbBtn.type = 'button';
-        wbBtn.className = 'vc-btn vc-btn-ghost hidden';
-        wbBtn.textContent = '🎨 سبورة الغروب';
-
-        const aiBtn = document.createElement('button');
-        aiBtn.type = 'button';
-        aiBtn.className = 'vc-btn vc-btn-ai';
-        aiBtn.textContent = '✨ تلخيص الغروب بالـ AI';
-        aiBtn.onclick = () => {
-            if (window.VoiceComms && window.VoiceComms.summarizeVisibleChat) {
-                const gname = (activeMeta && activeMeta.name) || 'الغروب';
-                window.VoiceComms.summarizeVisibleChat(gname, 'grpMessages', 'grpAiSummaryBox');
-            }
-        };
-        acts.append(wbBtn, aiBtn);
-        header.append(titleSpan, acts);
+        renderGrpHeader();
 
         const wbMount = document.createElement('div');
         wbMount.id = 'grpWhiteboardMount';
@@ -126,15 +195,6 @@
                 getRoomId: () => activeGid || 'group:default'
             });
         }
-        wbBtn.onclick = () => {
-            if (!grpWbInst && window.StudyWhiteboard) {
-                grpWbInst = window.StudyWhiteboard.mount(wbMount, { getRoomId: () => activeGid || 'group:default' });
-            }
-            if (!grpWbInst) return;
-            const open = grpWbInst.toggle();
-            wbBtn.textContent = open ? '🎨 إخفاء السبورة' : '🎨 سبورة الغروب';
-            wbBtn.className = 'vc-btn ' + (open ? 'vc-btn-primary' : 'vc-btn-ghost');
-        };
 
         const searchInp = document.createElement('input');
         searchInp.id = 'grpMsgSearchInput';
@@ -295,21 +355,33 @@
         const box = $('grpList'); if (!box) return;
         box.innerHTML = '';
         const keys = Object.keys(myGroups);
-        if (!keys.length) { box.innerHTML = '<span class="pm-empty">لست عضواً في أي غروب بعد</span>'; return; }
+        if (!keys.length) {
+            box.innerHTML = `
+                <div class="pm-empty-messenger">
+                    <div style="font-size:32px; margin-bottom:6px;">👥</div>
+                    <div style="font-weight:700; font-size:13px; color:#f8fafc;">لست عضواً في أي غروب بعد</div>
+                    <div style="font-size:11px; color:var(--c-muted);">أنشئ غروباً من النموذج بالأعلى أو اطلب دعوة من زملائك</div>
+                </div>
+            `;
+            return;
+        }
         keys.forEach((gid) => {
             const b = document.createElement('button');
             b.type = 'button';
             b.className = 'pm-friend' + (gid === activeGid ? ' active' : '');
-            const nameSpan = document.createElement('span');
-            nameSpan.textContent = myGroups[gid].name || 'غروب';
-            b.appendChild(nameSpan);
+            const gname = myGroups[gid].name || 'غروب';
             const unread = unreadGroups[gid] || 0;
-            if (unread > 0) {
-                const badge = document.createElement('span');
-                badge.className = 'pm-unread-badge';
-                badge.textContent = unread > 9 ? '9+' : String(unread);
-                b.appendChild(badge);
-            }
+
+            b.innerHTML = `
+                <div class="pm-friend-avatar" style="border-color:#10b981; color:#10b981;">
+                    <span>👥</span>
+                </div>
+                <div class="pm-friend-info">
+                    <span class="pm-friend-name">${escapeHtml(gname)}</span>
+                    <span class="pm-friend-sub">مجموعة مذاكرة · انقر للدخول</span>
+                </div>
+                ${unread > 0 ? `<span class="pm-unread-badge">${unread > 9 ? '9+' : unread}</span>` : ''}
+            `;
             b.onclick = () => openGroup(gid);
             box.appendChild(b);
         });
@@ -371,6 +443,15 @@
         if (msgRef) msgRef.off();
         if (groupRef) groupRef.off();
 
+        // تبديل العرض إلى شاشة الدردشة الجماعية الموسعة
+        const wrap = document.querySelector('#section-groups .pm-wrap');
+        if (wrap) {
+            wrap.classList.remove('view-list');
+            wrap.classList.add('view-chat');
+        }
+        $('section-groups')?.classList.add('chat-open');
+
+        renderGrpHeader();
         $('grpWbToggleBtn')?.classList.remove('hidden');
         if (window.VoiceComms) {
             window.VoiceComms.joinRoom(gid);
@@ -500,7 +581,15 @@
     window.openGroups = function (btnEl) {
         if (typeof showMainSection === 'function') showMainSection('groups', btnEl || $('navGroups'));
         else { document.querySelectorAll('.main-section').forEach((s) => s.classList.add('hidden')); $('section-groups')?.classList.remove('hidden'); }
+        document.body.classList.add('in-messenger-view');
+        document.getElementById('appScreen')?.classList.add('in-messenger-view');
         ensureEnhancedUi();
+        const wrap = document.querySelector('#section-groups .pm-wrap');
+        if (wrap && !activeGid) {
+            wrap.classList.remove('view-chat');
+            wrap.classList.add('view-list');
+        }
+        renderGrpHeader();
         listenFriends(); listenMyGroups();
     };
 

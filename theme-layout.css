@@ -93,6 +93,16 @@
             .sidebar { width: 245px; height: 100vh; position: sticky; top: 0; border-bottom: none; border-left: 1px solid var(--border); flex-direction: column; justify-content: flex-start; gap: 8px; overflow-y: auto; }
             [dir="ltr"] .sidebar { border-left: none; border-right: 1px solid var(--border); }
         }
+        body.in-messenger-view .sidebar,
+        #appScreen.in-messenger-view .sidebar {
+            display: none !important;
+        }
+        body.in-messenger-view .main-area,
+        #appScreen.in-messenger-view .main-area {
+            width: 100% !important;
+            max-width: 100% !important;
+            padding: 8px 12px !important;
+        }
         .sidebar-header { text-align: center; padding-bottom: 10px; border-bottom: 1px solid var(--border); margin-bottom: 5px; display: none; width: 100%; }
         @media(min-width: 768px) { .sidebar-header { display: block; } }
         

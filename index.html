@@ -974,9 +974,12 @@
             </div>
 
             <div id="section-messages" class="main-section hidden">
-                <div class="pm-wrap">
+                <div class="pm-wrap view-list">
                     <aside class="pm-friends">
-                        <h3 class="pm-title">💬 الأصدقاء</h3>
+                        <div class="pm-friends-header">
+                            <h3 class="pm-title" style="margin-bottom:0;">💬 المحادثات والأصدقاء</h3>
+                            <button type="button" class="pm-exit-hub-btn" onclick="openPlatformHub()">🏠 الأقسام الرئيسية</button>
+                        </div>
                         <div id="pmFriendList" class="pm-friend-list"></div>
                     </aside>
                     <section class="pm-chat">
@@ -1103,11 +1106,15 @@
             </div>
 
             <div id="section-groups" class="main-section hidden">
-                <div class="pm-wrap">
+                <div class="pm-wrap view-list">
                     <aside class="pm-friends">
+                        <div class="pm-friends-header">
+                            <h3 class="pm-title" style="margin-bottom:0;">👥 مجموعات المذاكرة</h3>
+                            <button type="button" class="pm-exit-hub-btn" onclick="openPlatformHub()">🏠 الأقسام الرئيسية</button>
+                        </div>
                         <h3 class="pm-title">➕ إنشاء غروب</h3>
                         <div class="pm-col">
-                            <input id="grpName" class="pm-input" maxlength="60" placeholder="اسم الغروب">
+                            <input id="grpName" class="pm-input" maxlength="60" placeholder="اسم الغروب الجديد">
                             <button type="button" class="word-tool-btn" onclick="grpCreate()">إنشاء</button>
                         </div>
                         <h3 class="pm-title">📨 دعوات الغروبات</h3>

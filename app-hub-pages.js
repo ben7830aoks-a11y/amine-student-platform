@@ -183,6 +183,19 @@
         sidebarHeader.after(btn);
     }
 
+    window.openPlatformHub = function () {
+        document.body.classList.remove('in-messenger-view');
+        document.getElementById('appScreen')?.classList.remove('in-messenger-view');
+        document.querySelectorAll('.main-section').forEach(s => s.classList.add('hidden'));
+        const hub = ensureHubContainer();
+        if (hub) {
+            hub.classList.remove('hidden');
+            renderMainHubCards();
+        } else if (typeof showMainSection === 'function') {
+            showMainSection('projects');
+        }
+    };
+
     window.AppHub = {
         openCategory,
         backToHub,

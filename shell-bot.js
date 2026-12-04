@@ -70,6 +70,15 @@
             const targetSec = document.getElementById('section-' + sectionId);
             if (targetSec) targetSec.classList.remove('hidden');
 
+            const appScreen = document.getElementById('appScreen');
+            if (sectionId === 'messages' || sectionId === 'groups') {
+                document.body.classList.add('in-messenger-view');
+                if (appScreen) appScreen.classList.add('in-messenger-view');
+            } else {
+                document.body.classList.remove('in-messenger-view');
+                if (appScreen) appScreen.classList.remove('in-messenger-view');
+            }
+
             document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
             if (btnEl) btnEl.classList.add('active');
 
