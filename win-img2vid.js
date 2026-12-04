@@ -1015,13 +1015,50 @@
         }
 
         if (publishProjectBtn) {
-          publishProjectBtn.addEventListener('click', () => {
+          publishProjectBtn.addEventListener('click', async () => {
             if (!currentGeneratedBlob) {
               setStatus('ولّد الفيديو أولاً ليتم نشره في قسم مشاركة مشاريع.');
               return;
             }
             const title = (captionInput && captionInput.value.trim()) || (introTitleInput && introTitleInput.value.trim()) || `فيديو مشروع (${slides.length} صور)`;
             const content = getVideoShareSummaryText();
+            const images = [];
+
+            try {
+              const firstSlide = Array.isArray(slides) && slides[0];
+              if (firstSlide && firstSlide.img && !(window.VoiceComms && window.VoiceComms.isStaticHostWithoutBackend && window.VoiceComms.isStaticHostWithoutBackend())) {
+                const cvs = document.createElement('canvas');
+                const w = Math.min(960, firstSlide.img.naturalWidth || firstSlide.img.width || 640);
+                const h = Math.round((firstSlide.img.naturalHeight || firstSlide.img.height || 480) * (w / (firstSlide.img.naturalWidth || firstSlide.img.width || 640)));
+                cvs.width = Math.max(1, w);
+                cvs.height = Math.max(1, h);
+                cvs.getContext('2d').drawImage(firstSlide.img, 0, 0, cvs.width, cvs.height);
+                const dataUrl = cvs.toDataURL('image/jpeg', 0.82);
+                const apiUrl = (window.VoiceComms && window.VoiceComms.apiUrl) ? window.VoiceComms.apiUrl('/api/chat-images') : '/api/chat-images';
+                const res = await fetch(apiUrl, {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ mime: 'image/jpeg', dataBase64: dataUrl.split(',')[1] || '' })
+                });
+                const up = await res.json().catch(() => ({}));
+                if (res.ok && up.id) images.push({ kind: 'id', id: up.id });
+              }
+            } catch (_) {}
+
+            if (typeof window.publishProjectToCloudFeed === 'function') {
+              try {
+                await window.publishProjectToCloudFeed({
+                  title,
+                  domain: 'أخرى',
+                  content,
+                  tags: 'فيديو, مشروع بصري',
+                  images
+                });
+                if (typeof window.showToast === 'function') window.showToast('تم نشر مشروع الفيديو مع صورته في مجتمع المشاريع 🚀');
+                setStatus('تم نشر الفيديو بنجاح في قسم مشاركة مشاريع.');
+                return;
+              } catch (_) {}
+            }
 
             if (Array.isArray(window.sharedProjects)) {
               const authorName = (window.currentUser && window.currentUser.username) || 'طالب';

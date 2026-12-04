@@ -1,48 +1,163 @@
 /* ==========================================================================
    nav-hub.js
-   Sidebar sections open a small window with cards for their pages.
-   The original buttons stay in the page (hidden) and are clicked when a card is chosen,
-   so every page keeps its existing behaviour.
+   Direct inline navigation for sidebar groups (no popup modal, no close X):
+   clicking any section group (e.g. التعلم) directly expands its windows
+   inline in the sidebar and renders a direct switcher bar in .main-area.
    ========================================================================== */
 (function () {
-    let hub = null;
+    let activeGroupEl = null;
 
-    function build() {
-        hub = document.createElement('div');
-        hub.id = 'navHub';
-        hub.className = 'nav-hub hidden';
-        hub.innerHTML = '<div class="nav-hub-box">'
-            + '<div class="nav-hub-head"><span id="navHubTitle"></span>'
-            + '<button type="button" class="nav-hub-close" id="navHubClose">✕</button></div>'
-            + '<div id="navHubGrid" class="nav-hub-grid"></div></div>';
-        document.body.appendChild(hub);
-        hub.addEventListener('click', (e) => { if (e.target === hub) close(); });
-        document.getElementById('navHubClose').onclick = close;
+    function getVisibleItems(group) {
+        if (!group) return [];
+        return Array.from(group.querySelectorAll('.nav-group-items .nav-btn'))
+            .filter((btn) => !btn.classList.contains('nav-hidden'));
     }
 
-    function close() { if (hub) hub.classList.add('hidden'); }
+    function ensureDirectBar() {
+        const area = document.querySelector('.main-area');
+        if (!area) return null;
+        let bar = document.getElementById('navDirectGroupBar');
+        if (!bar) {
+            bar = document.createElement('div');
+            bar.id = 'navDirectGroupBar';
+            bar.className = 'nav-direct-bar';
+            const navTabs = document.getElementById('navTabs');
+            if (navTabs && navTabs.parentNode === area) {
+                area.insertBefore(bar, navTabs);
+            } else {
+                area.insertBefore(bar, area.firstChild);
+            }
+        }
+        return bar;
+    }
 
-    function open(groupBtn) {
-        if (!hub) build();
-        const group = groupBtn.parentElement;
-        const items = group.querySelectorAll('.nav-group-items .nav-btn');
-        document.getElementById('navHubTitle').textContent = groupBtn.textContent.trim();
-        const grid = document.getElementById('navHubGrid');
-        grid.innerHTML = '';
-        items.forEach(item => {
-            const card = document.createElement('button');
-            card.type = 'button';
-            card.className = 'nav-hub-card';
-            card.textContent = item.textContent.trim();
-            card.onclick = () => { close(); item.click(); };
-            grid.appendChild(card);
+    function renderDirectBar(group) {
+        const bar = ensureDirectBar();
+        if (!bar || !group) return;
+        const groupBtn = group.querySelector('.nav-group-btn');
+        const items = getVisibleItems(group);
+        bar.innerHTML = '';
+
+        if (!items.length) {
+            bar.classList.add('hidden');
+            return;
+        }
+        bar.classList.remove('hidden');
+
+        if (groupBtn) {
+            const label = document.createElement('span');
+            label.className = 'nav-direct-label';
+            label.textContent = groupBtn.textContent.replace(/[▾▸]/g, '').trim();
+            bar.appendChild(label);
+        }
+
+        const list = document.createElement('div');
+        list.className = 'nav-direct-items';
+
+        items.forEach((item) => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'nav-direct-item' + (item.classList.contains('active') ? ' active' : '');
+            btn.textContent = item.textContent.trim();
+            btn.onclick = () => {
+                item.click();
+                syncActiveHighlights();
+            };
+            list.appendChild(btn);
         });
-        hub.classList.remove('hidden');
+
+        bar.appendChild(list);
     }
 
-    document.addEventListener('click', (e) => {
-        const btn = e.target.closest && e.target.closest('.nav-group-btn');
-        if (btn) open(btn);
-    });
-    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+    function openGroupDirectly(groupBtn, options) {
+        const opts = options || {};
+        if (!groupBtn) return;
+        const group = groupBtn.parentElement;
+        if (!group) return;
+
+        const allGroups = Array.from(document.querySelectorAll('.sidebar .nav-group'));
+        const itemsWrap = group.querySelector('.nav-group-items');
+        const wasOpen = group.classList.contains('is-open') && itemsWrap && !itemsWrap.classList.contains('hidden');
+
+        allGroups.forEach((g) => {
+            const wrap = g.querySelector('.nav-group-items');
+            const gBtn = g.querySelector('.nav-group-btn');
+            if (g === group) {
+                g.classList.add('is-open');
+                if (gBtn) gBtn.classList.add('is-open');
+                if (wrap) wrap.classList.remove('hidden');
+            } else {
+                g.classList.remove('is-open');
+                if (gBtn) gBtn.classList.remove('is-open');
+                if (wrap) wrap.classList.add('hidden');
+            }
+        });
+
+        activeGroupEl = group;
+        renderDirectBar(group);
+
+        if (opts.fromClick) {
+            const visibleItems = getVisibleItems(group);
+            if (visibleItems.length === 1) {
+                visibleItems[0].click();
+            } else if (!wasOpen && visibleItems.length > 1) {
+                const alreadyActiveInGroup = visibleItems.some((b) => b.classList.contains('active'));
+                if (!alreadyActiveInGroup && visibleItems[0]) {
+                    visibleItems[0].click();
+                }
+            }
+            syncActiveHighlights();
+        }
+    }
+
+    function syncActiveHighlights() {
+        const activeBtn = document.querySelector('.sidebar .nav-group-items .nav-btn.active');
+        if (activeBtn) {
+            const ownerGroup = activeBtn.closest('.nav-group');
+            if (ownerGroup && ownerGroup !== activeGroupEl) {
+                const gBtn = ownerGroup.querySelector('.nav-group-btn');
+                if (gBtn) openGroupDirectly(gBtn, { fromClick: false });
+                return;
+            }
+        }
+        if (activeGroupEl) {
+            renderDirectBar(activeGroupEl);
+        }
+    }
+
+    function init() {
+        // Remove any legacy modal if present
+        const legacyHub = document.getElementById('navHub');
+        if (legacyHub) legacyHub.remove();
+
+        const firstGroupBtn = document.querySelector('.sidebar .nav-group-btn');
+        if (firstGroupBtn) {
+            openGroupDirectly(firstGroupBtn, { fromClick: false });
+        }
+
+        document.addEventListener('click', (e) => {
+            const groupBtn = e.target.closest && e.target.closest('.nav-group-btn');
+            if (groupBtn) {
+                e.preventDefault();
+                openGroupDirectly(groupBtn, { fromClick: true });
+                return;
+            }
+            const itemBtn = e.target.closest && e.target.closest('.nav-group-items .nav-btn');
+            if (itemBtn) {
+                setTimeout(syncActiveHighlights, 20);
+            }
+        });
+
+        const sidebar = document.querySelector('.sidebar');
+        if (sidebar) {
+            const obs = new MutationObserver(() => syncActiveHighlights());
+            obs.observe(sidebar, { subtree: true, attributes: true, attributeFilter: ['class'] });
+        }
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', init);
+    } else {
+        init();
+    }
 })();

@@ -3204,6 +3204,530 @@ ${sciCtx}`;
         let sharingInitialized = false;
         let currentSharingUserId = "";
         let latestPublicProjects = [];
+        let pendingShareImages = [];
+        const openShareCommentsSet = new Set();
+        const expandedShareContentSet = new Set();
+        const shareFilterState = {
+            search: "",
+            domain: "all",
+            sort: "newest",
+            hasImages: false,
+            onlyMine: false
+        };
+
+        const PROJECT_DEFAULT_DOMAINS = [
+            "تطوير الويب",
+            "الذكاء الاصطناعي",
+            "الرياضيات والعلوم",
+            "أنظمة Embedded",
+            "أخرى"
+        ];
+
+        function resolveProjectApiUrl(path) {
+            if (window.VoiceComms && typeof window.VoiceComms.apiUrl === "function") {
+                return window.VoiceComms.apiUrl(path);
+            }
+            return path;
+        }
+
+        function sanitizeHttpsUrl(raw) {
+            const val = String(raw || "").trim();
+            if (!val) return "";
+            try {
+                const parsed = new URL(val);
+                if (parsed.protocol === "https:") return parsed.toString();
+            } catch (_) {}
+            return "";
+        }
+
+        function parseSharedProjectMeta(rawContent) {
+            const images = [];
+            const tags = [];
+            let link = "";
+            const lines = String(rawContent || "").split(/\r?\n/);
+            const cleanLines = [];
+
+            lines.forEach((line) => {
+                const trimmed = line.trim();
+                const imgIdMatch = trimmed.match(/^\[pimg:([a-zA-Z0-9_-]{8,40})\]$/);
+                if (imgIdMatch) {
+                    const id = imgIdMatch[1];
+                    images.push({ kind: "id", id, src: resolveProjectApiUrl("/api/chat-images/" + id) });
+                    return;
+                }
+                const imgUrlMatch = trimmed.match(/^\[pimgurl:(https:\/\/[^\s\]]+)\]$/);
+                if (imgUrlMatch) {
+                    const safeUrl = sanitizeHttpsUrl(imgUrlMatch[1]);
+                    if (safeUrl) images.push({ kind: "url", src: safeUrl });
+                    return;
+                }
+                const tagsMatch = trimmed.match(/^\[ptags:([^\]\n]+)\]$/);
+                if (tagsMatch) {
+                    tagsMatch[1].split(/[,،]+/).forEach((t) => {
+                        const cleanTag = t.replace(/[\[\]]/g, "").trim().slice(0, 24);
+                        if (cleanTag && tags.length < 6 && !tags.includes(cleanTag)) tags.push(cleanTag);
+                    });
+                    return;
+                }
+                const linkMatch = trimmed.match(/^\[plink:(https:\/\/[^\s\]]+)\]$/);
+                if (linkMatch) {
+                    const safeLink = sanitizeHttpsUrl(linkMatch[1]);
+                    if (safeLink && !link) link = safeLink;
+                    return;
+                }
+                cleanLines.push(line);
+            });
+
+            return {
+                cleanText: cleanLines.join("\n").trim(),
+                images: images.slice(0, 4),
+                tags,
+                link
+            };
+        }
+
+        function encodeSharedProjectContent(bodyText, opts) {
+            const options = opts || {};
+            const metaLines = [];
+            const imgs = Array.isArray(options.images) ? options.images.slice(0, 4) : [];
+            imgs.forEach((item) => {
+                if (!item) return;
+                if (item.kind === "id" && /^[a-zA-Z0-9_-]{8,40}$/.test(String(item.id || ""))) {
+                    metaLines.push(`[pimg:${item.id}]`);
+                } else if (item.kind === "url") {
+                    const safe = sanitizeHttpsUrl(item.url || item.src);
+                    if (safe) metaLines.push(`[pimgurl:${safe}]`);
+                }
+            });
+
+            const rawTags = Array.isArray(options.tags)
+                ? options.tags
+                : String(options.tags || "").split(/[,،]+/);
+            const cleanTags = [];
+            rawTags.forEach((t) => {
+                const s = String(t || "").replace(/[\[\]\r\n]/g, "").trim().slice(0, 24);
+                if (s && cleanTags.length < 6 && !cleanTags.includes(s)) cleanTags.push(s);
+            });
+            if (cleanTags.length) metaLines.push(`[ptags:${cleanTags.join(", ")}]`);
+
+            const safeLink = sanitizeHttpsUrl(options.link);
+            if (safeLink) metaLines.push(`[plink:${safeLink}]`);
+
+            const suffix = metaLines.length ? ("\n" + metaLines.join("\n")) : "";
+            const maxBody = Math.max(200, 4000 - suffix.length);
+            const trimmedBody = String(bodyText || "").trim().slice(0, maxBody);
+            return trimmedBody + suffix;
+        }
+
+        function openProjectImageLightbox(src, caption) {
+            if (window.VoiceComms && typeof window.VoiceComms.openImageLightbox === "function") {
+                window.VoiceComms.openImageLightbox(src, caption);
+                return;
+            }
+            let modal = document.getElementById("vcImgLightbox");
+            if (!modal) {
+                modal = document.createElement("div");
+                modal.id = "vcImgLightbox";
+                modal.className = "vc-lightbox hidden";
+                const inner = document.createElement("div");
+                inner.className = "vc-lightbox-inner";
+                const closeBtn = document.createElement("button");
+                closeBtn.type = "button";
+                closeBtn.className = "vc-lightbox-close";
+                closeBtn.textContent = "✕";
+                closeBtn.onclick = () => modal.classList.add("hidden");
+                const img = document.createElement("img");
+                img.id = "vcLightboxImg";
+                img.alt = "معاينة الصورة";
+                const cap = document.createElement("div");
+                cap.id = "vcLightboxCap";
+                cap.className = "vc-lightbox-cap";
+                inner.append(closeBtn, img, cap);
+                modal.appendChild(inner);
+                modal.addEventListener("click", (e) => {
+                    if (e.target === modal) modal.classList.add("hidden");
+                });
+                document.body.appendChild(modal);
+            }
+            const imgEl = document.getElementById("vcLightboxImg");
+            const capEl = document.getElementById("vcLightboxCap");
+            if (imgEl) imgEl.src = src;
+            if (capEl) {
+                capEl.textContent = caption || "";
+                capEl.classList.toggle("hidden", !caption);
+            }
+            modal.classList.remove("hidden");
+        }
+
+        function formatProjectRelativeTime(ts) {
+            const num = Number(ts || 0);
+            if (!num) return "الآن";
+            const diffSec = Math.max(0, Math.floor((Date.now() - num) / 1000));
+            if (diffSec < 60) return "الآن";
+            const mins = Math.floor(diffSec / 60);
+            if (mins < 60) return `منذ ${mins} د`;
+            const hrs = Math.floor(mins / 60);
+            if (hrs < 24) return `منذ ${hrs} س`;
+            const days = Math.floor(hrs / 24);
+            if (days < 7) return `منذ ${days} ي`;
+            try {
+                return new Date(num).toLocaleDateString("ar-DZ");
+            } catch (_) {
+                return "";
+            }
+        }
+
+        function compressProjectImageFallback(file) {
+            if (window.VoiceComms && typeof window.VoiceComms.compressImageFile === "function") {
+                return window.VoiceComms.compressImageFile(file);
+            }
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onerror = () => reject(new Error("تعذر قراءة الصورة"));
+                reader.onload = () => {
+                    const img = new Image();
+                    img.onerror = () => reject(new Error("ملف الصورة غير صالح"));
+                    img.onload = () => {
+                        const maxDim = 1280;
+                        let w = img.naturalWidth || img.width || 800;
+                        let h = img.naturalHeight || img.height || 600;
+                        if (w > maxDim || h > maxDim) {
+                            const scale = Math.min(maxDim / w, maxDim / h);
+                            w = Math.max(1, Math.round(w * scale));
+                            h = Math.max(1, Math.round(h * scale));
+                        }
+                        const cvs = document.createElement("canvas");
+                        cvs.width = w;
+                        cvs.height = h;
+                        cvs.getContext("2d").drawImage(img, 0, 0, w, h);
+                        const dataUrl = cvs.toDataURL("image/jpeg", 0.84);
+                        resolve({ mime: "image/jpeg", dataBase64: dataUrl.split(",")[1] || "" });
+                    };
+                    img.src = String(reader.result || "");
+                };
+                reader.readAsDataURL(file);
+            });
+        }
+
+        function renderPendingShareImagesPreview() {
+            const box = document.getElementById("shareProjImagesPreview");
+            if (!box) return;
+            box.innerHTML = "";
+            if (!pendingShareImages.length) {
+                box.classList.add("hidden");
+                return;
+            }
+            box.classList.remove("hidden");
+            pendingShareImages.forEach((item, idx) => {
+                const thumb = document.createElement("div");
+                thumb.className = "sp-modal-img-item";
+                const img = document.createElement("img");
+                img.src = item.previewSrc || item.url;
+                img.alt = item.name || "صورة مرفقة";
+                img.onclick = () => openProjectImageLightbox(img.src, item.name || "معاينة الصورة المرفقة");
+                const rm = document.createElement("button");
+                rm.type = "button";
+                rm.className = "sp-modal-img-rm";
+                rm.textContent = "✕";
+                rm.title = "إزالة الصورة";
+                rm.onclick = () => {
+                    pendingShareImages.splice(idx, 1);
+                    renderPendingShareImagesPreview();
+                };
+                thumb.append(img, rm);
+                box.appendChild(thumb);
+            });
+        }
+
+        async function uploadProjectImageFile(file) {
+            if (!file) return;
+            if (pendingShareImages.length >= 4) {
+                if (typeof showToast === "function") showToast("الحد الأقصى 4 صور للمشروع الواحد", true);
+                return;
+            }
+            if (window.VoiceComms && typeof window.VoiceComms.isStaticHostWithoutBackend === "function" && window.VoiceComms.isStaticHostWithoutBackend()) {
+                if (typeof showToast === "function") showToast("رفع الملفات يتطلب تشغيل خادم المنصة، أو استخدم رابط صورة HTTPS", true);
+                return;
+            }
+            const pickBtn = document.getElementById("shareProjPickImgBtn");
+            const orig = pickBtn ? pickBtn.textContent : "";
+            if (pickBtn) {
+                pickBtn.disabled = true;
+                pickBtn.textContent = "⏳ جاري رفع الصورة...";
+            }
+            try {
+                const payload = await compressProjectImageFallback(file);
+                const res = await fetch(resolveProjectApiUrl("/api/chat-images"), {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify(payload)
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok || !data.id) {
+                    throw new Error(data.error || "تعذر رفع الصورة");
+                }
+                const imgUrl = resolveProjectApiUrl("/api/chat-images/" + data.id);
+                pendingShareImages.push({
+                    kind: "id",
+                    id: data.id,
+                    url: imgUrl,
+                    previewSrc: `data:${payload.mime};base64,${payload.dataBase64}`,
+                    name: file.name || "صورة"
+                });
+                renderPendingShareImagesPreview();
+                if (typeof showToast === "function") showToast("تم إرفاق الصورة للمشروع 🖼️");
+            } catch (err) {
+                if (typeof showToast === "function") showToast((err && err.message) || "تعذر رفع الصورة", true);
+            } finally {
+                if (pickBtn) {
+                    pickBtn.disabled = false;
+                    pickBtn.textContent = orig || "🖼️ اختيار صور من الجهاز";
+                }
+            }
+        }
+
+        function resetShareModalAttachments() {
+            pendingShareImages = [];
+            const tagsInp = document.getElementById("shareProjTags");
+            const linkInp = document.getElementById("shareProjLink");
+            const urlInp = document.getElementById("shareProjImgUrlInput");
+            const fileInp = document.getElementById("shareProjImagesInput");
+            if (tagsInp) tagsInp.value = "";
+            if (linkInp) linkInp.value = "";
+            if (urlInp) urlInp.value = "";
+            if (fileInp) fileInp.value = "";
+            renderPendingShareImagesPreview();
+        }
+
+        function setupShareModalImageHandlers() {
+            const modal = document.getElementById("shareProjectModal");
+            if (!modal || modal.__imgHandlersBound) return;
+            modal.__imgHandlersBound = true;
+
+            const pickBtn = document.getElementById("shareProjPickImgBtn");
+            const fileInp = document.getElementById("shareProjImagesInput");
+            const dropZone = document.getElementById("shareProjDropZone");
+            const urlInp = document.getElementById("shareProjImgUrlInput");
+            const addUrlBtn = document.getElementById("shareProjAddImgUrlBtn");
+
+            if (pickBtn && fileInp) {
+                pickBtn.addEventListener("click", () => fileInp.click());
+                fileInp.addEventListener("change", async () => {
+                    const files = Array.from(fileInp.files || []).slice(0, 4 - pendingShareImages.length);
+                    for (const f of files) {
+                        await uploadProjectImageFile(f);
+                    }
+                    fileInp.value = "";
+                });
+            }
+
+            if (dropZone) {
+                ["dragenter", "dragover"].forEach((ev) => {
+                    dropZone.addEventListener(ev, (e) => {
+                        e.preventDefault();
+                        dropZone.classList.add("drag-over");
+                    });
+                });
+                ["dragleave", "drop"].forEach((ev) => {
+                    dropZone.addEventListener(ev, (e) => {
+                        e.preventDefault();
+                        dropZone.classList.remove("drag-over");
+                    });
+                });
+                dropZone.addEventListener("drop", async (e) => {
+                    const files = Array.from((e.dataTransfer && e.dataTransfer.files) || [])
+                        .filter((f) => f.type && f.type.startsWith("image/"))
+                        .slice(0, 4 - pendingShareImages.length);
+                    for (const f of files) {
+                        await uploadProjectImageFile(f);
+                    }
+                });
+            }
+
+            if (addUrlBtn && urlInp) {
+                const addUrl = () => {
+                    if (pendingShareImages.length >= 4) {
+                        if (typeof showToast === "function") showToast("الحد الأقصى 4 صور للمشروع", true);
+                        return;
+                    }
+                    const safeUrl = sanitizeHttpsUrl(urlInp.value);
+                    if (!safeUrl) {
+                        if (typeof showToast === "function") showToast("أدخل رابط صورة يبدأ بـ https://", true);
+                        return;
+                    }
+                    pendingShareImages.push({
+                        kind: "url",
+                        url: safeUrl,
+                        previewSrc: safeUrl,
+                        name: "رابط صورة"
+                    });
+                    urlInp.value = "";
+                    renderPendingShareImagesPreview();
+                };
+                addUrlBtn.addEventListener("click", addUrl);
+                urlInp.addEventListener("keydown", (e) => {
+                    if (e.key === "Enter") {
+                        e.preventDefault();
+                        addUrl();
+                    }
+                });
+            }
+
+            modal.addEventListener("paste", async (e) => {
+                const items = e.clipboardData && e.clipboardData.items;
+                if (!items) return;
+                for (let i = 0; i < items.length; i++) {
+                    if (items[i].type && items[i].type.startsWith("image/")) {
+                        const f = items[i].getAsFile();
+                        if (f) {
+                            e.preventDefault();
+                            await uploadProjectImageFile(f);
+                            break;
+                        }
+                    }
+                }
+            });
+        }
+
+        function renderShareDomainPills(projects) {
+            const container = document.getElementById("shareFilterDomainPills");
+            if (!container) return;
+            const counts = new Map();
+            PROJECT_DEFAULT_DOMAINS.forEach((d) => counts.set(d, 0));
+            (projects || []).forEach((p) => {
+                const d = String(p.domain || "أخرى").trim() || "أخرى";
+                counts.set(d, (counts.get(d) || 0) + 1);
+            });
+
+            container.innerHTML = "";
+            const allBtn = document.createElement("button");
+            allBtn.type = "button";
+            allBtn.className = "sp-domain-pill" + (shareFilterState.domain === "all" ? " active" : "");
+            allBtn.textContent = `الكل (${(projects || []).length})`;
+            allBtn.onclick = () => {
+                shareFilterState.domain = "all";
+                renderPublicProjectsFeed(latestPublicProjects);
+            };
+            container.appendChild(allBtn);
+
+            counts.forEach((count, domain) => {
+                if (count === 0 && !PROJECT_DEFAULT_DOMAINS.includes(domain)) return;
+                const pill = document.createElement("button");
+                pill.type = "button";
+                pill.className = "sp-domain-pill" + (shareFilterState.domain === domain ? " active" : "");
+                pill.textContent = `${domain} (${count})`;
+                pill.onclick = () => {
+                    shareFilterState.domain = (shareFilterState.domain === domain) ? "all" : domain;
+                    renderPublicProjectsFeed(latestPublicProjects);
+                };
+                container.appendChild(pill);
+            });
+        }
+
+        function bindShareFilterControls() {
+            const searchInp = document.getElementById("shareFilterSearch");
+            const sortSel = document.getElementById("shareFilterSort");
+            const imgBtn = document.getElementById("shareFilterHasImagesBtn");
+            const mineBtn = document.getElementById("shareFilterMineBtn");
+            const resetBtn = document.getElementById("shareFilterResetBtn");
+
+            if (searchInp && !searchInp.__bound) {
+                searchInp.__bound = true;
+                searchInp.addEventListener("input", () => {
+                    shareFilterState.search = searchInp.value;
+                    renderPublicProjectsFeed(latestPublicProjects);
+                });
+            }
+            if (sortSel && !sortSel.__bound) {
+                sortSel.__bound = true;
+                sortSel.addEventListener("change", () => {
+                    shareFilterState.sort = sortSel.value || "newest";
+                    renderPublicProjectsFeed(latestPublicProjects);
+                });
+            }
+            if (imgBtn && !imgBtn.__bound) {
+                imgBtn.__bound = true;
+                imgBtn.addEventListener("click", () => {
+                    shareFilterState.hasImages = !shareFilterState.hasImages;
+                    imgBtn.classList.toggle("active", shareFilterState.hasImages);
+                    renderPublicProjectsFeed(latestPublicProjects);
+                });
+            }
+            if (mineBtn && !mineBtn.__bound) {
+                mineBtn.__bound = true;
+                mineBtn.addEventListener("click", () => {
+                    shareFilterState.onlyMine = !shareFilterState.onlyMine;
+                    mineBtn.classList.toggle("active", shareFilterState.onlyMine);
+                    renderPublicProjectsFeed(latestPublicProjects);
+                });
+            }
+            if (resetBtn && !resetBtn.__bound) {
+                resetBtn.__bound = true;
+                resetBtn.addEventListener("click", () => {
+                    shareFilterState.search = "";
+                    shareFilterState.domain = "all";
+                    shareFilterState.sort = "newest";
+                    shareFilterState.hasImages = false;
+                    shareFilterState.onlyMine = false;
+                    if (searchInp) searchInp.value = "";
+                    if (sortSel) sortSel.value = "newest";
+                    if (imgBtn) imgBtn.classList.remove("active");
+                    if (mineBtn) mineBtn.classList.remove("active");
+                    renderPublicProjectsFeed(latestPublicProjects);
+                });
+            }
+        }
+
+        function getFilteredProjects(projects, actor) {
+            const myUid = actor.uid || actor.id;
+            const mySid = String(actor.id || "").replace(/^#/, "");
+            const q = String(shareFilterState.search || "").trim().toLowerCase();
+
+            const enriched = (projects || []).map((proj) => {
+                const meta = parseSharedProjectMeta(proj.content);
+                const likesCount = Object.keys(proj.reactions?.likes || {}).length;
+                const dislikesCount = Object.keys(proj.reactions?.dislikes || {}).length;
+                const commentsCount = Object.keys(proj.comments || {}).length;
+                return { proj, meta, likesCount, dislikesCount, commentsCount };
+            });
+
+            const filtered = enriched.filter(({ proj, meta }) => {
+                if (shareFilterState.domain !== "all") {
+                    if ((proj.domain || "أخرى") !== shareFilterState.domain) return false;
+                }
+                if (shareFilterState.hasImages && meta.images.length === 0) return false;
+                if (shareFilterState.onlyMine) {
+                    const pUid = String(proj.authorId || "");
+                    const pSid = String(proj.authorStudentId || "").replace(/^#/, "");
+                    if (pUid !== String(myUid || "") && (!mySid || pSid !== mySid)) return false;
+                }
+                if (q) {
+                    const hay = [
+                        proj.title || "",
+                        meta.cleanText || "",
+                        proj.domain || "",
+                        proj.authorName || "",
+                        String(proj.authorStudentId || proj.authorId || ""),
+                        meta.tags.join(" ")
+                    ].join(" ").toLowerCase();
+                    if (!hay.includes(q)) return false;
+                }
+                return true;
+            });
+
+            filtered.sort((a, b) => {
+                if (shareFilterState.sort === "likes") {
+                    const diff = b.likesCount - a.likesCount;
+                    if (diff !== 0) return diff;
+                } else if (shareFilterState.sort === "comments") {
+                    const diff = (b.commentsCount + b.likesCount) - (a.commentsCount + a.likesCount);
+                    if (diff !== 0) return diff;
+                }
+                return Number(b.proj.createdAt || 0) - Number(a.proj.createdAt || 0);
+            });
+
+            return filtered;
+        }
 
         // win-social-study.js renders the feed from a local copy (localStorage), which wiped
         // the cloud projects whenever the section was opened. Route every render to the cloud list.
@@ -3214,156 +3738,411 @@ ${sciCtx}`;
         function renderPublicProjectsFeed(projects) {
             const feed = document.getElementById("sharedProjectsFeed");
             if (!feed) return;
+            bindShareFilterControls();
+            renderShareDomainPills(projects);
+
             const actor = getActor();
+            const myActorKey = actor.uid || actor.id;
+            const filteredItems = getFilteredProjects(projects, actor);
+
+            const hasActiveFilter = Boolean(
+                String(shareFilterState.search || "").trim() ||
+                shareFilterState.domain !== "all" ||
+                shareFilterState.sort !== "newest" ||
+                shareFilterState.hasImages ||
+                shareFilterState.onlyMine
+            );
+            const resetBtn = document.getElementById("shareFilterResetBtn");
+            if (resetBtn) resetBtn.classList.toggle("hidden", !hasActiveFilter);
+
+            const summaryEl = document.getElementById("shareFilterSummary");
+            if (summaryEl) {
+                if (!(projects || []).length) {
+                    summaryEl.textContent = "";
+                } else if (hasActiveFilter) {
+                    summaryEl.textContent = `عرض ${filteredItems.length} من أصل ${projects.length} مشروع`;
+                } else {
+                    const withImgs = projects.filter((p) => parseSharedProjectMeta(p.content).images.length > 0).length;
+                    summaryEl.textContent = `إجمالي المشاريع: ${projects.length}${withImgs ? ` • مشاريع بالصور: ${withImgs}` : ""}`;
+                }
+            }
+
             feed.innerHTML = "";
 
-            if (!projects.length) {
+            if (!(projects || []).length) {
                 const empty = document.createElement("div");
-                empty.style.cssText = "padding:18px; text-align:center; color:#94a3b8; background:rgba(15,23,42,0.7); border-radius:10px; border:1px dashed rgba(148,163,184,0.3);";
+                empty.className = "sp-empty-state";
                 empty.textContent = "لا توجد مشاريع منشورة بعد. اضغط على (🚀 نشر مشروع جديد) لإضافة أول مشروع.";
                 feed.appendChild(empty);
                 return;
             }
 
-            projects.forEach((proj) => {
-                const card = document.createElement("div");
-                card.style.cssText = "background:var(--bg-dark); border:1px solid var(--border); border-radius:12px; padding:16px; margin-bottom:14px;";
+            if (!filteredItems.length) {
+                const noMatch = document.createElement("div");
+                noMatch.className = "sp-empty-state";
+                const msg = document.createElement("div");
+                msg.textContent = "لا توجد مشاريع مطابقة لخيارات الفلترة الحالية.";
+                const clrBtn = document.createElement("button");
+                clrBtn.type = "button";
+                clrBtn.className = "copy-mini-btn";
+                clrBtn.style.marginTop = "10px";
+                clrBtn.textContent = "↺ عرض كل المشاريع";
+                clrBtn.onclick = () => {
+                    const r = document.getElementById("shareFilterResetBtn");
+                    if (r) r.click();
+                };
+                noMatch.append(msg, clrBtn);
+                feed.appendChild(noMatch);
+                return;
+            }
+
+            filteredItems.forEach(({ proj, meta, likesCount, dislikesCount, commentsCount }) => {
+                const card = document.createElement("article");
+                card.className = "sp-card project-feed-card";
 
                 const topRow = document.createElement("div");
-                topRow.style.cssText = "display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;";
+                topRow.className = "sp-card-top";
 
+                const authorWrap = document.createElement("div");
+                authorWrap.className = "sp-author-wrap";
+
+                const avatar = document.createElement("div");
+                avatar.className = "sp-author-avatar";
+                avatar.textContent = String(proj.authorName || "ط").trim().charAt(0).toUpperCase() || "ط";
+
+                const authorMeta = document.createElement("div");
                 const titleEl = document.createElement("h4");
-                titleEl.style.cssText = "margin:0; color:#f8fafc; font-size:16px;";
+                titleEl.className = "sp-card-title";
                 titleEl.textContent = proj.title || "مشروع بدون عنوان";
 
-                const domainBadge = document.createElement("span");
-                domainBadge.style.cssText = "background:rgba(56,189,248,0.15); color:#38bdf8; border:1px solid rgba(56,189,248,0.35); padding:3px 10px; border-radius:999px; font-size:11px; font-weight:bold;";
+                const authorSub = document.createElement("div");
+                authorSub.className = "sp-author-sub";
+                const sidDisplay = String(proj.authorStudentId || proj.authorId || "?").replace(/^#/, "");
+                const relTime = formatProjectRelativeTime(proj.createdAt);
+                authorSub.textContent = `${proj.authorName || "طالب"} (#${sidDisplay})${relTime ? " • " + relTime : ""}`;
+
+                authorMeta.append(titleEl, authorSub);
+                authorWrap.append(avatar, authorMeta);
+
+                const badgesWrap = document.createElement("div");
+                badgesWrap.className = "sp-card-badges";
+
+                if (meta.images.length) {
+                    const imgBadge = document.createElement("span");
+                    imgBadge.className = "sp-img-count-badge";
+                    imgBadge.textContent = `🖼️ ${meta.images.length}`;
+                    badgesWrap.appendChild(imgBadge);
+                }
+
+                const domainBadge = document.createElement("button");
+                domainBadge.type = "button";
+                domainBadge.className = "sp-domain-pill-badge";
+                domainBadge.title = "فلترة حسب هذا المجال";
                 domainBadge.textContent = proj.domain || "عام";
+                domainBadge.onclick = () => {
+                    const targetDomain = proj.domain || "أخرى";
+                    shareFilterState.domain = shareFilterState.domain === targetDomain ? "all" : targetDomain;
+                    renderPublicProjectsFeed(latestPublicProjects);
+                };
+                badgesWrap.appendChild(domainBadge);
 
-                topRow.append(titleEl, domainBadge);
+                topRow.append(authorWrap, badgesWrap);
+                card.appendChild(topRow);
 
-                const authorEl = document.createElement("div");
-                authorEl.style.cssText = "font-size:12px; color:#94a3b8; margin-bottom:10px;";
-                authorEl.textContent = `بواسطة: ${proj.authorName || "طالب"} (#${proj.authorStudentId || proj.authorId || "?"})`;
+                if (meta.tags.length) {
+                    const tagsRow = document.createElement("div");
+                    tagsRow.className = "sp-tags-row";
+                    meta.tags.forEach((tag) => {
+                        const tagBtn = document.createElement("button");
+                        tagBtn.type = "button";
+                        tagBtn.className = "sp-tag-chip";
+                        tagBtn.textContent = `#${tag}`;
+                        tagBtn.onclick = () => {
+                            const searchInp = document.getElementById("shareFilterSearch");
+                            shareFilterState.search = tag;
+                            if (searchInp) searchInp.value = tag;
+                            renderPublicProjectsFeed(latestPublicProjects);
+                        };
+                        tagsRow.appendChild(tagBtn);
+                    });
+                    card.appendChild(tagsRow);
+                }
 
-                const contentEl = document.createElement("pre");
-                contentEl.style.cssText = "background:#020617; border:1px solid rgba(148,163,184,0.2); border-radius:8px; padding:12px; color:#e2e8f0; font-size:13px; white-space:pre-wrap; overflow-x:auto; margin:0 0 12px;";
-                contentEl.textContent = proj.content || "";
+                if (meta.images.length) {
+                    const gallery = document.createElement("div");
+                    gallery.className = "sp-gallery " + (meta.images.length === 1 ? "sp-gallery-single" : "sp-gallery-grid");
+                    meta.images.forEach((imgObj, idx) => {
+                        const figure = document.createElement("div");
+                        figure.className = "sp-gallery-item";
+                        const imgEl = document.createElement("img");
+                        imgEl.src = imgObj.src;
+                        imgEl.loading = "lazy";
+                        imgEl.referrerPolicy = "no-referrer";
+                        imgEl.alt = `${proj.title || "صورة مشروع"} (${idx + 1})`;
+                        imgEl.onclick = () => openProjectImageLightbox(imgObj.src, proj.title || "صورة المشروع");
+                        imgEl.onerror = () => {
+                            figure.classList.add("is-broken");
+                            imgEl.alt = "تعذر تحميل الصورة";
+                        };
+                        const zoomHint = document.createElement("span");
+                        zoomHint.className = "sp-zoom-hint";
+                        zoomHint.textContent = "🔍";
+                        figure.append(imgEl, zoomHint);
+                        gallery.appendChild(figure);
+                    });
+                    card.appendChild(gallery);
+                }
+
+                if (meta.cleanText) {
+                    const isLong = meta.cleanText.length > 340 || meta.cleanText.split("\n").length > 7;
+                    const isExpanded = expandedShareContentSet.has(proj.id);
+
+                    const contentEl = document.createElement("pre");
+                    contentEl.className = "sp-content-box" + (isLong && !isExpanded ? " is-clamped" : "");
+                    contentEl.textContent = meta.cleanText;
+                    card.appendChild(contentEl);
+
+                    if (isLong) {
+                        const toggleMoreBtn = document.createElement("button");
+                        toggleMoreBtn.type = "button";
+                        toggleMoreBtn.className = "sp-expand-btn";
+                        toggleMoreBtn.textContent = isExpanded ? "عرض أقل ▴" : "عرض المحتوى كاملاً ▾";
+                        toggleMoreBtn.onclick = () => {
+                            if (expandedShareContentSet.has(proj.id)) expandedShareContentSet.delete(proj.id);
+                            else expandedShareContentSet.add(proj.id);
+                            renderPublicProjectsFeed(latestPublicProjects);
+                        };
+                        card.appendChild(toggleMoreBtn);
+                    }
+                }
 
                 const likesObj = proj.reactions?.likes || {};
                 const dislikesObj = proj.reactions?.dislikes || {};
-                const likeIds = Object.keys(likesObj);
-                const dislikeIds = Object.keys(dislikesObj);
-                const userLiked = !!likesObj[actor.uid || actor.id];
-                const userDisliked = !!dislikesObj[actor.uid || actor.id];
+                const userLiked = !!likesObj[myActorKey];
+                const userDisliked = !!dislikesObj[myActorKey];
 
                 const actionsRow = document.createElement("div");
-                actionsRow.style.cssText = "display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:10px;";
+                actionsRow.className = "sp-actions-row";
 
                 const likeBtn = document.createElement("button");
                 likeBtn.type = "button";
-                likeBtn.textContent = `👍 إعجاب (${likeIds.length})`;
-                likeBtn.style.cssText = userLiked
-                    ? "background:#10b981; color:#fff; border:none; padding:6px 12px; border-radius:8px; cursor:pointer; font-size:12px; font-weight:bold;"
-                    : "background:var(--card-bg); color:#e2e8f0; border:1px solid var(--border); padding:6px 12px; border-radius:8px; cursor:pointer; font-size:12px;";
+                likeBtn.className = "reaction-btn" + (userLiked ? " active-like" : "");
+                likeBtn.textContent = `👍 إعجاب (${likesCount})`;
                 likeBtn.onclick = () => {
                     const u = getActor();
+                    const key = u.uid || u.id;
                     const base = rtdb.ref(`public/projects/${proj.id}/reactions`);
                     if (userLiked) {
-                        base.child(`likes/${u.uid || u.id}`).remove();
+                        base.child(`likes/${key}`).remove();
                     } else {
-                        base.child(`dislikes/${u.uid || u.id}`).remove();
-                        base.child(`likes/${u.uid || u.id}`).set(true);
+                        base.child(`dislikes/${key}`).remove();
+                        base.child(`likes/${key}`).set(true);
                     }
                 };
 
                 const dislikeBtn = document.createElement("button");
                 dislikeBtn.type = "button";
-                dislikeBtn.textContent = `👎 ديسلايك (${dislikeIds.length})`;
-                dislikeBtn.style.cssText = userDisliked
-                    ? "background:#ef4444; color:#fff; border:none; padding:6px 12px; border-radius:8px; cursor:pointer; font-size:12px; font-weight:bold;"
-                    : "background:var(--card-bg); color:#e2e8f0; border:1px solid var(--border); padding:6px 12px; border-radius:8px; cursor:pointer; font-size:12px;";
+                dislikeBtn.className = "reaction-btn" + (userDisliked ? " active-dislike" : "");
+                dislikeBtn.textContent = `👎 (${dislikesCount})`;
                 dislikeBtn.onclick = () => {
                     const u = getActor();
+                    const key = u.uid || u.id;
                     const base = rtdb.ref(`public/projects/${proj.id}/reactions`);
                     if (userDisliked) {
-                        base.child(`dislikes/${u.uid || u.id}`).remove();
+                        base.child(`dislikes/${key}`).remove();
                     } else {
-                        base.child(`likes/${u.uid || u.id}`).remove();
-                        base.child(`dislikes/${u.uid || u.id}`).set(true);
+                        base.child(`likes/${key}`).remove();
+                        base.child(`dislikes/${key}`).set(true);
                     }
                 };
 
-                actionsRow.append(likeBtn, dislikeBtn);
+                const commentsOpen = openShareCommentsSet.has(proj.id);
+                const commentsBtn = document.createElement("button");
+                commentsBtn.type = "button";
+                commentsBtn.className = "reaction-btn" + (commentsOpen ? " active-like" : "");
+                commentsBtn.textContent = `💬 تعليقات (${commentsCount})`;
+                commentsBtn.onclick = () => {
+                    if (openShareCommentsSet.has(proj.id)) openShareCommentsSet.delete(proj.id);
+                    else openShareCommentsSet.add(proj.id);
+                    renderPublicProjectsFeed(latestPublicProjects);
+                };
 
-                if (proj.authorId === (actor.uid || actor.id)) {
+                const copyBtn = document.createElement("button");
+                copyBtn.type = "button";
+                copyBtn.className = "reaction-btn";
+                copyBtn.textContent = "📋 نسخ";
+                copyBtn.onclick = () => {
+                    const toCopy = `${proj.title || ""}\n\n${meta.cleanText || ""}`.trim();
+                    if (typeof copyTextToClipboard === "function") {
+                        copyTextToClipboard(toCopy, "تم نسخ محتوى المشروع 📋");
+                    } else if (navigator.clipboard) {
+                        navigator.clipboard.writeText(toCopy).catch(() => {});
+                    }
+                };
+
+                const saveNoteBtn = document.createElement("button");
+                saveNoteBtn.type = "button";
+                saveNoteBtn.className = "reaction-btn";
+                saveNoteBtn.textContent = "📝 لملاحظاتي";
+                saveNoteBtn.onclick = () => {
+                    const summary = `مشروع: ${proj.title || "بدون عنوان"} (${proj.domain || "عام"})\nبواسطة: ${proj.authorName || "طالب"}\n\n${meta.cleanText || ""}${meta.link ? "\nالرابط: " + meta.link : ""}`;
+                    if (typeof window.appendToActiveNote === "function") {
+                        window.appendToActiveNote(summary, "تم حفظ المشروع في دفتر ملاحظاتك 📝");
+                    } else {
+                        const ed = document.getElementById("wordRichEditor");
+                        if (ed) {
+                            const pre = document.createElement("pre");
+                            pre.textContent = summary;
+                            ed.appendChild(pre);
+                            if (typeof updateCurrentNoteContent === "function") updateCurrentNoteContent();
+                            if (typeof showToast === "function") showToast("تم حفظ المشروع في ملاحظتك 📝");
+                        }
+                    }
+                };
+
+                actionsRow.append(likeBtn, dislikeBtn, commentsBtn, copyBtn, saveNoteBtn);
+
+                if (meta.link) {
+                    const linkAnchor = document.createElement("a");
+                    linkAnchor.href = meta.link;
+                    linkAnchor.target = "_blank";
+                    linkAnchor.rel = "noopener noreferrer";
+                    linkAnchor.className = "reaction-btn sp-ext-link";
+                    linkAnchor.textContent = "🔗 معاينة";
+                    actionsRow.appendChild(linkAnchor);
+                }
+
+                const isMyProject = proj.authorId === myActorKey || (actor.id && String(proj.authorStudentId || "").replace(/^#/, "") === String(actor.id).replace(/^#/, ""));
+                if (isMyProject) {
                     const delBtn = document.createElement("button");
                     delBtn.type = "button";
+                    delBtn.className = "sp-delete-btn";
                     delBtn.textContent = "🗑️ حذف";
-                    delBtn.style.cssText = "background:rgba(239,68,68,0.16); color:#fca5a5; border:1px solid rgba(239,68,68,0.4); padding:6px 10px; border-radius:8px; cursor:pointer; font-size:12px;";
+                    let confirmTimer = null;
                     delBtn.onclick = () => {
-                        rtdb.ref(`public/projects/${proj.id}`).remove();
+                        if (delBtn.dataset.confirm === "1") {
+                            clearTimeout(confirmTimer);
+                            rtdb.ref(`public/projects/${proj.id}`).remove();
+                            return;
+                        }
+                        delBtn.dataset.confirm = "1";
+                        delBtn.textContent = "⚠️ تأكيد الحذف؟";
+                        confirmTimer = setTimeout(() => {
+                            delBtn.dataset.confirm = "";
+                            delBtn.textContent = "🗑️ حذف";
+                        }, 3000);
                     };
                     actionsRow.appendChild(delBtn);
                 }
 
-                const commentsBox = document.createElement("div");
-                commentsBox.style.cssText = "border-top:1px solid rgba(148,163,184,0.18); padding-top:10px;";
+                card.appendChild(actionsRow);
 
-                const commentsList = Object.values(proj.comments || {});
-                commentsList.forEach((c) => {
-                    const cRow = document.createElement("div");
-                    cRow.style.cssText = "font-size:12px; color:#cbd5e1; background:rgba(15,23,42,0.75); padding:6px 10px; border-radius:7px; margin-bottom:6px;";
-                    const cAuthor = document.createElement("strong");
-                    cAuthor.style.color = "#38bdf8";
-                    cAuthor.textContent = `${c.authorName || "طالب"}: `;
-                    const cText = document.createElement("span");
-                    cText.textContent = c.text || "";
-                    cRow.append(cAuthor, cText);
-                    commentsBox.appendChild(cRow);
-                });
+                if (commentsOpen) {
+                    const commentsBox = document.createElement("div");
+                    commentsBox.className = "comments-drawer";
 
-                const commentForm = document.createElement("div");
-                commentForm.style.cssText = "display:flex; gap:8px; margin-top:6px;";
+                    const commentsEntries = Object.entries(proj.comments || {})
+                        .sort((a, b) => Number((a[1] && a[1].createdAt) || 0) - Number((b[1] && b[1].createdAt) || 0));
 
-                const cInput = document.createElement("input");
-                cInput.type = "text";
-                cInput.placeholder = "أضف تعليقاً...";
-                cInput.style.cssText = "flex:1; padding:8px 10px; background:var(--card-bg); color:#fff; border:1px solid var(--border); border-radius:8px; font-size:12px;";
+                    if (!commentsEntries.length) {
+                        const noC = document.createElement("div");
+                        noC.style.cssText = "font-size:12px; color:#94a3b8; margin-bottom:8px;";
+                        noC.textContent = "لا توجد تعليقات بعد. كن أول من يعلّق!";
+                        commentsBox.appendChild(noC);
+                    } else {
+                        commentsEntries.forEach(([cKey, c]) => {
+                            if (!c) return;
+                            const cRow = document.createElement("div");
+                            cRow.className = "sp-comment-row";
+                            const cBody = document.createElement("div");
+                            const cAuthor = document.createElement("strong");
+                            cAuthor.style.color = "#38bdf8";
+                            cAuthor.textContent = `${c.authorName || "طالب"}: `;
+                            const cText = document.createElement("span");
+                            cText.textContent = c.text || "";
+                            cBody.append(cAuthor, cText);
+                            cRow.appendChild(cBody);
 
-                const cBtn = document.createElement("button");
-                cBtn.type = "button";
-                cBtn.textContent = "تعليق";
-                cBtn.style.cssText = "background:var(--primary); color:#fff; border:none; padding:8px 14px; border-radius:8px; cursor:pointer; font-size:12px; font-weight:bold;";
-
-                const submitComment = () => {
-                    const txt = String(cInput.value || "").trim().slice(0, 300);
-                    if (!txt) return;
-                    const u = getActor();
-                    rtdb.ref(`public/projects/${proj.id}/comments`).push().set({
-                        authorId: u.uid || u.id,
-                        authorName: u.name,
-                        text: txt,
-                        createdAt: firebase.database.ServerValue.TIMESTAMP
-                    });
-                    cInput.value = "";
-                };
-
-                cBtn.onclick = submitComment;
-                cInput.addEventListener("keydown", (e) => {
-                    if (e.key === "Enter") {
-                        e.preventDefault();
-                        submitComment();
+                            if (c.authorId === myActorKey) {
+                                const cDel = document.createElement("button");
+                                cDel.type = "button";
+                                cDel.className = "sp-comment-del";
+                                cDel.title = "حذف التعليق";
+                                cDel.textContent = "✕";
+                                cDel.onclick = () => rtdb.ref(`public/projects/${proj.id}/comments/${cKey}`).remove();
+                                cRow.appendChild(cDel);
+                            }
+                            commentsBox.appendChild(cRow);
+                        });
                     }
-                });
 
-                commentForm.append(cInput, cBtn);
-                commentsBox.appendChild(commentForm);
+                    const commentForm = document.createElement("div");
+                    commentForm.style.cssText = "display:flex; gap:8px; margin-top:8px;";
 
-                card.append(topRow, authorEl, contentEl, actionsRow, commentsBox);
+                    const cInput = document.createElement("input");
+                    cInput.type = "text";
+                    cInput.placeholder = "أضف تعليقاً...";
+                    cInput.style.cssText = "flex:1; padding:8px 10px; background:var(--card-bg); color:#fff; border:1px solid var(--border); border-radius:8px; font-size:12px;";
+
+                    const cBtn = document.createElement("button");
+                    cBtn.type = "button";
+                    cBtn.textContent = "تعليق";
+                    cBtn.style.cssText = "background:var(--primary); color:#fff; border:none; padding:8px 14px; border-radius:8px; cursor:pointer; font-size:12px; font-weight:bold;";
+
+                    const submitComment = () => {
+                        const txt = String(cInput.value || "").trim().slice(0, 300);
+                        if (!txt) return;
+                        const u = getActor();
+                        openShareCommentsSet.add(proj.id);
+                        rtdb.ref(`public/projects/${proj.id}/comments`).push().set({
+                            authorId: u.uid || u.id,
+                            authorName: u.name,
+                            text: txt,
+                            createdAt: firebase.database.ServerValue.TIMESTAMP
+                        });
+                        cInput.value = "";
+                    };
+
+                    cBtn.onclick = submitComment;
+                    cInput.addEventListener("keydown", (e) => {
+                        if (e.key === "Enter") {
+                            e.preventDefault();
+                            submitComment();
+                        }
+                    });
+
+                    commentForm.append(cInput, cBtn);
+                    commentsBox.appendChild(commentForm);
+                    card.appendChild(commentsBox);
+                }
+
                 feed.appendChild(card);
             });
         }
+
+        window.publishProjectToCloudFeed = async function publishProjectToCloudFeed(opts) {
+            const o = opts || {};
+            const title = String(o.title || "").trim().slice(0, 120);
+            const domain = String(o.domain || "أخرى").trim().slice(0, 50);
+            const encodedContent = encodeSharedProjectContent(o.content || "", {
+                images: o.images || [],
+                tags: o.tags || "",
+                link: o.link || ""
+            });
+            if (!title || !encodedContent) {
+                throw new Error("بيانات المشروع ناقصة");
+            }
+            const u = getActor();
+            await rtdb.ref("public/projects").push().set({
+                title,
+                domain,
+                content: encodedContent,
+                authorId: u.uid || u.id,
+                authorStudentId: u.id,
+                authorName: u.name,
+                createdAt: firebase.database.ServerValue.TIMESTAMP
+            });
+        };
 
         function setupSharingFeedGuards() {
             const shareSec = document.getElementById("section-sharing");
@@ -3389,12 +4168,14 @@ ${sciCtx}`;
             const shareSection = document.getElementById("section-sharing");
             if (!shareSection) return;
             setupSharingFeedGuards();
+            bindShareFilterControls();
+            setupShareModalImageHandlers();
 
             const actor = getActor();
             if (!sharingInitialized) {
                 sharingInitialized = true;
                 currentSharingUserId = actor.id;
-                rtdb.ref("public/projects").orderByChild("createdAt").limitToLast(50).on("value", (snap) => {
+                rtdb.ref("public/projects").orderByChild("createdAt").limitToLast(80).on("value", (snap) => {
                     const list = [];
                     if (snap && snap.exists()) {
                         snap.forEach((child) => {
@@ -3413,39 +4194,50 @@ ${sciCtx}`;
             const shareModal = document.getElementById("shareProjectModal");
             if (shareModal && !shareModal.__publicSubmitBound) {
                 shareModal.__publicSubmitBound = true;
-                const publishBtn = shareModal.querySelector('button[onclick*="submitSharedProject"]');
+                const publishBtn = document.getElementById("shareProjSubmitBtn") || shareModal.querySelector('button[onclick*="submitSharedProject"]');
                 if (publishBtn) {
-                    publishBtn.addEventListener("click", function (e) {
+                    publishBtn.addEventListener("click", async function (e) {
                         e.preventDefault();
                         e.stopImmediatePropagation();
 
                         const titleInput = document.getElementById("shareProjTitle");
                         const domainInput = document.getElementById("shareProjDomain");
                         const contentInput = document.getElementById("shareProjContent");
+                        const tagsInput = document.getElementById("shareProjTags");
+                        const linkInput = document.getElementById("shareProjLink");
 
                         const title = String(titleInput?.value || "").trim().slice(0, 120);
                         const domain = String(domainInput?.value || "عام").trim().slice(0, 50);
-                        const content = String(contentInput?.value || "").trim().slice(0, 4000);
+                        const rawBody = String(contentInput?.value || "").trim();
+                        const linkRaw = String(linkInput?.value || "").trim();
 
-                        if (!title || !content) {
+                        if (linkRaw && !sanitizeHttpsUrl(linkRaw)) {
+                            if (typeof showToast === "function") showToast("رابط المشروع يجب أن يبدأ بـ https://", true);
+                            return;
+                        }
+
+                        if (!title || (!rawBody && !pendingShareImages.length)) {
                             if (typeof showToast === "function") {
-                                showToast("يرجى إدخال عنوان المشروع ومحتواه أولاً");
+                                showToast("يرجى إدخال عنوان المشروع ومحتواه أو صورة أولاً", true);
                             }
                             return;
                         }
 
-                        const u = getActor();
-                        rtdb.ref("public/projects").push().set({
-                            title,
-                            domain,
-                            content,
-                            authorId: u.uid || u.id,
-                            authorStudentId: u.id,
-                            authorName: u.name,
-                            createdAt: firebase.database.ServerValue.TIMESTAMP
-                        }).then(() => {
+                        const origText = publishBtn.textContent;
+                        publishBtn.disabled = true;
+                        publishBtn.textContent = "⏳ جاري النشر...";
+                        try {
+                            await window.publishProjectToCloudFeed({
+                                title,
+                                domain,
+                                content: rawBody || "مشروع مرفق بالصور 🖼️",
+                                images: pendingShareImages,
+                                tags: tagsInput?.value || "",
+                                link: linkRaw
+                            });
                             if (titleInput) titleInput.value = "";
                             if (contentInput) contentInput.value = "";
+                            resetShareModalAttachments();
                             if (typeof closeShareModal === "function") {
                                 closeShareModal();
                             } else {
@@ -3454,7 +4246,15 @@ ${sciCtx}`;
                             if (typeof showToast === "function") {
                                 showToast("تم نشر المشروع ومزامنته مع الجميع ✅");
                             }
-                        });
+                        } catch (err) {
+                            console.error("[sharing]", err);
+                            if (typeof showToast === "function") {
+                                showToast("تعذر نشر المشروع، تحقق من الاتصال أو الصلاحيات", true);
+                            }
+                        } finally {
+                            publishBtn.disabled = false;
+                            publishBtn.textContent = origText;
+                        }
                     }, true);
                 }
             }

@@ -1198,12 +1198,31 @@
 
             <div id="section-sharing" class="main-section hidden">
                 <div class="card">
-                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
-                        <h3 id="sharingTitle" style="font-size: 20px; color: var(--accent); margin-bottom: 0;">🤝 مجتمع مشاركة مشاريع الطلاب</h3>
-                        <button class="btn" onclick="openShareModal()" style="width:auto; background:#10b981; font-size:13px; padding:10px 16px;">🚀 نشر مشروع جديد</button>
+                    <div class="sp-header-row">
+                        <div>
+                            <h3 id="sharingTitle" style="font-size: 20px; color: var(--accent); margin-bottom: 4px;">🤝 مجتمع مشاركة مشاريع الطلاب</h3>
+                            <p id="sharingDesc" style="color: #94a3b8; font-size: 13px; margin: 0; line-height: 1.6;">استعرض مشاريع زملائك مع الصور والأكواد، استخدم الفلاتر للوصول السريع، وتفاعل بالتعليقات والإعجابات.</p>
+                        </div>
+                        <button type="button" class="btn" onclick="openShareModal()" style="width:auto; background:#10b981; font-size:13px; padding:10px 16px;">🚀 نشر مشروع جديد</button>
                     </div>
-                    <p id="sharingDesc" style="color: #94a3b8; font-size: 14px; margin-bottom: 20px; line-height: 1.6;">استعرض مشاريع زملائك، تفاعل بالإعجاب أو ديسلايك (تبديل لمرة واحدة لكل تفاعل)، وأضف تعليقاتك.</p>
-                    <div id="sharedProjectsFeed"></div>
+
+                    <div class="sp-toolbar" id="shareFilterToolbar">
+                        <div class="sp-search-row">
+                            <input type="text" id="shareFilterSearch" class="sp-search-input" placeholder="🔍 ابحث بالعنوان، الوصف، الوسوم، اسم الطالب أو الـ ID...">
+                            <select id="shareFilterSort" class="sp-sort-select" aria-label="ترتيب المشاريع">
+                                <option value="newest">🕒 الأحدث أولاً</option>
+                                <option value="likes">👍 الأكثر إعجاباً</option>
+                                <option value="comments">💬 الأكثر تفاعلاً</option>
+                            </select>
+                            <button type="button" id="shareFilterHasImagesBtn" class="sp-toggle-pill">🖼️ بصور فقط</button>
+                            <button type="button" id="shareFilterMineBtn" class="sp-toggle-pill">👤 مشاريعي</button>
+                            <button type="button" id="shareFilterResetBtn" class="sp-reset-pill hidden">↺ مسح الفلاتر</button>
+                        </div>
+                        <div class="sp-domain-pills" id="shareFilterDomainPills"></div>
+                        <div class="sp-filter-summary" id="shareFilterSummary"></div>
+                    </div>
+
+                    <div id="sharedProjectsFeed" class="sp-feed-list"></div>
                 </div>
             </div>
 
@@ -1700,29 +1719,54 @@
 
     <!-- نافذة نشر مشروع -->
     <div id="shareProjectModal" class="modal-overlay hidden" onclick="if(event.target === this) closeShareModal()">
-        <div class="modal-box" onclick="event.stopPropagation()">
+        <div class="modal-box sp-modal-box" onclick="event.stopPropagation()">
             <h3 style="color:var(--accent); margin-bottom:14px;">🚀 نشر ومشاركة مشروعك مع الطلاب</h3>
             <div class="input-group">
                 <label>عنوان المشروع</label>
                 <input type="text" id="shareProjTitle" placeholder="مثال: خوارزمية فرز سريعة">
             </div>
-            <div class="input-group">
-                <label>المجال</label>
-                <select id="shareProjDomain">
-                    <option value="تطوير الويب">🌐 تطوير الويب</option>
-                    <option value="الذكاء الاصطناعي">🤖 الذكاء الاصطناعي</option>
-                    <option value="الرياضيات والعلوم">🔢 الرياضيات والعلوم</option>
-                    <option value="أنظمة Embedded">⚡ أنظمة Embedded</option>
-                    <option value="أخرى">📌 أخرى</option>
-                </select>
+            <div class="sp-modal-grid">
+                <div class="input-group">
+                    <label>المجال</label>
+                    <select id="shareProjDomain">
+                        <option value="تطوير الويب">🌐 تطوير الويب</option>
+                        <option value="الذكاء الاصطناعي">🤖 الذكاء الاصطناعي</option>
+                        <option value="الرياضيات والعلوم">🔢 الرياضيات والعلوم</option>
+                        <option value="أنظمة Embedded">⚡ أنظمة Embedded</option>
+                        <option value="أخرى">📌 أخرى</option>
+                    </select>
+                </div>
+                <div class="input-group">
+                    <label>وسوم المشروع (اختياري، مفصولة بفاصلة)</label>
+                    <input type="text" id="shareProjTags" placeholder="مثال: Python، تفاعلي، تلخيص">
+                </div>
             </div>
             <div class="input-group">
                 <label>محتوى المشروع / الكود / الملخص</label>
-                <textarea id="shareProjContent" rows="6" style="font-family:monospace;"></textarea>
+                <textarea id="shareProjContent" rows="5" placeholder="اشرح فكرة مشروعك أو الصق الكود... (يمكنك أيضاً لصق صورة مباشرة بـ Ctrl+V)"></textarea>
+            </div>
+            <div class="input-group">
+                <label>صور المشروع (حتى 4 صور — رفع أو لصق أو رابط HTTPS)</label>
+                <div id="shareProjDropZone" class="sp-img-dropzone">
+                    <div class="sp-img-drop-actions">
+                        <button type="button" id="shareProjPickImgBtn" class="copy-mini-btn">🖼️ اختيار صور من الجهاز</button>
+                        <span class="sp-drop-hint">أو اسحب الصور هنا / الصق بـ Ctrl+V</span>
+                    </div>
+                    <input type="file" id="shareProjImagesInput" accept="image/png,image/jpeg,image/webp,image/gif" multiple class="hidden">
+                    <div class="sp-img-url-row">
+                        <input type="url" id="shareProjImgUrlInput" placeholder="أو رابط صورة مباشر يبدأ بـ https://..." dir="ltr">
+                        <button type="button" id="shareProjAddImgUrlBtn" class="copy-mini-btn">+ إضافة رابط</button>
+                    </div>
+                    <div id="shareProjImagesPreview" class="sp-modal-img-grid hidden"></div>
+                </div>
+            </div>
+            <div class="input-group">
+                <label>رابط معاينة أو مستودع المشروع (اختياري — https://)</label>
+                <input type="url" id="shareProjLink" placeholder="https://github.com/..." dir="ltr">
             </div>
             <div style="display:flex; gap:10px; justify-content:flex-end; margin-top:15px;">
-                <button onclick="closeShareModal()" style="background:#475569; color:#fff; border:none; padding:10px 18px; border-radius:8px; cursor:pointer; font-weight:bold;">إلغاء</button>
-                <button onclick="submitSharedProject()" style="background:#10b981; color:#fff; border:none; padding:10px 20px; border-radius:8px; cursor:pointer; font-weight:bold;">نشر الآن ✅</button>
+                <button type="button" onclick="closeShareModal()" style="background:#475569; color:#fff; border:none; padding:10px 18px; border-radius:8px; cursor:pointer; font-weight:bold;">إلغاء</button>
+                <button type="button" id="shareProjSubmitBtn" onclick="submitSharedProject()" style="background:#10b981; color:#fff; border:none; padding:10px 20px; border-radius:8px; cursor:pointer; font-weight:bold;">نشر الآن ✅</button>
             </div>
         </div>
     </div>

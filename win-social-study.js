@@ -8,12 +8,17 @@ function saveSharedProjects(pushRemote = true) {
     if (pushRemote && freeDbUrl && firebaseAuthToken) syncSharedProjectsWithFreeDb(true);
 }
 function openShareModal() {
-    const activeNote = notesList.find(n => n.id === activeNoteId) || notesList[0];
-    document.getElementById('shareProjTitle').value = activeNote ? activeNote.title : '';
-    document.getElementById('shareProjContent').value = getEditorPlainText() || (activeNote ? activeNote.content : '');
-    document.getElementById('shareProjectModal').classList.remove('hidden');
+    const activeNote = (Array.isArray(notesList) && (notesList.find(n => n.id === activeNoteId) || notesList[0])) || null;
+    const titleEl = document.getElementById('shareProjTitle');
+    const contentEl = document.getElementById('shareProjContent');
+    if (titleEl && !titleEl.value.trim()) titleEl.value = activeNote ? (activeNote.title || '') : '';
+    if (contentEl && !contentEl.value.trim()) {
+        const plain = typeof getEditorPlainText === 'function' ? getEditorPlainText() : '';
+        contentEl.value = plain || (activeNote ? (activeNote.content || '') : '');
+    }
+    document.getElementById('shareProjectModal')?.classList.remove('hidden');
 }
-function closeShareModal() { document.getElementById('shareProjectModal').classList.add('hidden'); }
+function closeShareModal() { document.getElementById('shareProjectModal')?.classList.add('hidden'); }
 function submitSharedProject() {
     const title = document.getElementById('shareProjTitle').value.trim(), domain = document.getElementById('shareProjDomain').value, content = document.getElementById('shareProjContent').value.trim();
     if (!title || !content) { showToast('يرجى إدخال عنوان المشروع ومحتواه', true); return; }

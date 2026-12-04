@@ -162,7 +162,7 @@ app.get('/api/voice-notes/:id', (req, res) => {
 /* ---------- Bounded in-memory chat images store ---------- */
 const ALLOWED_IMAGE_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
 const MAX_CHAT_IMAGE_BYTES = 2.5 * 1024 * 1024;
-const MAX_STORED_IMAGES = 160;
+const MAX_STORED_IMAGES = 400;
 const chatImagesStore = new Map(); // id -> { buffer, mime, createdAt }
 const IMG_ID_RE = /^[a-zA-Z0-9_-]{8,40}$/;
 
