@@ -195,6 +195,9 @@
     };
 
     /* ---------- 9. AI requests through a server-side proxy (no keys in the browser) ---------- */
+    // When the site is served from GitHub Pages, the server routes live on the platform's server.
+    const API_BASE = (typeof location !== 'undefined' && location.hostname && location.hostname.endsWith('github.io'))
+        ? 'https://amine-student-platform.onrender.com' : '';
     Platform.AI_PROXY_URL = (typeof location !== 'undefined' && location.hostname && location.hostname.endsWith('github.io'))
         ? 'https://ai-proxy.amine-student.workers.dev'
         : '/api/ai-proxy';
@@ -218,7 +221,7 @@
     };
 
     Platform.transcribeAudio = async function (payload) {
-        const res = await fetch('/api/ai-transcribe', {
+        const res = await fetch(API_BASE + '/api/ai-transcribe', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(payload || {})
@@ -237,7 +240,7 @@
             activeTtsAudio = null;
         }
         try {
-            const res = await fetch('/api/ai-tts', {
+            const res = await fetch(API_BASE + '/api/ai-tts', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ text: clean })

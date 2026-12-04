@@ -9,6 +9,7 @@
    ========================================================================== */
 (function () {
     const BACKEND_STORAGE_KEY = 'ssp_backend_url';
+    const DEFAULT_BACKEND = 'https://amine-student-platform.onrender.com';
     const DEFAULT_MAX_DIM = 1440;
     const DEFAULT_QUALITY = 0.85;
 
@@ -28,10 +29,11 @@
         const winVal = sanitizeBaseUrl(window.APP_IMAGE_SERVER_URL || window.APP_BACKEND_URL || '');
         if (winVal) return winVal;
         try {
-            return sanitizeBaseUrl(localStorage.getItem(BACKEND_STORAGE_KEY) || '');
-        } catch (_) {
-            return '';
-        }
+            const saved = sanitizeBaseUrl(localStorage.getItem(BACKEND_STORAGE_KEY) || '');
+            if (saved) return saved;
+        } catch (_) {}
+        // Default: the platform's own server (works from GitHub Pages too).
+        return DEFAULT_BACKEND;
     }
 
     function setBackendUrl(rawUrl) {
