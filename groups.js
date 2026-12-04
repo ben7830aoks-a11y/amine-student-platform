@@ -3,15 +3,24 @@
    - Creator = admin. Creates conversations/{gid} with type 'group'.
    - Invites: admin writes public/groupInvites/{uid}/{gid}. Nobody joins without it.
    - Accept: the invitee writes members/{self}, then removes the invite.
-   - Admin can remove members. Messages use the same rules as private chats.
+   - Enhanced with real member names, live typing indicators, voice notes,
+     note sharing, timestamps, and AI discussion summaries.
    ========================================================================== */
 (function () {
     const MAX_LEN = 500;
+    const GRP_READ_KEY = 'ssp_grp_read_v1';
     let friends = [];
     let activeGid = null;
     let groupRef = null, msgRef = null, invRef = null, myGroupsRef = null;
     let myGroups = {};
+    let unreadGroups = {};
+    let watchedGroups = {};
     let activeMeta = null;
+    let profileNames = {};
+    let typingCtrl = null;
+    let uiEnhanced = false;
+    let grpWbInst = null;
+    let pendingReply = null;
 
     const $ = (id) => document.getElementById(id);
     const me = () => (window.getCurrentUid ? window.getCurrentUid() : '');
@@ -21,6 +30,180 @@
     const errText = (err) => (err && (err.code || err.message)) || 'خطأ';
     const gmsg = (msg, err) => { const el = $('grpStatus'); if (el) { el.textContent = msg || ''; el.style.color = err ? '#f87171' : '#34d399'; } };
 
+    function getReadMap() {
+        try { return JSON.parse(localStorage.getItem(GRP_READ_KEY) || '{}') || {}; } catch (_) { return {}; }
+    }
+    function markGroupRead(gid) {
+        if (!gid) return;
+        const map = getReadMap();
+        map[gid] = Date.now();
+        try { localStorage.setItem(GRP_READ_KEY, JSON.stringify(map)); } catch (_) {}
+        unreadGroups[gid] = 0;
+        renderGroupList();
+    }
+
+    function fmtTime(val) {
+        if (!val || typeof val !== 'number') return '';
+        try { return new Date(val).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); }
+        catch (_) { return ''; }
+    }
+
+    function clearPendingReply() {
+        pendingReply = null;
+        const bar = $('grpReplyBar');
+        if (bar) { bar.classList.add('hidden'); bar.innerHTML = ''; }
+    }
+
+    function setPendingReply(who, snippet) {
+        pendingReply = { who: String(who || 'عضو'), snippet: String(snippet || '...') };
+        const bar = $('grpReplyBar');
+        if (!bar) return;
+        bar.classList.remove('hidden');
+        bar.innerHTML = '';
+        const span = document.createElement('span');
+        span.textContent = `↩️ الرد على ${pendingReply.who}: ${pendingReply.snippet.slice(0, 50)}`;
+        const cancel = document.createElement('button');
+        cancel.type = 'button';
+        cancel.className = 'vc-reply-cancel';
+        cancel.textContent = '✕';
+        cancel.onclick = clearPendingReply;
+        bar.append(span, cancel);
+        $('grpInput')?.focus();
+    }
+
+    function applyGrpSearchFilter() {
+        const box = $('grpMessages');
+        const inp = $('grpMsgSearchInput');
+        if (!box || !inp) return;
+        const q = inp.value.trim().toLowerCase();
+        Array.from(box.children).forEach((el) => {
+            const txt = (el.innerText || el.textContent || '').toLowerCase();
+            el.classList.toggle('hidden', !!q && !txt.includes(q));
+        });
+    }
+
+    function ensureEnhancedUi() {
+        if (uiEnhanced) return;
+        const chatSec = document.querySelector('#section-groups .pm-chat');
+        const inputRow = document.querySelector('#section-groups .pm-input-row');
+        const header = $('grpHeader');
+        if (!chatSec || !inputRow || !header) return;
+        uiEnhanced = true;
+
+        header.classList.add('pm-header-bar');
+        const titleSpan = document.createElement('span');
+        titleSpan.id = 'grpHeaderTitle';
+        titleSpan.textContent = header.textContent || 'اختر غروباً أو أنشئ واحداً';
+        header.textContent = '';
+
+        const acts = document.createElement('div');
+        acts.style.cssText = 'display:flex; gap:6px; flex-wrap:wrap; align-items:center;';
+
+        const wbBtn = document.createElement('button');
+        wbBtn.id = 'grpWbToggleBtn';
+        wbBtn.type = 'button';
+        wbBtn.className = 'vc-btn vc-btn-ghost hidden';
+        wbBtn.textContent = '🎨 سبورة الغروب';
+
+        const aiBtn = document.createElement('button');
+        aiBtn.type = 'button';
+        aiBtn.className = 'vc-btn vc-btn-ai';
+        aiBtn.textContent = '✨ تلخيص الغروب بالـ AI';
+        aiBtn.onclick = () => {
+            if (window.VoiceComms && window.VoiceComms.summarizeVisibleChat) {
+                const gname = (activeMeta && activeMeta.name) || 'الغروب';
+                window.VoiceComms.summarizeVisibleChat(gname, 'grpMessages', 'grpAiSummaryBox');
+            }
+        };
+        acts.append(wbBtn, aiBtn);
+        header.append(titleSpan, acts);
+
+        const wbMount = document.createElement('div');
+        wbMount.id = 'grpWhiteboardMount';
+        chatSec.insertBefore(wbMount, $('grpMessages'));
+        if (window.StudyWhiteboard) {
+            grpWbInst = window.StudyWhiteboard.mount(wbMount, {
+                getRoomId: () => activeGid || 'group:default'
+            });
+        }
+        wbBtn.onclick = () => {
+            if (!grpWbInst && window.StudyWhiteboard) {
+                grpWbInst = window.StudyWhiteboard.mount(wbMount, { getRoomId: () => activeGid || 'group:default' });
+            }
+            if (!grpWbInst) return;
+            const open = grpWbInst.toggle();
+            wbBtn.textContent = open ? '🎨 إخفاء السبورة' : '🎨 سبورة الغروب';
+            wbBtn.className = 'vc-btn ' + (open ? 'vc-btn-primary' : 'vc-btn-ghost');
+        };
+
+        const searchInp = document.createElement('input');
+        searchInp.id = 'grpMsgSearchInput';
+        searchInp.type = 'text';
+        searchInp.className = 'vc-chat-search';
+        searchInp.placeholder = '🔍 ابحث في رسائل الغروب...';
+        searchInp.oninput = applyGrpSearchFilter;
+        chatSec.insertBefore(searchInp, $('grpMessages'));
+
+        const sumBox = document.createElement('div');
+        sumBox.id = 'grpAiSummaryBox';
+        sumBox.className = 'vc-ai-summary hidden';
+        chatSec.insertBefore(sumBox, $('grpMessages'));
+
+        const typingEl = document.createElement('div');
+        typingEl.id = 'grpTypingIndicator';
+        typingEl.className = 'vc-typing-line';
+        chatSec.insertBefore(typingEl, inputRow);
+
+        const replyBar = document.createElement('div');
+        replyBar.id = 'grpReplyBar';
+        replyBar.className = 'vc-reply-bar hidden';
+        chatSec.insertBefore(replyBar, inputRow);
+
+        if (window.VoiceComms) {
+            typingCtrl = window.VoiceComms.attachTypingIndicator($('grpInput'), () => activeGid, typingEl);
+
+            const tools = document.createElement('div');
+            tools.className = 'vc-chat-tools';
+            window.VoiceComms.mountVoiceNoteControl(tools, async (marker) => {
+                await sendRawGroupText(marker);
+            });
+            const noteBtn = document.createElement('button');
+            noteBtn.type = 'button';
+            noteBtn.className = 'vc-tool-icon-btn';
+            noteBtn.title = 'مشاركة ملاحظتك الحالية مع الغروب';
+            noteBtn.textContent = '📝';
+            noteBtn.onclick = async () => {
+                if (!activeGid) { gmsg('اختر غروباً أولاً', true); return; }
+                const marker = window.VoiceComms.buildCurrentNoteShareMarker();
+                if (!marker) { gmsg('افتح أو اكتب ملاحظة أولاً للمشاركة', true); return; }
+                await sendRawGroupText(marker);
+            };
+            tools.appendChild(noteBtn);
+            inputRow.insertBefore(tools, $('grpInput'));
+        }
+    }
+
+    async function resolveProfileName(uid) {
+        if (!uid) return 'عضو';
+        if (uid === me()) return meName();
+        if (profileNames[uid]) return profileNames[uid];
+        const f = friends.find((x) => x.uid === uid);
+        if (f && f.name) {
+            profileNames[uid] = f.name;
+            return f.name;
+        }
+        const d = db();
+        if (!d) return uid.slice(0, 8) + '…';
+        try {
+            const snap = await d.ref('publicProfiles/' + uid + '/username').get();
+            if (snap.exists() && snap.val()) {
+                profileNames[uid] = String(snap.val());
+                return profileNames[uid];
+            }
+        } catch (_) {}
+        return uid.slice(0, 8) + '…';
+    }
+
     // ---- friends (for choosing who to invite) ----
     function listenFriends() {
         const d = db(); const u = me();
@@ -28,13 +211,38 @@
         listenFriends.done = true;
         d.ref('friends/' + u).on('value', (snap) => {
             friends = [];
-            snap.forEach(c => { if (c.key !== u) friends.push({ uid: c.key, name: (c.val() || {}).name || 'صديق' }); });
+            snap.forEach((c) => {
+                if (c.key !== u) {
+                    const name = (c.val() || {}).name || 'صديق';
+                    profileNames[c.key] = name;
+                    friends.push({ uid: c.key, name });
+                }
+            });
             const sel = $('grpInviteSelect');
             if (sel) {
                 sel.innerHTML = '';
-                friends.forEach(f => { const o = document.createElement('option'); o.value = f.uid; o.textContent = f.name; sel.appendChild(o); });
+                friends.forEach((f) => { const o = document.createElement('option'); o.value = f.uid; o.textContent = f.name; sel.appendChild(o); });
             }
         });
+    }
+
+    function watchGroupUnread(gid) {
+        const d = db();
+        if (!d || !gid || watchedGroups[gid]) return;
+        watchedGroups[gid] = true;
+        d.ref('messages/' + gid).orderByChild('createdAt').limitToLast(5).on('value', (snap) => {
+            if (activeGid === gid) { markGroupRead(gid); return; }
+            const readAt = getReadMap()[gid] || 0;
+            let cnt = 0;
+            snap.forEach((c) => {
+                const m = c.val() || {};
+                if (m.senderId && m.senderId !== me() && typeof m.createdAt === 'number' && m.createdAt > readAt) {
+                    cnt++;
+                }
+            });
+            unreadGroups[gid] = cnt;
+            renderGroupList();
+        }, () => {});
     }
 
     // ---- my groups (member of) and invites ----
@@ -42,10 +250,12 @@
         const d = db(); const u = me();
         if (!d || !u || myGroupsRef) return;
         myGroupsRef = d.ref('conversations');
-        // Read the groups I belong to through my membership index.
         d.ref('userGroups/' + u).on('value', (snap) => {
             myGroups = {};
-            snap.forEach(c => { myGroups[c.key] = c.val() || {}; });
+            snap.forEach((c) => {
+                myGroups[c.key] = c.val() || {};
+                watchGroupUnread(c.key);
+            });
             renderGroupList();
         });
         invRef = d.ref('public/groupInvites/' + u);
@@ -53,7 +263,7 @@
             const box = $('grpInvites'); if (!box) return;
             box.innerHTML = '';
             let any = false;
-            snap.forEach(c => {
+            snap.forEach((c) => {
                 any = true;
                 const inv = c.val() || {};
                 const row = document.createElement('div'); row.className = 'pm-friend';
@@ -62,7 +272,7 @@
                 const ok = document.createElement('button'); ok.type = 'button'; ok.className = 'word-tool-btn'; ok.textContent = 'قبول';
                 ok.onclick = () => acceptGroupInvite(c.key, inv);
                 const no = document.createElement('button'); no.type = 'button'; no.className = 'word-tool-btn'; no.textContent = 'رفض';
-                no.onclick = () => d.ref('public/groupInvites/' + u + '/' + c.key).remove().catch(e => gmsg('تعذر الرفض: ' + errText(e), true));
+                no.onclick = () => d.ref('public/groupInvites/' + u + '/' + c.key).remove().catch((e) => gmsg('تعذر الرفض: ' + errText(e), true));
                 row.append(span, ok, no);
                 box.appendChild(row);
             });
@@ -75,11 +285,20 @@
         box.innerHTML = '';
         const keys = Object.keys(myGroups);
         if (!keys.length) { box.innerHTML = '<span class="pm-empty">لست عضواً في أي غروب بعد</span>'; return; }
-        keys.forEach(gid => {
+        keys.forEach((gid) => {
             const b = document.createElement('button');
             b.type = 'button';
             b.className = 'pm-friend' + (gid === activeGid ? ' active' : '');
-            b.textContent = myGroups[gid].name || 'غروب';
+            const nameSpan = document.createElement('span');
+            nameSpan.textContent = myGroups[gid].name || 'غروب';
+            b.appendChild(nameSpan);
+            const unread = unreadGroups[gid] || 0;
+            if (unread > 0) {
+                const badge = document.createElement('span');
+                badge.className = 'pm-unread-badge';
+                badge.textContent = unread > 9 ? '9+' : String(unread);
+                b.appendChild(badge);
+            }
             b.onclick = () => openGroup(gid);
             box.appendChild(b);
         });
@@ -136,48 +355,108 @@
         const d = db(); const u = me();
         if (!d || !u) return;
         activeGid = gid;
+        clearPendingReply();
+        markGroupRead(gid);
         if (msgRef) msgRef.off();
         if (groupRef) groupRef.off();
+
+        $('grpWbToggleBtn')?.classList.remove('hidden');
+        if (window.VoiceComms) {
+            window.VoiceComms.joinRoom(gid);
+            if (typingCtrl) typingCtrl.registerRoom(gid);
+        }
+        if (grpWbInst) grpWbInst.switchRoom(gid);
+
         groupRef = d.ref('conversations/' + gid);
         groupRef.on('value', (snap) => {
-            if (!snap.exists()) { $('grpHeader').textContent = 'الغروب غير متاح'; return; }
+            const titleEl = $('grpHeaderTitle') || $('grpHeader');
+            if (!snap.exists()) { if (titleEl) titleEl.textContent = 'الغروب غير متاح'; return; }
             activeMeta = snap.val() || {};
-            $('grpHeader').textContent = '👥 ' + (activeMeta.name || 'غروب') + (activeMeta.createdBy === u ? ' · أنت المشرف' : '');
+            if (titleEl) {
+                titleEl.textContent = '👥 ' + (activeMeta.name || 'غروب') + (activeMeta.createdBy === u ? ' · أنت المشرف' : '');
+            }
             $('grpInput').disabled = false; $('grpSend').disabled = false;
             $('grpAdminBox').classList.toggle('hidden', activeMeta.createdBy !== u);
             drawMembers();
             renderGroupList();
         }, (err) => gmsg('تعذر فتح الغروب: ' + errText(err), true));
+
         msgRef = d.ref('messages/' + gid).orderByChild('createdAt').limitToLast(80);
         msgRef.on('value', (snap) => {
             const box = $('grpMessages'); box.innerHTML = '';
-            snap.forEach(c => {
+            markGroupRead(gid);
+            snap.forEach((c) => {
                 const m = c.val() || {};
+                const mine = m.senderId === u;
                 const row = document.createElement('div');
-                row.className = 'pm-msg ' + (m.senderId === u ? 'pm-msg-mine' : 'pm-msg-theirs');
-                row.textContent = (m.senderId === u ? '' : (m.senderName || 'عضو') + ': ') + (m.text || '');
+                row.className = 'pm-msg ' + (mine ? 'pm-msg-mine' : 'pm-msg-theirs');
+
+                const tStr = fmtTime(m.createdAt);
+                const who = mine ? '' : (m.senderName || 'عضو');
+                const meta = document.createElement('div');
+                meta.className = 'pm-msg-meta';
+                meta.style.cssText = 'display:flex; justify-content:space-between; align-items:center; gap:8px;';
+                const whoSpan = document.createElement('span');
+                whoSpan.textContent = [who, tStr].filter(Boolean).join(' · ');
+                const rBtn = document.createElement('button');
+                rBtn.type = 'button';
+                rBtn.className = 'vc-msg-reply-btn';
+                rBtn.textContent = '↩️';
+                rBtn.title = 'رد على الرسالة';
+                rBtn.onclick = () => setPendingReply(mine ? 'أنت' : (m.senderName || 'عضو'), m.text || '');
+                meta.append(whoSpan, rBtn);
+                row.appendChild(meta);
+
+                const body = document.createElement('div');
+                if (window.VoiceComms && window.VoiceComms.renderMessageBody) {
+                    window.VoiceComms.renderMessageBody(body, m.text || '');
+                } else {
+                    body.textContent = m.text || '';
+                }
+                row.appendChild(body);
                 box.appendChild(row);
             });
+            applyGrpSearchFilter();
             box.scrollTop = box.scrollHeight;
         }, (err) => gmsg('تعذر تحميل الرسائل: ' + errText(err), true));
     }
 
-    function drawMembers() {
+    async function drawMembers() {
         const box = $('grpMembers'); if (!box || !activeMeta) return;
         box.innerHTML = '';
         const members = activeMeta.members || {};
-        Object.keys(members).forEach(uid => {
+        for (const uid of Object.keys(members)) {
             const row = document.createElement('div'); row.className = 'pm-friend';
             const span = document.createElement('span');
-            span.textContent = (uid === activeMeta.createdBy ? '👑 ' : '') + uid.slice(0, 8) + '…';
+            const label = await resolveProfileName(uid);
+            span.textContent = (uid === activeMeta.createdBy ? '👑 ' : '👤 ') + label;
             row.appendChild(span);
             if (activeMeta.createdBy === me() && uid !== me()) {
                 const del = document.createElement('button'); del.type = 'button'; del.className = 'word-tool-btn'; del.textContent = 'إخراج';
-                del.onclick = () => db().ref('conversations/' + activeGid + '/members/' + uid).remove().catch(e => gmsg('تعذر الإخراج: ' + errText(e), true));
+                del.onclick = () => db().ref('conversations/' + activeGid + '/members/' + uid).remove().catch((e) => gmsg('تعذر الإخراج: ' + errText(e), true));
                 row.appendChild(del);
             }
             box.appendChild(row);
-        });
+        }
+    }
+
+    async function sendRawGroupText(rawText) {
+        let composed = String(rawText || '').trim();
+        if (pendingReply && window.VoiceComms && typeof window.VoiceComms.encodeReplyPrefix === 'function') {
+            composed = window.VoiceComms.encodeReplyPrefix(pendingReply.who, pendingReply.snippet) + composed;
+        }
+        const text = composed.slice(0, MAX_LEN);
+        if (!text || !activeGid) return false;
+        try {
+            await db().ref('messages/' + activeGid).push().set({ senderId: me(), senderName: meName(), text, createdAt: ts() });
+            clearPendingReply();
+            markGroupRead(activeGid);
+            if (window.VoiceComms) window.VoiceComms.sendWs({ type: 'chat:typing', typing: false });
+            return true;
+        } catch (err) {
+            gmsg('تعذر الإرسال: ' + errText(err), true);
+            return false;
+        }
     }
 
     async function sendGroupMessage() {
@@ -185,20 +464,21 @@
         const text = String(input.value || '').trim().slice(0, MAX_LEN);
         if (!text || !activeGid) return;
         input.value = '';
-        try {
-            await db().ref('messages/' + activeGid).push().set({ senderId: me(), senderName: meName(), text, createdAt: ts() });
-        } catch (err) { gmsg('تعذر الإرسال: ' + errText(err), true); input.value = text; }
+        const ok = await sendRawGroupText(text);
+        if (!ok) input.value = text;
     }
 
     window.grpAcceptInvite = acceptGroupInvite;
 
     window.openGroups = function (btnEl) {
         if (typeof showMainSection === 'function') showMainSection('groups', btnEl || $('navGroups'));
-        else { document.querySelectorAll('.main-section').forEach(s => s.classList.add('hidden')); $('section-groups')?.classList.remove('hidden'); }
+        else { document.querySelectorAll('.main-section').forEach((s) => s.classList.add('hidden')); $('section-groups')?.classList.remove('hidden'); }
+        ensureEnhancedUi();
         listenFriends(); listenMyGroups();
     };
 
     document.addEventListener('DOMContentLoaded', () => {
+        ensureEnhancedUi();
         $('grpSend')?.addEventListener('click', sendGroupMessage);
         $('grpInput')?.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); sendGroupMessage(); } });
     });

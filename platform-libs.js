@@ -195,17 +195,69 @@
     };
 
     /* ---------- 9. AI requests through a server-side proxy (no keys in the browser) ---------- */
-    Platform.AI_PROXY_URL = 'https://ai-proxy.amine-student.workers.dev';
-    Platform.askAi = async function (prompt) {
+    Platform.AI_PROXY_URL = (typeof location !== 'undefined' && location.hostname && location.hostname.endsWith('github.io'))
+        ? 'https://ai-proxy.amine-student.workers.dev'
+        : '/api/ai-proxy';
+    Platform.askAi = async function (prompt, options = {}) {
         if (!Platform.AI_PROXY_URL) throw new Error('AI proxy URL not configured');
+        const payload = {
+            prompt: String(prompt || '').slice(0, 16000)
+        };
+        if (options.systemInstruction) payload.systemInstruction = String(options.systemInstruction).slice(0, 3000);
+        if (Array.isArray(options.history) && options.history.length) payload.history = options.history.slice(-12);
+        if (Array.isArray(options.images) && options.images.length) payload.images = options.images.slice(0, 4);
+
         const res = await fetch(Platform.AI_PROXY_URL, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ prompt: String(prompt || '').slice(0, 8000) })
+            body: JSON.stringify(payload)
         });
-        if (!res.ok) throw new Error('AI proxy error ' + res.status);
-        const data = await res.json();
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || ('AI proxy error ' + res.status));
         return String(data.text || '');
+    };
+
+    Platform.transcribeAudio = async function (payload) {
+        const res = await fetch('/api/ai-transcribe', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload || {})
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || ('Transcribe error ' + res.status));
+        return String(data.text || '').trim();
+    };
+
+    let activeTtsAudio = null;
+    Platform.speakText = async function (text) {
+        const clean = String(text || '').trim().slice(0, 1800);
+        if (!clean) return;
+        if (activeTtsAudio) {
+            try { activeTtsAudio.pause(); } catch (_) {}
+            activeTtsAudio = null;
+        }
+        try {
+            const res = await fetch('/api/ai-tts', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ text: clean })
+            });
+            if (res.ok) {
+                const data = await res.json();
+                if (data && data.dataBase64) {
+                    const audio = new Audio('data:' + (data.mime || 'audio/wav') + ';base64,' + data.dataBase64);
+                    activeTtsAudio = audio;
+                    await audio.play();
+                    return;
+                }
+            }
+        } catch (_) {}
+        if (typeof window.speechSynthesis !== 'undefined') {
+            window.speechSynthesis.cancel();
+            const utt = new SpeechSynthesisUtterance(clean);
+            utt.lang = /[\u0600-\u06FF]/.test(clean) ? 'ar-SA' : 'en-US';
+            window.speechSynthesis.speak(utt);
+        }
     };
 
     /* ---------- 9b. Model hook used by the AI section (app.js askAiDirectEngine) ---------- */

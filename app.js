@@ -1614,49 +1614,15 @@ ${sciCtx}`;
                 return cleanOut;
             };
 
-            // Send button of the AI section. It was referenced in index.html but never defined.
+            // Legacy sendAiMessage stub (overridden by ai-window.js)
             window.sendAiMessage = async function sendAiMessage() {
                 const input = document.getElementById("aiChatInput");
                 const q = String(input?.value || "").trim();
                 if (!q) return;
                 input.value = "";
                 appendAiBubble("aiChatMessages", "user", q);
-                if (window.Platform && !window.Platform.AI_PROXY_URL) {
-                    appendAiBubble("aiChatMessages", "ai", "المساعد الذكي غير مربوط بالنموذج بعد. أضف رابط الخادم الوسيط في platform-libs.js ليعمل.");
-                    return;
-                }
                 await window.askAiDirectEngine(q, "aiChatMessages");
             };
-
-            document.addEventListener("DOMContentLoaded", function () {
-                const aiInput = document.getElementById("aiChatInput");
-                const aiSection = document.getElementById("section-aiAssistant");
-                if (!aiInput || !aiSection) return;
-
-                const sendBtn = aiSection.querySelector('button[onclick*="sendAiMessage"]');
-                const interceptDirectSend = function (e) {
-                    const q = (aiInput.value || "").trim();
-                    if (!q) return;
-                    if (window.isSimpleArithmeticPrompt(q) || window.wantsSourcesInPrompt(q)) {
-                        if (e) {
-                            e.preventDefault();
-                            e.stopImmediatePropagation();
-                        }
-                        appendAiBubble("aiChatMessages", "user", q);
-                        aiInput.value = "";
-                        window.askAiDirectEngine(q, "aiChatMessages");
-                    }
-                };
-
-                if (sendBtn) {
-                    sendBtn.addEventListener("click", interceptDirectSend, true);
-                }
-                aiInput.addEventListener("keydown", function (e) {
-                    if (e.key === "Enter") {
-                        interceptDirectSend(e);
-                    }
-                }, true);
-            });
         })();
 
 /* ===== Inline Script #9 ===== */
@@ -1997,18 +1963,51 @@ ${sciCtx}`;
             return { id, name, uid: (window.getCurrentUid ? window.getCurrentUid() : '') };
         }
 
-        // 1) قسم غرفة المذاكرة العامة (#section-studyRoom)
-        const STUDY_ROOM_ID = "general-study-room";
-        let studyChatInitialized = false;
+        // 1) قسم غرفة المذاكرة العامة (#section-studyRoom) — قنوات متعددة + ردود
+        let activeStudyChannelId = window.ACTIVE_STUDY_CHANNEL || "general-study-room";
+        let studyMembersRef = null, studyMembersCb = null;
+        let studyMsgsRef = null, studyMsgsCb = null;
+        let studyPomoRef = null, studyPomoCb = null;
+        let studyInputWired = false;
+        let studyPendingReply = null;
 
-        function bindStudyRoomPublicSync() {
+        function clearStudyReply() {
+            studyPendingReply = null;
+            const bar = document.getElementById("studyReplyBar");
+            if (bar) { bar.classList.add("hidden"); bar.innerHTML = ""; }
+        }
+
+        function setStudyReply(senderName, snippet) {
+            studyPendingReply = { senderName: String(senderName || "طالب"), snippet: String(snippet || "...") };
+            const bar = document.getElementById("studyReplyBar");
+            if (!bar) return;
+            bar.classList.remove("hidden");
+            bar.innerHTML = "";
+            const span = document.createElement("span");
+            span.textContent = `↩️ الرد على ${studyPendingReply.senderName}: ${studyPendingReply.snippet.slice(0, 50)}`;
+            const closeBtn = document.createElement("button");
+            closeBtn.type = "button";
+            closeBtn.className = "vc-reply-cancel";
+            closeBtn.textContent = "✕";
+            closeBtn.onclick = clearStudyReply;
+            bar.append(span, closeBtn);
+            document.getElementById("studyChatInput")?.focus();
+        }
+
+        function attachStudyRoomListeners(channelId) {
             const studySection = document.getElementById("section-studyRoom");
             if (!studySection) return;
+            activeStudyChannelId = String(channelId || "general-study-room").replace(/[^a-zA-Z0-9_-]/g, "") || "general-study-room";
+            window.ACTIVE_STUDY_CHANNEL = activeStudyChannelId;
+
+            if (studyMembersRef && studyMembersCb) studyMembersRef.off("value", studyMembersCb);
+            if (studyMsgsRef && studyMsgsCb) studyMsgsRef.off("value", studyMsgsCb);
+            if (studyPomoRef && studyPomoCb) studyPomoRef.off("value", studyPomoCb);
 
             const me = getActor();
             const statusSelect = document.getElementById("myStudyStatus");
             const currentStatus = (statusSelect && statusSelect.value) || "أراجع المحاضرات 📚";
-            const memberRef = rtdb.ref(`public/studyRoom/${STUDY_ROOM_ID}/members/${me.uid || me.id}`);
+            const memberRef = rtdb.ref(`public/studyRoom/${activeStudyChannelId}/members/${me.uid || me.id}`);
 
             memberRef.set({
                 id: me.id,
@@ -2022,13 +2021,15 @@ ${sciCtx}`;
                 updatedAt: firebase.database.ServerValue.TIMESTAMP
             });
 
-            rtdb.ref(`public/studyRoom/${STUDY_ROOM_ID}/members`).on("value", (snap) => {
+            studyMembersRef = rtdb.ref(`public/studyRoom/${activeStudyChannelId}/members`);
+            studyMembersCb = (snap) => {
                 const active = [];
                 if (snap && snap.exists()) {
                     snap.forEach((child) => {
                         const v = child.val() || {};
                         if (v.online !== false) {
                             active.push({
+                                uid: child.key,
                                 id: cleanKey(v.id || child.key, child.key),
                                 name: String(v.name || "طالب").slice(0, 40),
                                 status: String(v.status || "متصل").slice(0, 80)
@@ -2043,32 +2044,34 @@ ${sciCtx}`;
                 const listEl = document.getElementById("onlineStudentsList");
                 if (listEl) {
                     listEl.innerHTML = "";
+                    const myUid = (window.getCurrentUid ? window.getCurrentUid() : "") || "";
                     active.forEach((m) => {
                         const row = document.createElement("div");
                         row.style.cssText = "padding:7px 8px; border-bottom:1px solid rgba(148,163,184,0.14); display:flex; justify-content:space-between; align-items:center; gap:8px; font-size:12px;";
                         const left = document.createElement("span");
                         left.style.color = "#f8fafc";
-                        left.textContent = `${m.name} (#${m.id})`;
+                        left.textContent = `🟢 ${m.name} (#${m.id})`;
+                        const rightWrap = document.createElement("span");
+                        rightWrap.style.cssText = "display:inline-flex; align-items:center; gap:6px;";
                         const right = document.createElement("span");
                         right.style.color = "#38bdf8";
                         right.textContent = m.status;
-                        row.append(left, right);
+                        rightWrap.appendChild(right);
+                        if (m.uid && m.uid !== myUid && typeof window.openPrivateChatWithFriend === "function") {
+                            const dmBtn = document.createElement("button");
+                            dmBtn.type = "button";
+                            dmBtn.className = "vc-transcribe-btn";
+                            dmBtn.title = "مراسلة خاصة";
+                            dmBtn.textContent = "💬";
+                            dmBtn.onclick = () => window.openPrivateChatWithFriend(m.uid, m.name);
+                            rightWrap.appendChild(dmBtn);
+                        }
+                        row.append(left, rightWrap);
                         listEl.appendChild(row);
                     });
                 }
-            });
-
-            if (statusSelect) {
-                statusSelect.addEventListener("change", () => {
-                    const actor = getActor();
-                    rtdb.ref(`public/studyRoom/${STUDY_ROOM_ID}/members/${actor.uid || actor.id}`).update({
-                        name: actor.name,
-                        status: statusSelect.value,
-                        online: true,
-                        updatedAt: firebase.database.ServerValue.TIMESTAMP
-                    });
-                });
-            }
+            };
+            studyMembersRef.on("value", studyMembersCb);
 
             const chatBox = document.getElementById("studyChatMessages");
             const chatInput = document.getElementById("studyChatInput");
@@ -2076,59 +2079,102 @@ ${sciCtx}`;
 
             const pushPublicStudyMessage = function () {
                 if (!chatInput) return;
-                const text = String(chatInput.value || "").trim().slice(0, 500);
+                let text = String(chatInput.value || "").trim();
                 if (!text) return;
+                if (studyPendingReply && window.VoiceComms && typeof window.VoiceComms.encodeReplyPrefix === "function") {
+                    text = window.VoiceComms.encodeReplyPrefix(studyPendingReply.senderName, studyPendingReply.snippet) + text;
+                }
+                text = text.slice(0, 500);
                 const actor = getActor();
-                rtdb.ref(`public/studyRoom/${STUDY_ROOM_ID}/messages`).push().set({
+                rtdb.ref(`public/studyRoom/${activeStudyChannelId}/messages`).push().set({
                     senderId: actor.id,
                     senderName: actor.name,
                     text,
                     createdAt: firebase.database.ServerValue.TIMESTAMP
                 });
                 chatInput.value = "";
+                clearStudyReply();
             };
 
-            if (sendBtn) {
-                sendBtn.addEventListener("click", function (e) {
-                    e.preventDefault();
-                    e.stopImmediatePropagation();
-                    pushPublicStudyMessage();
-                }, true);
-            }
-            if (chatInput) {
-                chatInput.addEventListener("keydown", function (e) {
-                    if (e.key === "Enter") {
+            if (!studyInputWired) {
+                studyInputWired = true;
+                if (statusSelect) {
+                    statusSelect.addEventListener("change", () => {
+                        const actor = getActor();
+                        rtdb.ref(`public/studyRoom/${activeStudyChannelId}/members/${actor.uid || actor.id}`).update({
+                            name: actor.name,
+                            status: statusSelect.value,
+                            online: true,
+                            updatedAt: firebase.database.ServerValue.TIMESTAMP
+                        });
+                    });
+                }
+                if (sendBtn) {
+                    sendBtn.addEventListener("click", function (e) {
                         e.preventDefault();
                         e.stopImmediatePropagation();
                         pushPublicStudyMessage();
-                    }
-                }, true);
+                    }, true);
+                }
+                if (chatInput) {
+                    chatInput.addEventListener("keydown", function (e) {
+                        if (e.key === "Enter") {
+                            e.preventDefault();
+                            e.stopImmediatePropagation();
+                            pushPublicStudyMessage();
+                        }
+                    }, true);
+                }
             }
 
-            if (!studyChatInitialized && chatBox) {
-                studyChatInitialized = true;
-                rtdb.ref(`public/studyRoom/${STUDY_ROOM_ID}/messages`).limitToLast(60).on("value", (snap) => {
+            if (chatBox) {
+                chatBox.innerHTML = "";
+                studyMsgsRef = rtdb.ref(`public/studyRoom/${activeStudyChannelId}/messages`).limitToLast(60);
+                studyMsgsCb = (snap) => {
                     chatBox.innerHTML = "";
+                    const q = (document.getElementById("studyChatSearchInput")?.value || "").trim().toLowerCase();
                     if (!snap || !snap.exists()) return;
                     snap.forEach((child) => {
                         const m = child.val() || {};
                         const item = document.createElement("div");
-                        // Own messages on the right, everyone else on the left (styled in styles_1.css).
                         const mine = String(m.senderId || "") === String(getActor().id || "");
                         item.className = "chat-msg " + (mine ? "chat-msg-user" : "chat-msg-other");
+
                         const header = document.createElement("div");
-                        header.style.cssText = "font-size:11px; color:#38bdf8; font-weight:bold; margin-bottom:3px;";
-                        header.textContent = `${m.senderName || "طالب"} (#${m.senderId || "?"})`;
+                        header.style.cssText = "display:flex; justify-content:space-between; align-items:center; gap:6px; font-size:11px; color:#38bdf8; font-weight:bold; margin-bottom:3px;";
+                        let tStr = "";
+                        if (typeof m.createdAt === "number") {
+                            try { tStr = " · " + new Date(m.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }); } catch (_) {}
+                        }
+                        const whoSpan = document.createElement("span");
+                        whoSpan.textContent = `${m.senderName || "طالب"} (#${m.senderId || "?"})${tStr}`;
+                        const replyBtn = document.createElement("button");
+                        replyBtn.type = "button";
+                        replyBtn.className = "vc-msg-reply-btn";
+                        replyBtn.textContent = "↩️";
+                        replyBtn.title = "رد على هذه الرسالة";
+                        replyBtn.onclick = () => setStudyReply(m.senderName || "طالب", m.text || "");
+                        header.append(whoSpan, replyBtn);
+
                         const body = document.createElement("div");
-                        body.textContent = m.text || "";
+                        if (window.VoiceComms && typeof window.VoiceComms.renderMessageBody === "function") {
+                            window.VoiceComms.renderMessageBody(body, m.text || "");
+                        } else {
+                            body.textContent = m.text || "";
+                        }
                         item.append(header, body);
+                        if (q && !(item.innerText || item.textContent || "").toLowerCase().includes(q)) {
+                            item.classList.add("hidden");
+                        }
                         chatBox.appendChild(item);
                     });
                     chatBox.scrollTop = chatBox.scrollHeight;
-                });
+                };
+                studyMsgsRef.on("value", studyMsgsCb);
             }
 
-            rtdb.ref(`public/studyRoom/${STUDY_ROOM_ID}/pomodoro`).on("value", (snap) => {
+            studyPomoRef = rtdb.ref(`public/studyRoom/${activeStudyChannelId}/pomodoro`);
+            studyPomoCb = (snap) => {
                 if (!snap || !snap.exists()) return;
                 const p = snap.val() || {};
                 const timerEl = document.getElementById("studyPomodoroTimer");
@@ -2141,7 +2187,19 @@ ${sciCtx}`;
                 if (modeBadge && p.modeLabel) {
                     modeBadge.textContent = p.modeLabel;
                 }
-            });
+            };
+            studyPomoRef.on("value", studyPomoCb);
+        }
+
+        window.switchStudyChannel = function (channelId, label) {
+            attachStudyRoomListeners(channelId);
+            if (label && typeof showToast === "function") {
+                showToast("انتقلت إلى قناة: " + label);
+            }
+        };
+
+        function bindStudyRoomPublicSync() {
+            attachStudyRoomListeners(activeStudyChannelId);
         }
 
         // 2) قسم المعارك الحية بين الأجهزة + إشعارات الدعوات + renderBattleTeams (#section-battleArena)

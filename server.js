@@ -1,0 +1,627 @@
+const http = require('http');
+const crypto = require('crypto');
+const express = require('express');
+const path = require('path');
+const { WebSocketServer, WebSocket } = require('ws');
+const { GoogleGenAI } = require('@google/genai');
+
+const app = express();
+const server = http.createServer(app);
+const PORT = Number(process.env.PORT) || 3000;
+const HOST = '0.0.0.0';
+
+app.use(express.json({ limit: '10mb' }));
+
+/* ---------- Gemini SDK clients (server-side only) ---------- */
+const AI_HTTP_OPTIONS = {
+  headers: { 'User-Agent': 'aistudio-build' }
+};
+
+function getAiClient() {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) return null;
+  return new GoogleGenAI({ apiKey, httpOptions: AI_HTTP_OPTIONS });
+}
+
+function getTtsClient() {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) return null;
+  return new GoogleGenAI({ apiKey, apiVersion: 'v1beta', httpOptions: AI_HTTP_OPTIONS });
+}
+
+function formatAiError(err) {
+  const status = Number(err && (err.status || err.statusCode)) || 502;
+  const msg = String((err && err.message) || 'AI request failed');
+  if (status === 400 || /API_KEY_INVALID/i.test(msg)) {
+    return { status: 400, error: 'مفتاح Gemini API غير صالح أو مرفوض. تحقق من Settings > Secrets.' };
+  }
+  if (status === 403 || /PERMISSION_DENIED/i.test(msg)) {
+    return { status: 403, error: 'تم رفض الصلاحية لمفتاح Gemini API. تحقق من Settings > Secrets.' };
+  }
+  if (status === 429 || /RESOURCE_EXHAUSTED/i.test(msg)) {
+    return { status: 429, error: 'تم تجاوز حد الاستخدام المؤقت للذكاء الاصطناعي. حاول بعد قليل.' };
+  }
+  return { status: status >= 400 && status < 600 ? status : 502, error: 'تعذر إتمام طلب الذكاء الاصطناعي حالياً.' };
+}
+
+// Unified AI generation endpoint (text, multimodal images, optional chat history + systemInstruction)
+app.post('/api/ai-proxy', async (req, res) => {
+  const ai = getAiClient();
+  if (!ai) {
+    return res.status(503).json({ error: 'GEMINI_API_KEY غير مضبوط على الخادم' });
+  }
+
+  const prompt = String((req.body && req.body.prompt) || '').slice(0, 16000).trim();
+  if (!prompt) {
+    return res.status(400).json({ error: 'Empty prompt' });
+  }
+
+  const systemInstruction = req.body && typeof req.body.systemInstruction === 'string'
+    ? req.body.systemInstruction.slice(0, 3000)
+    : undefined;
+
+  const images = Array.isArray(req.body && req.body.images) ? req.body.images.slice(0, 4) : [];
+  const history = Array.isArray(req.body && req.body.history) ? req.body.history.slice(-12) : [];
+
+  const userParts = [{ text: prompt }];
+  for (const img of images) {
+    if (img && typeof img.mime === 'string' && typeof img.data === 'string' && /^image\/(png|jpeg|jpg|webp|gif)$/i.test(img.mime)) {
+      userParts.push({
+        inlineData: {
+          mimeType: img.mime,
+          data: img.data
+        }
+      });
+    }
+  }
+
+  const contents = [];
+  for (const turn of history) {
+    if (!turn || typeof turn.text !== 'string' || !turn.text.trim()) continue;
+    contents.push({
+      role: turn.role === 'model' ? 'model' : 'user',
+      parts: [{ text: turn.text.slice(0, 3000) }]
+    });
+  }
+  contents.push({ role: 'user', parts: userParts });
+
+  const model = process.env.AI_MODEL || 'gemini-4-hydrogen';
+  try {
+    const response = await ai.models.generateContent({
+      model,
+      contents,
+      config: systemInstruction ? { systemInstruction } : undefined
+    });
+    return res.json({ text: String(response.text || '') });
+  } catch (err) {
+    console.error('[ai-proxy]', err && err.message ? err.message : err);
+    const formatted = formatAiError(err);
+    return res.status(formatted.status).json({ error: formatted.error });
+  }
+});
+
+/* ---------- Bounded in-memory voice notes store ---------- */
+const ALLOWED_AUDIO_MIMES = new Set([
+  'audio/webm',
+  'audio/webm;codecs=opus',
+  'audio/ogg',
+  'audio/ogg;codecs=opus',
+  'audio/mp4',
+  'audio/mpeg',
+  'audio/wav'
+]);
+const MAX_VOICE_NOTE_BYTES = 2 * 1024 * 1024;
+const MAX_STORED_CLIPS = 150;
+const voiceNotesStore = new Map(); // id -> { buffer, mime, durationSec, createdAt }
+const VOICE_ID_RE = /^[a-zA-Z0-9_-]{8,40}$/;
+
+function saveVoiceClip(buffer, mime, durationSec) {
+  const id = 'vn_' + crypto.randomBytes(8).toString('hex');
+  if (voiceNotesStore.size >= MAX_STORED_CLIPS) {
+    const oldestKey = voiceNotesStore.keys().next().value;
+    if (oldestKey) voiceNotesStore.delete(oldestKey);
+  }
+  voiceNotesStore.set(id, { buffer, mime, durationSec, createdAt: Date.now() });
+  return id;
+}
+
+app.post('/api/voice-notes', (req, res) => {
+  const rawMime = String((req.body && req.body.mime) || 'audio/webm').toLowerCase().trim();
+  const baseMime = rawMime.split(';')[0].trim();
+  if (!ALLOWED_AUDIO_MIMES.has(rawMime) && !ALLOWED_AUDIO_MIMES.has(baseMime)) {
+    return res.status(400).json({ error: 'Unsupported audio mime type' });
+  }
+  const dataBase64 = String((req.body && req.body.dataBase64) || '').replace(/^data:[^;]+;base64,/, '').trim();
+  if (!dataBase64) {
+    return res.status(400).json({ error: 'Empty audio data' });
+  }
+  const buffer = Buffer.from(dataBase64, 'base64');
+  if (!buffer.length || buffer.length > MAX_VOICE_NOTE_BYTES) {
+    return res.status(413).json({ error: 'Audio clip too large or empty' });
+  }
+  const durationSec = Math.max(1, Math.min(300, Math.round(Number(req.body && req.body.durationSec) || 1)));
+  const id = saveVoiceClip(buffer, baseMime, durationSec);
+  return res.json({ id, url: '/api/voice-notes/' + id, durationSec });
+});
+
+app.get('/api/voice-notes/:id', (req, res) => {
+  const id = String(req.params.id || '');
+  if (!VOICE_ID_RE.test(id)) {
+    return res.status(400).json({ error: 'Invalid voice note ID' });
+  }
+  const clip = voiceNotesStore.get(id);
+  if (!clip) {
+    return res.status(404).json({ error: 'Voice note not found or expired' });
+  }
+  res.setHeader('Content-Type', clip.mime);
+  res.setHeader('Content-Length', String(clip.buffer.length));
+  res.setHeader('Cache-Control', 'public, max-age=3600');
+  return res.send(clip.buffer);
+});
+
+// Transcribe audio using gemini-3.5-transcribe
+app.post('/api/ai-transcribe', async (req, res) => {
+  const ai = getAiClient();
+  if (!ai) {
+    return res.status(503).json({ error: 'GEMINI_API_KEY غير مضبوط على الخادم' });
+  }
+
+  let mime = 'audio/webm';
+  let dataBase64 = '';
+
+  const voiceNoteId = req.body && typeof req.body.voiceNoteId === 'string' ? req.body.voiceNoteId.trim() : '';
+  if (voiceNoteId) {
+    if (!VOICE_ID_RE.test(voiceNoteId)) {
+      return res.status(400).json({ error: 'Invalid voiceNoteId' });
+    }
+    const clip = voiceNotesStore.get(voiceNoteId);
+    if (!clip) {
+      return res.status(404).json({ error: 'التسجيل الصوتي غير موجود أو انتهت صلاحيته' });
+    }
+    mime = clip.mime;
+    dataBase64 = clip.buffer.toString('base64');
+  } else {
+    const rawMime = String((req.body && req.body.mime) || 'audio/webm').toLowerCase().split(';')[0].trim();
+    if (!ALLOWED_AUDIO_MIMES.has(rawMime)) {
+      return res.status(400).json({ error: 'Unsupported audio mime type' });
+    }
+    mime = rawMime;
+    dataBase64 = String((req.body && req.body.dataBase64) || '').replace(/^data:[^;]+;base64,/, '').trim();
+    if (!dataBase64 || Buffer.byteLength(dataBase64, 'base64') > MAX_VOICE_NOTE_BYTES) {
+      return res.status(400).json({ error: 'Invalid or oversized audio payload' });
+    }
+  }
+
+  try {
+    const response = await ai.models.generateContent({
+      model: 'gemini-3.5-transcribe',
+      contents: {
+        parts: [
+          { inlineData: { mimeType: mime, data: dataBase64 } },
+          { text: 'فرّغ هذا التسجيل الصوتي بدقة وبنفس اللغة المنطوقة (العربية أو الفرنسية أو الإنجليزية) دون إضافة شروحات.' }
+        ]
+      }
+    });
+    return res.json({ text: String(response.text || '').trim() });
+  } catch (err) {
+    console.error('[ai-transcribe]', err && err.message ? err.message : err);
+    const formatted = formatAiError(err);
+    return res.status(formatted.status).json({ error: formatted.error });
+  }
+});
+
+// Text-to-speech using gemini-3.8-flash-lite-tts (unary WAV)
+app.post('/api/ai-tts', async (req, res) => {
+  const ttsAi = getTtsClient();
+  if (!ttsAi) {
+    return res.status(503).json({ error: 'GEMINI_API_KEY غير مضبوط على الخادم' });
+  }
+  const text = String((req.body && req.body.text) || '').trim().slice(0, 1800);
+  if (!text) {
+    return res.status(400).json({ error: 'Empty text' });
+  }
+
+  try {
+    const response = await ttsAi.models.generateContent({
+      model: 'gemini-3.8-flash-lite-tts',
+      contents: [{ role: 'user', parts: [{ text }] }],
+      config: {
+        responseModalities: ['AUDIO'],
+        speechConfig: {
+          voiceConfig: {
+            prebuiltVoiceConfig: { voiceName: 'Kore' }
+          }
+        }
+      }
+    });
+    const part = response && response.candidates && response.candidates[0] &&
+      response.candidates[0].content && response.candidates[0].content.parts &&
+      response.candidates[0].content.parts.find((p) => p.inlineData && p.inlineData.data);
+    if (!part) {
+      return res.status(502).json({ error: 'No audio returned from TTS model' });
+    }
+    return res.json({
+      mime: part.inlineData.mimeType || 'audio/wav',
+      dataBase64: part.inlineData.data
+    });
+  } catch (err) {
+    console.error('[ai-tts]', err && err.message ? err.message : err);
+    const formatted = formatAiError(err);
+    return res.status(formatted.status).json({ error: formatted.error });
+  }
+});
+
+/* ---------- Real-time WebSocket signaling & communication hub (/ws) ---------- */
+const wss = new WebSocketServer({ server, path: '/ws' });
+const rooms = new Map(); // roomId -> Map<peerId, { ws, peer }>
+const peerRegistry = new Map(); // peerId -> { ws, state }
+const uidRegistry = new Map(); // uid -> Set<peerId>
+const whiteboards = new Map(); // roomId -> Array<stroke>
+const MAX_WB_STROKES = 350;
+const MAX_WB_POINTS = 180;
+const ALLOWED_WB_TOOLS = new Set(['pen', 'highlighter', 'line', 'rect', 'eraser']);
+
+function sanitizeRoomId(raw) {
+  return String(raw || '').replace(/[^a-zA-Z0-9:_-]/g, '').slice(0, 80);
+}
+
+function sendJson(ws, payload) {
+  if (ws && ws.readyState === WebSocket.OPEN) {
+    ws.send(JSON.stringify(payload));
+  }
+}
+
+function registerPeerIdentity(clientState, uid, name, studentId) {
+  const cleanUid = String(uid || '').replace(/[^a-zA-Z0-9:_-]/g, '').slice(0, 64);
+  if (clientState.uid && clientState.uid !== cleanUid) {
+    const prevSet = uidRegistry.get(clientState.uid);
+    if (prevSet) {
+      prevSet.delete(clientState.peerId);
+      if (prevSet.size === 0) uidRegistry.delete(clientState.uid);
+    }
+  }
+  clientState.uid = cleanUid;
+  if (name) clientState.name = String(name).slice(0, 40);
+  if (studentId) clientState.studentId = String(studentId).slice(0, 20);
+  if (cleanUid) {
+    if (!uidRegistry.has(cleanUid)) uidRegistry.set(cleanUid, new Set());
+    uidRegistry.get(cleanUid).add(clientState.peerId);
+  }
+}
+
+function sendToUid(targetUid, payload) {
+  const cleanUid = String(targetUid || '').replace(/[^a-zA-Z0-9:_-]/g, '').slice(0, 64);
+  if (!cleanUid) return 0;
+  const set = uidRegistry.get(cleanUid);
+  if (!set || set.size === 0) return 0;
+  let delivered = 0;
+  for (const pid of set) {
+    const rec = peerRegistry.get(pid);
+    if (rec && rec.ws && rec.ws.readyState === WebSocket.OPEN) {
+      sendJson(rec.ws, payload);
+      delivered++;
+    }
+  }
+  return delivered;
+}
+
+function broadcastRoom(roomId, payload, excludePeerId = null) {
+  const members = rooms.get(roomId);
+  if (!members) return;
+  const serialized = JSON.stringify(payload);
+  for (const [pid, entry] of members.entries()) {
+    if (excludePeerId && pid === excludePeerId) continue;
+    if (entry.ws.readyState === WebSocket.OPEN) {
+      entry.ws.send(serialized);
+    }
+  }
+}
+
+function getRoomSnapshot(roomId) {
+  const members = rooms.get(roomId);
+  if (!members) return [];
+  return Array.from(members.values()).map((e) => e.peer);
+}
+
+function sanitizeWbStroke(raw, ownerPeerId) {
+  if (!raw || typeof raw !== 'object') return null;
+  const tool = ALLOWED_WB_TOOLS.has(raw.tool) ? raw.tool : 'pen';
+  const color = typeof raw.color === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(raw.color.trim())
+    ? raw.color.trim()
+    : '#38bdf8';
+  const size = Math.max(1, Math.min(32, Number(raw.size) || 3));
+  const ptsRaw = Array.isArray(raw.points) ? raw.points.slice(0, MAX_WB_POINTS) : [];
+  const points = [];
+  for (const pt of ptsRaw) {
+    if (!pt || typeof pt !== 'object') continue;
+    const x = Number(pt.x);
+    const y = Number(pt.y);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+    points.push({
+      x: Math.max(0, Math.min(1, Math.round(x * 10000) / 10000)),
+      y: Math.max(0, Math.min(1, Math.round(y * 10000) / 10000))
+    });
+  }
+  if (points.length === 0) return null;
+  const id = typeof raw.id === 'string' && /^[a-zA-Z0-9_-]{4,48}$/.test(raw.id)
+    ? raw.id
+    : 'wb_' + crypto.randomBytes(6).toString('hex');
+  return { id, ownerPeerId, tool, color, size, points };
+}
+
+function leaveCurrentRoom(clientState) {
+  const { roomId, peerId } = clientState;
+  if (!roomId || !peerId) return;
+  const members = rooms.get(roomId);
+  if (members) {
+    members.delete(peerId);
+    if (members.size === 0) {
+      rooms.delete(roomId);
+    } else {
+      broadcastRoom(roomId, {
+        type: 'room:peer-left',
+        room: roomId,
+        peerId,
+        peers: getRoomSnapshot(roomId)
+      });
+    }
+  }
+  clientState.roomId = '';
+}
+
+wss.on('connection', (ws) => {
+  const peerId = 'p_' + crypto.randomBytes(6).toString('hex');
+  const clientState = {
+    peerId,
+    roomId: '',
+    uid: '',
+    studentId: '',
+    name: 'طالب',
+    inVoice: false,
+    muted: false,
+    speaking: false,
+    isAlive: true
+  };
+  peerRegistry.set(peerId, { ws, state: clientState });
+
+  sendJson(ws, { type: 'ws:welcome', peerId });
+
+  ws.on('pong', () => {
+    clientState.isAlive = true;
+  });
+
+  ws.on('message', (raw) => {
+    if (typeof raw === 'string' && raw.length > 65536) return;
+    if (Buffer.isBuffer(raw) && raw.length > 65536) return;
+    let msg;
+    try {
+      msg = JSON.parse(String(raw));
+    } catch (_) {
+      return;
+    }
+    if (!msg || typeof msg.type !== 'string') return;
+
+    if (msg.type === 'ws:auth') {
+      registerPeerIdentity(clientState, msg.uid, msg.name, msg.studentId);
+      sendJson(ws, { type: 'ws:authed', peerId, uid: clientState.uid });
+      return;
+    }
+
+    if (msg.type === 'room:join') {
+      const nextRoom = sanitizeRoomId(msg.room);
+      if (!nextRoom) return;
+      if (clientState.roomId && clientState.roomId !== nextRoom) {
+        leaveCurrentRoom(clientState);
+      }
+      clientState.roomId = nextRoom;
+      registerPeerIdentity(clientState, msg.uid || clientState.uid, msg.name || clientState.name, msg.studentId || clientState.studentId);
+      clientState.inVoice = Boolean(msg.inVoice);
+      clientState.muted = Boolean(msg.muted);
+      clientState.speaking = false;
+
+      if (!rooms.has(nextRoom)) rooms.set(nextRoom, new Map());
+      rooms.get(nextRoom).set(peerId, {
+        ws,
+        peer: {
+          peerId,
+          uid: clientState.uid,
+          studentId: clientState.studentId,
+          name: clientState.name,
+          inVoice: clientState.inVoice,
+          muted: clientState.muted,
+          speaking: clientState.speaking
+        }
+      });
+
+      const snapshot = getRoomSnapshot(nextRoom);
+      sendJson(ws, { type: 'room:peers', room: nextRoom, peerId, peers: snapshot });
+      const wbStrokes = whiteboards.get(nextRoom) || [];
+      sendJson(ws, { type: 'wb:state', room: nextRoom, strokes: wbStrokes });
+      broadcastRoom(nextRoom, { type: 'room:peer-joined', room: nextRoom, peerId, peers: snapshot }, peerId);
+      return;
+    }
+
+    if (msg.type === 'room:leave') {
+      leaveCurrentRoom(clientState);
+      return;
+    }
+
+    // 1-on-1 DM voice call signaling across any section via uid or peerId
+    if (
+      msg.type === 'dm-call:ring' ||
+      msg.type === 'dm-call:accept' ||
+      msg.type === 'dm-call:reject' ||
+      msg.type === 'dm-call:end' ||
+      msg.type === 'dm-call:offer' ||
+      msg.type === 'dm-call:answer' ||
+      msg.type === 'dm-call:ice'
+    ) {
+      const targetUid = String(msg.targetUid || '').replace(/[^a-zA-Z0-9:_-]/g, '').slice(0, 64);
+      const targetPeerId = String(msg.targetPeerId || '').slice(0, 40);
+      const callId = String(msg.callId || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 60);
+      const outPayload = {
+        type: msg.type,
+        callId,
+        fromPeerId: peerId,
+        fromUid: clientState.uid,
+        fromName: clientState.name,
+        sdp: msg.sdp,
+        candidate: msg.candidate
+      };
+      let sent = 0;
+      if (targetPeerId && peerRegistry.has(targetPeerId)) {
+        sendJson(peerRegistry.get(targetPeerId).ws, outPayload);
+        sent = 1;
+      } else if (targetUid) {
+        sent = sendToUid(targetUid, outPayload);
+      }
+      if (msg.type === 'dm-call:ring' && sent === 0) {
+        sendJson(ws, { type: 'dm-call:offline', callId, targetUid });
+      }
+      return;
+    }
+
+    const roomId = clientState.roomId;
+    if (!roomId || !rooms.has(roomId)) return;
+    const entry = rooms.get(roomId).get(peerId);
+    if (!entry) return;
+
+    if (msg.type === 'voice:state') {
+      entry.peer.inVoice = Boolean(msg.inVoice);
+      entry.peer.muted = Boolean(msg.muted);
+      entry.peer.speaking = Boolean(msg.speaking) && entry.peer.inVoice && !entry.peer.muted;
+      broadcastRoom(roomId, {
+        type: 'voice:peers',
+        room: roomId,
+        peerId,
+        peers: getRoomSnapshot(roomId)
+      });
+      return;
+    }
+
+    if (msg.type === 'voice:speaking') {
+      const nextSpeaking = Boolean(msg.speaking) && entry.peer.inVoice && !entry.peer.muted;
+      if (entry.peer.speaking !== nextSpeaking) {
+        entry.peer.speaking = nextSpeaking;
+        broadcastRoom(roomId, {
+          type: 'voice:speaking',
+          room: roomId,
+          peerId,
+          speaking: nextSpeaking
+        }, peerId);
+      }
+      return;
+    }
+
+    if (msg.type === 'voice:offer' || msg.type === 'voice:answer' || msg.type === 'voice:ice') {
+      const targetId = String(msg.targetPeerId || '');
+      const target = rooms.get(roomId).get(targetId);
+      if (!target) return;
+      sendJson(target.ws, {
+        type: msg.type,
+        room: roomId,
+        fromPeerId: peerId,
+        fromName: entry.peer.name,
+        sdp: msg.sdp,
+        candidate: msg.candidate
+      });
+      return;
+    }
+
+    if (msg.type === 'chat:typing') {
+      broadcastRoom(roomId, {
+        type: 'chat:typing',
+        room: roomId,
+        peerId,
+        uid: entry.peer.uid,
+        name: entry.peer.name,
+        typing: Boolean(msg.typing)
+      }, peerId);
+      return;
+    }
+
+    // Real-time collaborative whiteboard (server-authoritative bounded history)
+    if (msg.type === 'wb:sync-req') {
+      sendJson(ws, { type: 'wb:state', room: roomId, strokes: whiteboards.get(roomId) || [] });
+      return;
+    }
+
+    if (msg.type === 'wb:stroke') {
+      const stroke = sanitizeWbStroke(msg.stroke, peerId);
+      if (!stroke) return;
+      if (!whiteboards.has(roomId)) {
+        if (whiteboards.size >= 150) {
+          const oldestRoom = whiteboards.keys().next().value;
+          if (oldestRoom !== undefined) whiteboards.delete(oldestRoom);
+        }
+        whiteboards.set(roomId, []);
+      }
+      const list = whiteboards.get(roomId);
+      const existingIdx = list.findIndex((s) => s.id === stroke.id);
+      if (existingIdx >= 0) {
+        list[existingIdx] = stroke;
+      } else {
+        list.push(stroke);
+        if (list.length > MAX_WB_STROKES) {
+          list.splice(0, list.length - MAX_WB_STROKES);
+        }
+      }
+      broadcastRoom(roomId, { type: 'wb:stroke', room: roomId, stroke }, peerId);
+      return;
+    }
+
+    if (msg.type === 'wb:undo') {
+      const list = whiteboards.get(roomId);
+      if (!list || !list.length) return;
+      let idx = -1;
+      for (let i = list.length - 1; i >= 0; i--) {
+        if (list[i].ownerPeerId === peerId) { idx = i; break; }
+      }
+      if (idx === -1) idx = list.length - 1;
+      list.splice(idx, 1);
+      broadcastRoom(roomId, { type: 'wb:state', room: roomId, strokes: list });
+      return;
+    }
+
+    if (msg.type === 'wb:clear') {
+      whiteboards.set(roomId, []);
+      broadcastRoom(roomId, { type: 'wb:clear', room: roomId, by: entry.peer.name });
+      return;
+    }
+  });
+
+  ws.on('close', () => {
+    leaveCurrentRoom(clientState);
+    peerRegistry.delete(peerId);
+    if (clientState.uid) {
+      const set = uidRegistry.get(clientState.uid);
+      if (set) {
+        set.delete(peerId);
+        if (set.size === 0) uidRegistry.delete(clientState.uid);
+      }
+    }
+  });
+});
+
+const heartbeatInterval = setInterval(() => {
+  for (const ws of wss.clients) {
+    if (ws.readyState !== WebSocket.OPEN) continue;
+    ws.ping();
+  }
+}, 25000);
+
+wss.on('close', () => clearInterval(heartbeatInterval));
+
+// Serve static assets from root directory
+app.use(express.static(__dirname, {
+  extensions: ['html']
+}));
+
+// Fallback to index.html for root or unknown routes
+app.get('*', (req, res) => {
+  res.sendFile(path.join(__dirname, 'index.html'));
+});
+
+server.listen(PORT, HOST, () => {
+  console.log(`Student Platform server listening on http://${HOST}:${PORT}`);
+});

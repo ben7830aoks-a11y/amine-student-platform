@@ -1,12 +1,11 @@
 /* ==========================================================================
    bot-academic.js
    Turns the teacher's drawer into the academic AI assistant.
-   - Replaces the local canned replies with the real model (via Platform.askAi).
-   - Knows the open section and the note being edited, so answers fit the student's work.
-   - Quick actions for the common academic tasks.
+   - Uses real Gemini model via Platform.askAi with active section/note context
+   - No blocking window.confirm() dialog inside iframe
+   - Quick actions and voice/TTS reply support
    ========================================================================== */
 (function () {
-    const CONSENT_KEY = 'ssp_ai_consent';
     const MAX_PROMPT = 7000;
 
     const SYSTEM = [
@@ -24,12 +23,16 @@
         const sec = (typeof activeSectionId !== 'undefined' && activeSectionId) || 'الصفحة الرئيسية';
         let note = '';
         try {
-            if (typeof getEditorPlainText === 'function') note = getEditorPlainText().slice(0, 1500);
+            if (typeof getActiveNotePlainText === 'function') {
+                const n = getActiveNotePlainText();
+                if (n && n.text) note = `${n.title}: ${n.text.slice(0, 1500)}`;
+            } else if (typeof getEditorPlainText === 'function') {
+                note = getEditorPlainText().slice(0, 1500);
+            }
         } catch (_) {}
         return `القسم المفتوح: ${sec}` + (note ? `\nالملاحظة المفتوحة (مقتطف):\n${note}` : '');
     }
 
-    // Gesture state on the teacher: thinking while waiting, nod on success, shake on error.
     function setBotState(state, ms) {
         const w = document.getElementById('floatingBotWrapper');
         if (!w) return;
@@ -38,7 +41,7 @@
         if (state && ms) setTimeout(() => w.classList.remove(state), ms);
     }
 
-    function appendMsg(sender, html, isUser) {
+    function appendMsg(sender, html, isUser, rawPlain) {
         const box = chatBox();
         if (!box) return;
         const div = document.createElement('div');
@@ -50,15 +53,27 @@
         const body = document.createElement('span');
         if (isUser) body.textContent = html; else body.innerHTML = html;
         div.append(label, body);
+
+        if (!isUser && rawPlain) {
+            const acts = document.createElement('div');
+            acts.className = 'ai-reply-actions';
+            const saveBtn = document.createElement('button');
+            saveBtn.type = 'button';
+            saveBtn.className = 'ai-reply-btn';
+            saveBtn.textContent = '📝 حفظ';
+            saveBtn.onclick = () => typeof sendTextToActiveNote === 'function' && sendTextToActiveNote(rawPlain, 'رد المعلم الذكي');
+            const speakBtn = document.createElement('button');
+            speakBtn.type = 'button';
+            speakBtn.className = 'ai-reply-btn';
+            speakBtn.textContent = '🔊';
+            speakBtn.title = 'استماع للرد';
+            speakBtn.onclick = () => window.Platform && window.Platform.speakText && window.Platform.speakText(rawPlain);
+            acts.append(saveBtn, speakBtn);
+            div.appendChild(acts);
+        }
+
         box.appendChild(div);
         box.scrollTop = box.scrollHeight;
-    }
-
-    function consent() {
-        if (localStorage.getItem(CONSENT_KEY) === '1') return true;
-        const ok = confirm('سيُرسل سؤالك ومقتطف من الملاحظة المفتوحة إلى خدمة الذكاء الاصطناعي للإجابة. هل توافق؟');
-        if (ok) localStorage.setItem(CONSENT_KEY, '1');
-        return ok;
     }
 
     async function ask(question) {
@@ -68,25 +83,25 @@
             appendMsg('المساعد', 'المساعد الأكاديمي غير مربوط بالخادم بعد.', false);
             return;
         }
-        if (!consent()) { appendMsg('المساعد', 'لم يتم الإرسال.', false); return; }
 
         appendMsg(window.currentUser?.username || 'أنت', q, true);
         appendMsg('المساعد', '<em>جاري التفكير...</em>', false);
         setBotState('bot-thinking');
         const thinking = chatBox()?.lastElementChild;
 
-        const prompt = `${SYSTEM}\n\n${currentContext()}\n\nسؤال الطالب:\n${q}`.slice(0, MAX_PROMPT);
+        const prompt = `${currentContext()}\n\nسؤال الطالب:\n${q}`.slice(0, MAX_PROMPT);
         try {
-            const reply = await window.Platform.askAi(prompt);
-            const html = window.Platform.markdownToSafeHtml(String(reply || '').trim() || 'لم يصل رد.');
+            const reply = await window.Platform.askAi(prompt, { systemInstruction: SYSTEM });
+            const clean = String(reply || '').trim() || 'لم يصل رد.';
+            const html = window.Platform.markdownToSafeHtml(clean);
             if (thinking) thinking.remove();
-            appendMsg('المساعد', html, false);
+            appendMsg('المساعد', html, false, clean);
             setBotState('bot-speaking', 2600);
             setTimeout(() => setBotState('bot-nod', 1400), 600);
         } catch (err) {
             console.error('[academic-assistant]', err);
             if (thinking) thinking.remove();
-            appendMsg('المساعد', 'تعذر الحصول على الرد الآن. تحقق من اتصالك أو من الخادم الوسيط.', false);
+            appendMsg('المساعد', (err && err.message) ? err.message : 'تعذر الحصول على الرد الآن.', false);
             setBotState('bot-error', 1600);
         }
     }
@@ -105,7 +120,7 @@
         const wrap = document.createElement('div');
         wrap.id = 'botAcademicQuick';
         wrap.style.cssText = 'display:flex; flex-wrap:wrap; gap:5px; margin-bottom:8px;';
-        QUICK.forEach(item => {
+        QUICK.forEach((item) => {
             const b = document.createElement('button');
             b.type = 'button';
             b.textContent = item.label;
@@ -116,7 +131,6 @@
         drawer.insertBefore(wrap, row);
     }
 
-    // The old local replies are replaced by the real assistant.
     window.sendBotMiniPrompt = function sendBotMiniPrompt() {
         const inp = input();
         const text = (inp?.value || '').trim();
@@ -131,7 +145,7 @@
         buildQuickActions();
         const box = chatBox();
         if (box && box.children.length === 0) {
-            appendMsg('المساعد', 'أهلاً! اسألني عن أي موضوع دراسي، أو استخدم الأزرار السريعة. أستطيع أيضاً شرح الملاحظة المفتوحة.', false);
+            appendMsg('المساعد', 'أهلاً! اسألني عن أي موضوع دراسي، أو استخدم الأزرار السريعة أو زر الميكروفون 🎙️.', false);
         }
     });
 })();

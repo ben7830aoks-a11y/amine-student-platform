@@ -1,0 +1,10 @@
+{
+  "name": "منصة الطالب الذكية",
+  "description": "منصة مجانية للطلاب: غرف مذاكرة بالصوت، رسائل خاصة وغروبات، مساعد ذكي AI، دفتر ملاحظات ذكي، حاسبة علمية ومعارك تعليمية.",
+  "requestFramePermissions": [
+    "microphone"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

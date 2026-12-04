@@ -18,9 +18,34 @@
             return el ? el.innerHTML : '';
         }
 
+        const NOTE_SNAP_KEY = 'ssp_note_snapshots_v1';
+
+        function syncCheckboxDomState(rootEl) {
+            if (!rootEl) return;
+            rootEl.querySelectorAll('input[type="checkbox"]').forEach((cb) => {
+                if (cb.checked) cb.setAttribute('checked', 'checked');
+                else cb.removeAttribute('checked');
+                const row = cb.closest('.note-check-row, label');
+                if (row) row.classList.toggle('note-check-done', !!cb.checked);
+            });
+        }
+
+        function bindEditorInteractiveListeners() {
+            const el = getEditorElement();
+            if (!el || el.dataset.notesV2Bound === '1') return;
+            el.dataset.notesV2Bound = '1';
+            el.addEventListener('change', (ev) => {
+                if (ev.target && ev.target.type === 'checkbox') {
+                    syncCheckboxDomState(el);
+                    updateCurrentNoteContent();
+                }
+            });
+        }
+
         function setEditorContentFromNote(note) {
             const el = getEditorElement();
             if (!el) return;
+            bindEditorInteractiveListeners();
             if (note.htmlContent && note.htmlContent.trim()) {
                 el.innerHTML = note.htmlContent;
             } else if (note.content && note.content.trim()) {
@@ -31,6 +56,10 @@
             } else {
                 el.innerHTML = '';
             }
+            el.querySelectorAll('input[type="checkbox"]').forEach((cb) => {
+                cb.checked = cb.hasAttribute('checked');
+            });
+            syncCheckboxDomState(el);
         }
 
         function initNotes() {
@@ -39,13 +68,17 @@
                 notesList = saved.map(n => ({
                     ...n,
                     tag: n.tag || '📌 عام',
-                    htmlContent: n.htmlContent || ''
+                    htmlContent: n.htmlContent || '',
+                    pinned: Boolean(n.pinned),
+                    updatedAt: n.updatedAt || n.id || Date.now()
                 }));
             } else {
                 notesList = [{
                     id: Date.now(),
                     title: 'ملاحظة البحث الأولى',
                     tag: '🧠 بحث معركة',
+                    pinned: false,
+                    updatedAt: Date.now(),
                     content: 'أفضل هيكلة مشروع ويب تعليمي تعتمد على تقسيم الواجهة إلى وحدات واضحة وسهلة الاختبار.\nيمكنني توسيع هذا التحليل أثناء مناظرة الذكاء الاصطناعي.',
                     htmlContent: '<h2>ملاحظة البحث الأولى</h2><p>أفضل هيكلة مشروع ويب تعليمي تعتمد على تقسيم الواجهة إلى وحدات واضحة وسهلة الاختبار.</p><p>يمكنني توسيع هذا التحليل أثناء مناظرة الذكاء الاصطناعي.</p>'
                 }];
@@ -76,12 +109,14 @@
             const query = (document.getElementById('noteSearchInput')?.value || '').trim().toLowerCase();
             container.innerHTML = '';
 
-            const filtered = notesList.filter(note => {
-                if (!query) return true;
-                return (note.title || '').toLowerCase().includes(query) ||
-                    (note.content || '').toLowerCase().includes(query) ||
-                    (note.tag || '').toLowerCase().includes(query);
-            });
+            const filtered = notesList
+                .filter(note => {
+                    if (!query) return true;
+                    return (note.title || '').toLowerCase().includes(query) ||
+                        (note.content || '').toLowerCase().includes(query) ||
+                        (note.tag || '').toLowerCase().includes(query);
+                })
+                .sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0));
 
             if (!filtered.length) {
                 container.innerHTML = `<div style="font-size:12px; color:#94a3b8; text-align:center; padding:12px;">لا توجد مستندات مطابقة</div>`;
@@ -98,7 +133,7 @@
                 titleSpan.style.overflow = 'hidden';
                 titleSpan.style.textOverflow = 'ellipsis';
                 titleSpan.style.whiteSpace = 'nowrap';
-                titleSpan.textContent = `${note.tag || '📌'} ${note.title || 'بدون عنوان'}`;
+                titleSpan.textContent = `${note.pinned ? '📌 ' : ''}${note.tag || '📝'} ${note.title || 'بدون عنوان'}`;
                 btn.appendChild(titleSpan);
 
                 if (notesList.length > 1) {
@@ -131,12 +166,27 @@
             const titleInput = document.getElementById('activeNoteTitle');
             const tagSelect = document.getElementById('activeNoteTag');
             const headerTitle = document.getElementById('wordDocHeaderTitle');
+            const pinBtn = document.getElementById('notePinBtn');
             if (titleInput) titleInput.value = note.title || '';
             if (tagSelect) tagSelect.value = note.tag || '📌 عام';
             if (headerTitle) headerTitle.textContent = note.title || 'مستند الطالب الذكي';
+            if (pinBtn) pinBtn.textContent = note.pinned ? '📌 مثبّت' : '📌 تثبيت';
             setEditorContentFromNote(note);
             updateNoteStats();
             if (typeof window.renderNoteAttachments === 'function') window.renderNoteAttachments();
+            const outlineDrawer = document.getElementById('noteOutlineDrawer');
+            if (outlineDrawer && !outlineDrawer.classList.contains('hidden')) renderNoteOutlineList();
+        }
+
+        function togglePinActiveNote() {
+            const note = notesList.find(n => n.id === activeNoteId);
+            if (!note) return;
+            note.pinned = !note.pinned;
+            const pinBtn = document.getElementById('notePinBtn');
+            if (pinBtn) pinBtn.textContent = note.pinned ? '📌 مثبّت' : '📌 تثبيت';
+            saveNotesToStorage();
+            renderNotesSidebar();
+            showToast(note.pinned ? 'تم تثبيت المستند في أعلى القائمة 📌' : 'تم إلغاء تثبيت المستند');
         }
 
         function createNewNote() {
@@ -144,6 +194,8 @@
                 id: Date.now(),
                 title: `مستند جديد ${notesList.length + 1}`,
                 tag: '📚 درس',
+                pinned: false,
+                updatedAt: Date.now(),
                 content: '',
                 htmlContent: ''
             };
@@ -205,8 +257,11 @@
         function updateCurrentNoteContent() {
             const note = notesList.find(n => n.id === activeNoteId);
             if (!note) return;
+            const el = getEditorElement();
+            syncCheckboxDomState(el);
             note.content = getEditorPlainText();
             note.htmlContent = getEditorHtmlContent();
+            note.updatedAt = Date.now();
             updateNoteStats();
             scheduleWordAutoSave();
         }
@@ -215,12 +270,17 @@
             const text = getEditorPlainText();
             const words = text ? text.trim().split(/\s+/).filter(Boolean).length : 0;
             const chars = text.length;
+            const readMins = Math.max(1, Math.ceil(words / 180));
             const counterEl = document.getElementById('noteStatsCounter');
-            if (counterEl) counterEl.textContent = `الكلمات: ${words} | الحروف: ${chars}`;
+            if (counterEl) {
+                counterEl.textContent = words
+                    ? `الكلمات: ${words} | الحروف: ${chars} | ⏱️ قراءة ~${readMins} د`
+                    : `الكلمات: 0 | الحروف: 0`;
+            }
         }
 
         function switchWordRibbonTab(tabName) {
-            ['home', 'insert', 'layout'].forEach(t => {
+            ['home', 'insert', 'layout', 'ai'].forEach(t => {
                 const panel = document.getElementById(`wordRibbon-${t}`);
                 const btn = document.getElementById(`wordTab${t.charAt(0).toUpperCase() + t.slice(1)}Btn`);
                 if (panel) panel.classList.toggle('hidden', t !== tabName);
@@ -284,9 +344,31 @@
         function insertWordChecklist() {
             const el = getEditorElement();
             if (!el) return;
+            bindEditorInteractiveListeners();
             el.focus();
-            const checkHtml = `<div style="margin:6px 0;"><label style="display:inline-flex;align-items:center;gap:8px;cursor:pointer;"><input type="checkbox"> <span>مهمة دراسية جديدة</span></label></div>`;
+            const checkHtml = `<div class="note-check-row" style="margin:6px 0;"><label style="display:inline-flex;align-items:center;gap:8px;cursor:pointer;"><input type="checkbox"> <span>مهمة دراسية جديدة</span></label></div><p><br></p>`;
             document.execCommand('insertHTML', false, checkHtml);
+            updateCurrentNoteContent();
+        }
+
+        function insertNoteCalloutBlock(kind) {
+            const el = getEditorElement();
+            if (!el) return;
+            el.focus();
+            const isWarn = kind === 'warn';
+            const cls = isWarn ? 'note-callout note-callout-warn' : 'note-callout note-callout-info';
+            const icon = isWarn ? '⚠️ تنبيه امتحان مهم:' : '💡 معلومة أو قاعدة أساسية:';
+            const html = `<div class="${cls}"><strong>${icon}</strong><p>اكتب هنا الملاحظة المميزة أو القانون الذي تريد مراجعته...</p></div><p><br></p>`;
+            document.execCommand('insertHTML', false, html);
+            updateCurrentNoteContent();
+        }
+
+        function insertNoteToggleBlock() {
+            const el = getEditorElement();
+            if (!el) return;
+            el.focus();
+            const html = `<details class="note-toggle-block" open><summary>▸ اضغط للطي أو الفتح — عنوان الفكرة</summary><div class="note-toggle-body"><p>اكتب الشرح التفصيلي أو البرهان هنا...</p></div></details><p><br></p>`;
+            document.execCommand('insertHTML', false, html);
             updateCurrentNoteContent();
         }
 
@@ -438,15 +520,379 @@
             showToast('تم تصدير المستند كملف نصي (.txt) 📥');
         }
 
-        function exportNoteAsPDF() {
+        async function exportNoteAsPDF() {
             const note = notesList.find(n => n.id === activeNoteId) || notesList[0];
             const title = (document.getElementById('activeNoteTitle')?.value || note?.title || 'مستند').trim();
+            const safeName = `${title.replace(/[\\/:*?"<>|]/g, '_') || 'document'}.pdf`;
             const bodyHtml = getEditorHtmlContent() || `<p>${escapeHtml(getEditorPlainText()).replace(/\n/g, '<br>')}</p>`;
-            const w = window.open('', '_blank', 'width=820,height=900');
-            if (!w) {
-                showToast('اسمح بفتح النوافذ المنبثقة للطباعة أو حفظ PDF', true);
+
+            if (typeof window.html2pdf === 'function') {
+                const holder = document.createElement('div');
+                holder.setAttribute('dir', 'rtl');
+                holder.style.cssText = 'font-family:Tahoma,Arial,sans-serif;line-height:1.8;color:#0f172a;background:#fff;padding:28px;max-width:760px;';
+                holder.innerHTML = `<h1 style="border-bottom:2px solid #2563eb;padding-bottom:8px;margin-bottom:16px;">${escapeHtml(title)}</h1>${bodyHtml}`;
+                try {
+                    showToast('جاري تجهيز ملف PDF...');
+                    await window.html2pdf().set({
+                        margin: 10,
+                        filename: safeName,
+                        image: { type: 'jpeg', quality: 0.95 },
+                        html2canvas: { scale: 2, useCORS: true },
+                        jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
+                    }).from(holder).save();
+                    showToast('تم تحميل المستند بصيغة PDF 📄');
+                    return;
+                } catch (_) {}
+            }
+            window.print();
+        }
+
+        /* ==================== Find & Replace, Outline, Snapshots, AI & Flashcards ==================== */
+        function toggleNoteFindReplaceBar(forceState) {
+            const bar = document.getElementById('noteFindReplaceBar');
+            if (!bar) return;
+            const show = typeof forceState === 'boolean' ? forceState : bar.classList.contains('hidden');
+            bar.classList.toggle('hidden', !show);
+            if (show) document.getElementById('noteFindInput')?.focus();
+        }
+
+        function findInActiveNote() {
+            const term = (document.getElementById('noteFindInput')?.value || '').trim();
+            const editor = getEditorElement();
+            if (!term || !editor) return;
+            const text = getEditorPlainText();
+            const matches = text.toLowerCase().split(term.toLowerCase()).length - 1;
+            if (!matches) {
+                showToast(`لم يتم العثور على "${term}"`, true);
                 return;
             }
-            w.document.write(`<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>${escapeHtml(title)}</title><style>body{font-family:Tahoma,Arial,sans-serif;line-height:1.8;color:#0f172a;padding:36px;max-width:780px;margin:0 auto;}h1{border-bottom:2px solid #2563eb;padding-bottom:8px;margin-bottom:18px;}table{border-collapse:collapse;width:100%;margin:12px 0;}td,th{border:1px solid #cbd5e1;padding:8px;}pre{background:#f1f5f9;padding:12px;border-radius:6px;direction:ltr;text-align:left;}</style></head><body><h1>${escapeHtml(title)}</h1>${bodyHtml}<script>window.onload=function(){window.print();};<\/script></body></html>`);
-            w.document.close();
+            if (typeof window.find === 'function') {
+                editor.focus();
+                window.find(term, false, false, true);
+            }
+            showToast(`تم العثور على ${matches} تطابق لـ "${term}"`);
+        }
+
+        function replaceAllInActiveNote() {
+            const findTerm = document.getElementById('noteFindInput')?.value || '';
+            const repTerm = document.getElementById('noteReplaceInput')?.value || '';
+            const editor = getEditorElement();
+            if (!findTerm || !editor) { showToast('أدخل الكلمة المراد البحث عنها', true); return; }
+
+            let replaced = 0;
+            const walker = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT);
+            const nodes = [];
+            while (walker.nextNode()) nodes.push(walker.currentNode);
+            const re = new RegExp(findTerm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi');
+            nodes.forEach((n) => {
+                const matches = n.nodeValue.match(re);
+                if (matches && matches.length) {
+                    replaced += matches.length;
+                    n.nodeValue = n.nodeValue.replace(re, repTerm);
+                }
+            });
+            updateCurrentNoteContent();
+            showToast(replaced ? `تم استبدال ${replaced} موضع بنجاح 🔄` : `لا توجد نتائج لـ "${findTerm}"`, !replaced);
+        }
+
+        function renderNoteOutlineList() {
+            const drawer = document.getElementById('noteOutlineDrawer');
+            const editor = getEditorElement();
+            if (!drawer || !editor) return;
+            drawer.innerHTML = '';
+
+            const head = document.createElement('div');
+            head.className = 'note-drawer-head';
+            head.innerHTML = '<strong>📑 فهرس عناوين المستند</strong>';
+            const close = document.createElement('button');
+            close.type = 'button';
+            close.className = 'word-tool-btn';
+            close.textContent = '✕';
+            close.onclick = () => drawer.classList.add('hidden');
+            head.appendChild(close);
+            drawer.appendChild(head);
+
+            const headings = Array.from(editor.querySelectorAll('h1, h2, h3'));
+            if (!headings.length) {
+                const empty = document.createElement('div');
+                empty.style.cssText = 'font-size:12px;color:#94a3b8;padding:6px 2px;';
+                empty.textContent = 'لا توجد عناوين (H1/H2/H3) بعد — حوّل فقرة إلى عنوان من الشريط الرئيسي.';
+                drawer.appendChild(empty);
+                return;
+            }
+            const list = document.createElement('div');
+            list.className = 'note-outline-items';
+            headings.forEach((h) => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'note-outline-item level-' + h.tagName.toLowerCase();
+                btn.textContent = (h.innerText || h.textContent || 'عنوان').trim();
+                btn.onclick = () => {
+                    h.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                };
+                list.appendChild(btn);
+            });
+            drawer.appendChild(list);
+        }
+
+        function toggleNoteOutlineDrawer() {
+            const drawer = document.getElementById('noteOutlineDrawer');
+            if (!drawer) return;
+            const show = drawer.classList.contains('hidden');
+            drawer.classList.toggle('hidden', !show);
+            if (show) renderNoteOutlineList();
+        }
+
+        function getNoteSnapshotsMap() {
+            try { return JSON.parse(localStorage.getItem(NOTE_SNAP_KEY) || '{}') || {}; } catch (_) { return {}; }
+        }
+
+        function saveNoteSnapshot(manual) {
+            const note = notesList.find(n => n.id === activeNoteId);
+            if (!note) return;
+            updateCurrentNoteContent();
+            const map = getNoteSnapshotsMap();
+            const key = String(note.id);
+            const list = Array.isArray(map[key]) ? map[key] : [];
+            const html = note.htmlContent || '';
+            if (list.length && list[0].html === html) {
+                if (manual) showToast('النسخة الحالية محفوظة مسبقاً دون تغيير');
+                return;
+            }
+            list.unshift({
+                ts: Date.now(),
+                title: note.title || 'مستند',
+                words: (note.content || '').trim().split(/\s+/).filter(Boolean).length,
+                html
+            });
+            map[key] = list.slice(0, 10);
+            try { localStorage.setItem(NOTE_SNAP_KEY, JSON.stringify(map)); } catch (_) {}
+            if (manual) showToast('تم حفظ نسخة احتياطية من المستند 📸');
+            const hd = document.getElementById('noteHistoryDrawer');
+            if (hd && !hd.classList.contains('hidden')) openNoteHistoryModal(true);
+        }
+
+        function restoreNoteSnapshot(idx) {
+            const note = notesList.find(n => n.id === activeNoteId);
+            if (!note) return;
+            const list = getNoteSnapshotsMap()[String(note.id)] || [];
+            const snap = list[idx];
+            if (!snap) return;
+            note.htmlContent = snap.html;
+            setEditorContentFromNote(note);
+            updateCurrentNoteContent();
+            saveNotesToStorage();
+            document.getElementById('noteHistoryDrawer')?.classList.add('hidden');
+            showToast('تمت استعادة النسخة المختارة بنجاح 🕒');
+        }
+
+        function openNoteHistoryModal(forceKeepOpen) {
+            const drawer = document.getElementById('noteHistoryDrawer');
+            if (!drawer) return;
+            if (!forceKeepOpen && !drawer.classList.contains('hidden')) {
+                drawer.classList.add('hidden');
+                return;
+            }
+            drawer.classList.remove('hidden');
+            drawer.innerHTML = '';
+
+            const head = document.createElement('div');
+            head.className = 'note-drawer-head';
+            head.innerHTML = '<strong>🕒 سجل النسخ المحفوظة لهذا المستند</strong>';
+            const acts = document.createElement('div');
+            acts.style.cssText = 'display:flex;gap:6px;';
+            const saveNowBtn = document.createElement('button');
+            saveNowBtn.type = 'button';
+            saveNowBtn.className = 'word-tool-btn';
+            saveNowBtn.textContent = '+ حفظ نسخة الآن';
+            saveNowBtn.onclick = () => saveNoteSnapshot(true);
+            const closeBtn = document.createElement('button');
+            closeBtn.type = 'button';
+            closeBtn.className = 'word-tool-btn';
+            closeBtn.textContent = '✕';
+            closeBtn.onclick = () => drawer.classList.add('hidden');
+            acts.append(saveNowBtn, closeBtn);
+            head.appendChild(acts);
+            drawer.appendChild(head);
+
+            const list = getNoteSnapshotsMap()[String(activeNoteId)] || [];
+            if (!list.length) {
+                const empty = document.createElement('div');
+                empty.style.cssText = 'font-size:12px;color:#94a3b8;padding:6px 2px;';
+                empty.textContent = 'لا توجد نسخ محفوظة بعد — اضغط "+ حفظ نسخة الآن" قبل التعديلات الكبيرة.';
+                drawer.appendChild(empty);
+                return;
+            }
+            list.forEach((snap, idx) => {
+                const row = document.createElement('div');
+                row.className = 'note-snap-row';
+                const info = document.createElement('span');
+                const tStr = new Date(snap.ts).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+                info.textContent = `${tStr} — ${snap.words || 0} كلمة`;
+                const rBtn = document.createElement('button');
+                rBtn.type = 'button';
+                rBtn.className = 'word-tool-btn';
+                rBtn.textContent = 'استرجاع ↩️';
+                rBtn.onclick = () => restoreNoteSnapshot(idx);
+                row.append(info, rBtn);
+                drawer.appendChild(row);
+            });
+        }
+
+        async function runNoteAiAssistant(mode) {
+            const editor = getEditorElement();
+            if (!editor || !window.Platform || !window.Platform.askAi) {
+                showToast('خدمة الذكاء الاصطناعي غير متاحة الآن', true);
+                return;
+            }
+            const statusEl = document.getElementById('noteAiInlineStatus');
+            const sel = window.getSelection();
+            const hasSelection = sel && sel.rangeCount > 0 && editor.contains(sel.anchorNode) && sel.toString().trim().length > 0;
+            const selectedTxt = hasSelection ? sel.toString().trim() : '';
+            const noteTxt = getEditorPlainText();
+            const targetTxt = (selectedTxt || noteTxt).slice(0, 6000);
+            if (!targetTxt) {
+                showToast('اكتب بعض المحتوى في الملاحظة أولاً', true);
+                return;
+            }
+
+            const prompts = {
+                improve: `أعد صياغة وتحسين النص التالي بلغة أكاديمية واضحة ومنظمة مع تصحيح أي أخطاء إملائية دون تغيير المعنى:\n\n${targetTxt}`,
+                summarize: `لخّص الملاحظة التالية في نقاط مركّزة وواضحة:\n\n${targetTxt}`,
+                expand: `وسّع واشرح الفكرة التالية بأسلوب طلابي مبسط مع مثال توضيحي:\n\n${targetTxt}`,
+                quiz: `أنشئ 4 أسئلة مراجعة قصيرة مع إجاباتها المختصرة استناداً إلى هذا النص:\n\n${targetTxt}`
+            };
+
+            if (statusEl) statusEl.textContent = '⏳ الذكاء الاصطناعي يعالج الملاحظة...';
+            try {
+                saveNoteSnapshot(false);
+                const reply = await window.Platform.askAi(prompts[mode] || prompts.summarize, {
+                    systemInstruction: 'أنت مساعد دراسي ذكي تساعد الطالب في صياغة وتنظيم ملاحظاته.'
+                });
+                const htmlOut = window.Platform.markdownToSafeHtml ? window.Platform.markdownToSafeHtml(reply) : `<p>${escapeHtml(reply)}</p>`;
+                if (mode === 'improve' && hasSelection && sel.rangeCount > 0) {
+                    const range = sel.getRangeAt(0);
+                    range.deleteContents();
+                    const frag = range.createContextualFragment(htmlOut);
+                    range.insertNode(frag);
+                } else {
+                    const card = document.createElement('div');
+                    card.className = 'note-callout note-callout-info';
+                    const titles = {
+                        improve: '✨ الصياغة المحسّنة بالـ AI:',
+                        summarize: '📝 ملخص الملاحظة بالـ AI:',
+                        expand: '🪄 شرح وتوسيع الفكرة:',
+                        quiz: '❓ أسئلة مراجعة ذاتية:'
+                    };
+                    card.innerHTML = `<strong>${titles[mode] || '✨ إضافة AI:'}</strong><div>${htmlOut}</div>`;
+                    editor.appendChild(card);
+                    const p = document.createElement('p');
+                    p.innerHTML = '<br>';
+                    editor.appendChild(p);
+                }
+                updateCurrentNoteContent();
+                if (statusEl) statusEl.textContent = '✅ تم الإدراج في الملاحظة';
+                setTimeout(() => { if (statusEl) statusEl.textContent = ''; }, 3000);
+                showToast('تم تنفيذ أداة الذكاء الاصطناعي في الملاحظة ✨');
+            } catch (err) {
+                if (statusEl) statusEl.textContent = '⚠️ ' + (err.message || 'تعذر المعالجة');
+                showToast(err.message || 'تعذر الاتصال بالمساعد الذكي', true);
+            }
+        }
+
+        async function openNoteFlashcardsModal() {
+            const drawer = document.getElementById('noteFlashcardsDrawer');
+            const noteTxt = getEditorPlainText().slice(0, 6000);
+            if (!drawer) return;
+            if (!noteTxt || noteTxt.length < 20) {
+                showToast('اكتب محتوى دراسياً في الملاحظة أولاً لتوليد بطاقات مراجعة', true);
+                return;
+            }
+            if (!window.Platform || !window.Platform.askAi) return;
+
+            drawer.classList.remove('hidden');
+            drawer.innerHTML = '<div style="font-size:13px; color:#38bdf8; padding:8px;">⏳ جاري توليد بطاقات المراجعة التفاعلية من ملاحظتك...</div>';
+
+            try {
+                const raw = await window.Platform.askAi(
+                    `حوّل هذا المحتوى إلى 5 بطاقات مراجعة (سؤال وجواب قصير). أعد النتيجة حصراً بصيغة JSON array صالحة بدون أي نص خارجي هكذا: [{"q":"السؤال","a":"الجواب"}]\n\nالمحتوى:\n${noteTxt}`,
+                    { systemInstruction: 'أعد JSON array فقط بصيغة [{"q":"...","a":"..."}].' }
+                );
+                const match = String(raw || '').match(/\[[\s\S]*\]/);
+                const cards = match ? JSON.parse(match[0]) : [];
+                if (!Array.isArray(cards) || !cards.length) throw new Error('تعذر استخراج البطاقات');
+
+                let idx = 0;
+                let flipped = false;
+
+                function drawCard() {
+                    const c = cards[idx] || { q: '', a: '' };
+                    drawer.innerHTML = '';
+                    const head = document.createElement('div');
+                    head.className = 'note-drawer-head';
+                    head.innerHTML = `<strong>🃏 بطاقات المراجعة (${idx + 1} / ${cards.length})</strong>`;
+                    const close = document.createElement('button');
+                    close.type = 'button';
+                    close.className = 'word-tool-btn';
+                    close.textContent = '✕';
+                    close.onclick = () => drawer.classList.add('hidden');
+                    head.appendChild(close);
+
+                    const cardBox = document.createElement('div');
+                    cardBox.className = 'note-flashcard-box' + (flipped ? ' flipped' : '');
+                    const label = document.createElement('div');
+                    label.className = 'note-flashcard-label';
+                    label.textContent = flipped ? '✅ الإجابة (اضغط للرجوع للسؤال)' : '❓ السؤال (اضغط لإظهار الإجابة)';
+                    const body = document.createElement('div');
+                    body.className = 'note-flashcard-text';
+                    body.textContent = flipped ? (c.a || '') : (c.q || '');
+                    cardBox.append(label, body);
+                    cardBox.onclick = () => { flipped = !flipped; drawCard(); };
+
+                    const nav = document.createElement('div');
+                    nav.style.cssText = 'display:flex; justify-content:space-between; gap:8px; margin-top:8px;';
+                    const prev = document.createElement('button');
+                    prev.type = 'button';
+                    prev.className = 'word-tool-btn';
+                    prev.textContent = '➡️ السابق';
+                    prev.disabled = idx === 0;
+                    prev.onclick = () => { idx = Math.max(0, idx - 1); flipped = false; drawCard(); };
+
+                    const flipBtn = document.createElement('button');
+                    flipBtn.type = 'button';
+                    flipBtn.className = 'word-tool-btn';
+                    flipBtn.textContent = '🔄 قلب البطاقة';
+                    flipBtn.onclick = () => { flipped = !flipped; drawCard(); };
+
+                    const next = document.createElement('button');
+                    next.type = 'button';
+                    next.className = 'word-tool-btn';
+                    next.textContent = 'التالي ⬅️';
+                    next.disabled = idx === cards.length - 1;
+                    next.onclick = () => { idx = Math.min(cards.length - 1, idx + 1); flipped = false; drawCard(); };
+
+                    nav.append(prev, flipBtn, next);
+                    drawer.append(head, cardBox, nav);
+                }
+
+                drawCard();
+            } catch (err) {
+                drawer.innerHTML = `<div style="font-size:12px; color:#f87171; padding:8px;">⚠️ ${escapeHtml(err.message || 'تعذر توليد البطاقات الآن')}</div>`;
+            }
+        }
+
+        async function speakActiveNoteWithTts() {
+            if (!window.Platform || !window.Platform.speakText) return;
+            const sel = window.getSelection();
+            const txt = (sel && sel.toString().trim()) || getEditorPlainText();
+            if (!txt) { showToast('لا يوجد نص لقراءته صوتياً', true); return; }
+            const statusEl = document.getElementById('noteAiInlineStatus');
+            if (statusEl) statusEl.textContent = '⏳ جاري تجهيز الصوت...';
+            try {
+                await window.Platform.speakText(txt.slice(0, 900));
+                if (statusEl) statusEl.textContent = '🔊 قيد التشغيل';
+                setTimeout(() => { if (statusEl) statusEl.textContent = ''; }, 3000);
+            } catch (err) {
+                if (statusEl) statusEl.textContent = '⚠️ ' + (err.message || 'تعذر التشغيل الصوتي');
+            }
         }

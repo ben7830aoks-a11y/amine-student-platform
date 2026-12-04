@@ -499,3 +499,49 @@
         #subtab-img2vid .img2vid-hidden {
             display: none !important;
         }
+        #subtab-img2vid .i2v-slide-per-controls {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+            margin-top: 4px;
+            padding-top: 6px;
+            border-top: 1px dashed var(--i2v-border);
+        }
+        #subtab-img2vid .i2v-mini-row {
+            display: flex;
+            gap: 4px;
+            align-items: center;
+        }
+        #subtab-img2vid .i2v-mini-input,
+        #subtab-img2vid .i2v-mini-select {
+            width: 100%;
+            min-width: 0;
+            border: 1px solid var(--i2v-border);
+            background: var(--i2v-bg);
+            color: var(--i2v-text);
+            border-radius: 6px;
+            padding: 4px 6px;
+            font-size: 0.74rem;
+        }
+        #subtab-img2vid .i2v-advanced-group {
+            background: var(--i2v-card);
+            border: 1px solid var(--i2v-border);
+            border-radius: 10px;
+            padding: 10px 12px;
+            margin-top: 8px;
+        }
+        #subtab-img2vid .i2v-advanced-group summary {
+            cursor: pointer;
+            font-size: 0.86rem;
+            font-weight: 700;
+            color: var(--i2v-primary);
+        }
+        #subtab-img2vid .field input[type="range"] {
+            padding: 4px 0;
+            accent-color: var(--i2v-primary);
+        }
+        #subtab-img2vid .field input[type="color"] {
+            height: 38px;
+            padding: 3px;
+            cursor: pointer;
+        }

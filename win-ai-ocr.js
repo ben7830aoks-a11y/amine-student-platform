@@ -184,8 +184,8 @@ function appendAiMessage(sender, htmlContent, options = {}) {
 }
 
 function getActiveNotePlainText() {
-    if (typeof notes !== "undefined" && Array.isArray(notes) && notes.length > 0) {
-        const active = notes.find(n => n.id === activeNoteId) || notes[0];
+    if (typeof notesList !== "undefined" && Array.isArray(notesList) && notesList.length > 0) {
+        const active = notesList.find(n => n.id === activeNoteId) || notesList[0];
         if (active) {
             const temp = document.createElement("div");
             temp.innerHTML = active.content || "";
@@ -231,20 +231,40 @@ function sendTextToActiveNote(plainText, suggestedTitle) {
     showToast("تم إرسال النص إلى دفتر الملاحظات 📝");
 }
 
+async function runQuickAiNoteTask(promptText, noteTitle, fallbackFn) {
+    const thinking = appendAiMessage("ai", '<span style="color:#94a3b8;">⏳ جاري التحليل بالذكاء الاصطناعي...</span>');
+    try {
+        if (window.Platform && window.Platform.askAi) {
+            const reply = await window.Platform.askAi(promptText, {
+                systemInstruction: "أنت مساعد أكاديمي ذكي. أجب بالعربية الواضحة والمنظمة."
+            });
+            if (thinking) thinking.remove();
+            const clean = String(reply || "").trim();
+            if (clean) {
+                const html = window.Platform.markdownToSafeHtml ? window.Platform.markdownToSafeHtml(clean) : escapeHtml(clean);
+                appendAiMessage("ai", html, { plainTextForNote: clean, noteTitle });
+                return;
+            }
+        }
+    } catch (_) {}
+    if (thinking) thinking.remove();
+    fallbackFn();
+}
+
 function aiSummarizeActiveNote() {
     const note = getActiveNotePlainText();
     if (!note.text) {
         appendAiMessage("ai", "ملاحظتك الحالية فارغة. اكتب بعض المحتوى في دفتر الملاحظات أولاً ثم اطلب تلخيصه.");
         return;
     }
-    const sentences = note.text.split(/[.!؟\n]+/).map(s => s.trim()).filter(Boolean);
-    const summaryLines = sentences.slice(0, 4);
-    const summaryText = summaryLines.length ? summaryLines.join(" — ") : note.text.slice(0, 240);
-
-    appendAiMessage(
-        "ai",
-        `<strong>ملخص الملاحظة (${escapeHtml(note.title)}):</strong><br>${escapeHtml(summaryText)}`,
-        { plainTextForNote: summaryText, noteTitle: "ملخص: " + note.title }
+    runQuickAiNoteTask(
+        `لخّص الملاحظة التالية بعنوان "${note.title}" في نقاط واضحة ومرتبة:\n\n${note.text.slice(0, 6000)}`,
+        "ملخص: " + note.title,
+        () => {
+            const sentences = note.text.split(/[.!؟\n]+/).map(s => s.trim()).filter(Boolean);
+            const summaryText = sentences.slice(0, 4).join(" — ") || note.text.slice(0, 240);
+            appendAiMessage("ai", `<strong>ملخص الملاحظة (${escapeHtml(note.title)}):</strong><br>${escapeHtml(summaryText)}`, { plainTextForNote: summaryText, noteTitle: "ملخص: " + note.title });
+        }
     );
 }
 
@@ -254,15 +274,16 @@ function aiExtractKeyPoints() {
         appendAiMessage("ai", "لا توجد نصوص كافية في ملاحظتك الحالية لاستخراج النقاط الرئيسية.");
         return;
     }
-    const parts = note.text.split(/[.!؟،\n]+/).map(s => s.trim()).filter(s => s.length > 3);
-    const points = parts.slice(0, 6);
-    const htmlList = points.map(p => `<li>${escapeHtml(p)}</li>`).join("");
-    const plainList = points.map((p, i) => `${i + 1}. ${p}`).join("\n");
-
-    appendAiMessage(
-        "ai",
-        `<strong>النقاط الرئيسية من (${escapeHtml(note.title)}):</strong><ul style="margin:6px 18px 0 0; line-height:1.7;">${htmlList}</ul>`,
-        { plainTextForNote: plainList, noteTitle: "نقاط رئيسية: " + note.title }
+    runQuickAiNoteTask(
+        `استخرج أهم النقاط والمفاهيم الأساسية من الملاحظة التالية "${note.title}" على شكل قائمة مرقمة:\n\n${note.text.slice(0, 6000)}`,
+        "نقاط رئيسية: " + note.title,
+        () => {
+            const parts = note.text.split(/[.!؟،\n]+/).map(s => s.trim()).filter(s => s.length > 3);
+            const points = parts.slice(0, 6);
+            const htmlList = points.map(p => `<li>${escapeHtml(p)}</li>`).join("");
+            const plainList = points.map((p, i) => `${i + 1}. ${p}`).join("\n");
+            appendAiMessage("ai", `<strong>النقاط الرئيسية من (${escapeHtml(note.title)}):</strong><ul style="margin:6px 18px 0 0; line-height:1.7;">${htmlList}</ul>`, { plainTextForNote: plainList, noteTitle: "نقاط رئيسية: " + note.title });
+        }
     );
 }
 
@@ -272,26 +293,24 @@ function aiGenerateQuizFromNotes() {
         appendAiMessage("ai", "أضف محتوى دراسياً في ملاحظتك أولاً حتى أتمكن من توليد أسئلة اختبار منه.");
         return;
     }
-    const keywords = note.text.split(/\s+/).map(w => w.replace(/[^\p{L}\p{N}_-]/gu, "")).filter(w => w.length >= 4);
-    const sampleTerm = keywords[0] || note.title;
-    const secondTerm = keywords[Math.min(3, keywords.length - 1)] || "الفكرة الأساسية";
-
-    const quizHtml = `
-        <strong>اختبار سريع من (${escapeHtml(note.title)}):</strong>
-        <ol style="margin:6px 18px 0 0; line-height:1.8;">
-            <li>اشرح بأسلوبك المقصود بـ <strong>${escapeHtml(sampleTerm)}</strong> وكيف يرتبط بموضوع الملاحظة؟</li>
-            <li>ما العلاقة بين <strong>${escapeHtml(sampleTerm)}</strong> و <strong>${escapeHtml(secondTerm)}</strong> في سياق الدرس؟</li>
-            <li>اذكر مثالاً تطبيقياً أو عملياً يوضح هذه الفكرة.</li>
-        </ol>
-    `;
-    const quizPlain = `1. اشرح المقصود بـ ${sampleTerm}.\n2. ما العلاقة بين ${sampleTerm} و ${secondTerm}؟\n3. اذكر مثالاً تطبيقياً.`;
-
-    appendAiMessage("ai", quizHtml, { plainTextForNote: quizPlain, noteTitle: "اختبار: " + note.title });
+    runQuickAiNoteTask(
+        `أنشئ اختباراً قصيراً من 4 أسئلة متنوعة (مع تلميحات بدون كشف الحل مباشرة) انطلاقاً من هذه الملاحظة "${note.title}":\n\n${note.text.slice(0, 6000)}`,
+        "اختبار: " + note.title,
+        () => {
+            const keywords = note.text.split(/\s+/).map(w => w.replace(/[^\p{L}\p{N}_-]/gu, "")).filter(w => w.length >= 4);
+            const sampleTerm = keywords[0] || note.title;
+            const secondTerm = keywords[Math.min(3, keywords.length - 1)] || "الفكرة الأساسية";
+            const quizHtml = `<strong>اختبار سريع من (${escapeHtml(note.title)}):</strong><ol style="margin:6px 18px 0 0; line-height:1.8;"><li>اشرح بأسلوبك المقصود بـ <strong>${escapeHtml(sampleTerm)}</strong> وكيف يرتبط بموضوع الملاحظة؟</li><li>ما العلاقة بين <strong>${escapeHtml(sampleTerm)}</strong> و <strong>${escapeHtml(secondTerm)}</strong> في سياق الدرس؟</li><li>اذكر مثالاً تطبيقياً أو عملياً يوضح هذه الفكرة.</li></ol>`;
+            const quizPlain = `1. اشرح المقصود بـ ${sampleTerm}.\n2. ما العلاقة بين ${sampleTerm} و ${secondTerm}؟\n3. اذكر مثالاً تطبيقياً.`;
+            appendAiMessage("ai", quizHtml, { plainTextForNote: quizPlain, noteTitle: "اختبار: " + note.title });
+        }
+    );
 }
 
 function aiReviewTasksAndGpa() {
-    const totalTasks = (typeof tasks !== "undefined" && Array.isArray(tasks)) ? tasks.length : 0;
-    const doneTasks = (typeof tasks !== "undefined" && Array.isArray(tasks)) ? tasks.filter(t => t.completed).length : 0;
+    const taskArr = (typeof tasksList !== "undefined" && Array.isArray(tasksList)) ? tasksList : [];
+    const totalTasks = taskArr.length;
+    const doneTasks = taskArr.filter(t => t.done || t.completed).length;
     const pendingTasks = totalTasks - doneTasks;
 
     let gpaText = "لم يتم إدخال مواد بعد";
@@ -309,11 +328,19 @@ function aiReviewTasksAndGpa() {
         }
     }
 
+    const pendingTitles = taskArr.filter(t => !(t.done || t.completed)).slice(0, 8).map(t => t.text || t.title || "").filter(Boolean);
     const reportPlain = `تقرير الأداء:\n- المهام المنجزة: ${doneTasks} من ${totalTasks} (متبقي: ${pendingTasks})\n- المعدل التراكمي: ${gpaText}`;
-    appendAiMessage(
-        "ai",
-        `<strong>تحليل المهام والمعدل:</strong><br>• المهام المنجزة: <strong>${doneTasks}</strong> من <strong>${totalTasks}</strong> (المتبقي: <strong>${pendingTasks}</strong>)<br>• المعدل التراكمي: <strong>${escapeHtml(gpaText)}</strong>`,
-        { plainTextForNote: reportPlain, noteTitle: "تحليل المهام والمعدل" }
+
+    runQuickAiNoteTask(
+        `حلّل وضع الطالب الدراسي التالي وقدّم نصائح عملية قصيرة لترتيب الأولويات:\n- المهام المنجزة: ${doneTasks} من ${totalTasks} (متبقي: ${pendingTasks})\n- أبرز المهام المتبقية: ${pendingTitles.join("، ") || "لا يوجد"}\n- المعدل التراكمي: ${gpaText}`,
+        "تحليل المهام والمعدل",
+        () => {
+            appendAiMessage(
+                "ai",
+                `<strong>تحليل المهام والمعدل:</strong><br>• المهام المنجزة: <strong>${doneTasks}</strong> من <strong>${totalTasks}</strong> (المتبقي: <strong>${pendingTasks}</strong>)<br>• المعدل التراكمي: <strong>${escapeHtml(gpaText)}</strong>`,
+                { plainTextForNote: reportPlain, noteTitle: "تحليل المهام والمعدل" }
+            );
+        }
     );
 }
 

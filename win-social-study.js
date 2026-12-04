@@ -69,13 +69,13 @@ function selectChatFriend(friendId, friendName) {
 
 function initStudyRoom() {
     const savedFriends = JSON.parse(localStorage.getItem('smartStudentStudyFriends') || 'null');
-    studyRoomFriends = Array.isArray(savedFriends) && savedFriends.length ? savedFriends : [{ name: 'سارة منصور', studentId: '#2045', status: 'تراجع الجبر الخطي 📐' }, { name: 'كريم بن علي', studentId: '#3109', status: 'يكتب كود Python 💻' }, { name: 'ليلى مراد', studentId: '#4412', status: 'تحل مسائل الفيزياء ⚛️' }];
-    if (!activeChatFriendId && studyRoomFriends.length > 0) {
-        activeChatFriendId = studyRoomFriends[0].studentId;
+    studyRoomFriends = Array.isArray(savedFriends) ? savedFriends : [];
+    updateStudyPomodoroDisplay();
+    // When Firebase RTDB is active, bindStudyRoomPublicSync in app.js owns #onlineStudentsList and #studyChatMessages.
+    const fbActive = typeof firebase !== 'undefined' && firebase.apps && firebase.apps.length > 0;
+    if (!fbActive) {
+        renderStudyRoomMembers();
     }
-    saveStudyRoomFriends(); renderStudyRoomMembers(); updateStudyPomodoroDisplay();
-    const chatBox = document.getElementById('studyChatMessages');
-    if (chatBox && chatBox.children.length === 0) appendStudyChatMessage('سارة منصور', 'أهلاً! من يراجع معي اليوم؟', false);
     if (typeof startRoomMessagesPolling === 'function') startRoomMessagesPolling();
 }
 function saveStudyRoomFriends() { localStorage.setItem('smartStudentStudyFriends', JSON.stringify(studyRoomFriends)); }
@@ -96,36 +96,45 @@ async function submitAddFriend() {
         studentId = '#' + raw;
     }
 
+    let matchedUid = '';
     if (typeof lookupRegisteredUserById === 'function') {
         const matchedUser = await lookupRegisteredUserById();
         if (matchedUser) {
             name = matchedUser.username || name || `طالب ${matchedUser.id}`;
             studentId = matchedUser.id || studentId;
+            matchedUid = matchedUser.uid || '';
         }
     }
 
-    if (!studentId) {
-        studentId = '#' + Math.floor(2000 + Math.random() * 7999);
-    }
-    if (!name) {
-        name = `طالب ${studentId}`;
+    const cleanSid = studentId.replace(/^#/, '');
+    if (!matchedUid && cleanSid && typeof window.resolveUidByStudentId === 'function') {
+        matchedUid = await window.resolveUidByStudentId(cleanSid);
     }
 
-    if (studyRoomFriends.some(f => f.studentId === studentId)) {
-        activeChatFriendId = studentId;
-        renderStudyRoomMembers();
-        showToast(`(${name} ${studentId}) موجود بالفعل في القائمة وتم تحديده للمحادثة`, true);
+    if (!matchedUid) {
+        showToast('لم يتم العثور على طالب مسجل بهذا الـ ID. تأكد من الرقم الصحيح.', true);
         return;
     }
 
-    studyRoomFriends.push({ name, studentId, status: topic || 'متصل للمذاكرة 📚' });
-    activeChatFriendId = studentId;
-    saveStudyRoomFriends();
+    const myUid = window.getCurrentUid ? window.getCurrentUid() : '';
+    if (myUid && typeof firebase !== 'undefined' && firebase.apps.length) {
+        try {
+            await firebase.database().ref(`friends/${myUid}/${matchedUid}`).set({
+                uid: matchedUid,
+                id: cleanSid,
+                name: name || `طالب #${cleanSid}`,
+                addedAt: Date.now()
+            });
+        } catch (_) {}
+    }
+
+    if (!studyRoomFriends.some(f => f.studentId === '#' + cleanSid)) {
+        studyRoomFriends.push({ name: name || `طالب #${cleanSid}`, studentId: '#' + cleanSid, status: topic || 'متصل للمذاكرة 📚' });
+        saveStudyRoomFriends();
+    }
+    activeChatFriendId = '#' + cleanSid;
     closeAddFriendModal();
-    renderStudyRoomMembers();
-    if (typeof startRoomMessagesPolling === 'function') startRoomMessagesPolling();
-    appendStudyChatMessage('النظام', `انضم (${name} ${studentId}) إلى غرفة المذاكرة!`, false);
-    showToast(`تمت إضافة ${name} (${studentId}) ✅`);
+    showToast(`تمت إضافة ${name} (#${cleanSid}) إلى أصدقائك ✅`);
 }
 function renderStudyRoomMembers() {
     const container = document.getElementById('onlineStudentsList'); container.innerHTML = '';

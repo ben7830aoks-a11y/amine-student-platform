@@ -47,7 +47,7 @@
           });
         }
 
-        // 2. عناصر ومكونات وحدة تحويل الصور إلى فيديو
+        // 2. عناصر ومكونات وحدة تحويل الصور إلى فيديو المتقدمة
         const dropzone = document.getElementById('i2vDropzone');
         const fileInput = document.getElementById('i2vFileInput');
         const slideListEl = document.getElementById('i2vSlideList');
@@ -55,8 +55,24 @@
         const clearBtn = document.getElementById('i2vClearBtn');
         const durationInput = document.getElementById('i2vDuration');
         const motionSelect = document.getElementById('i2vMotion');
+        const transitionSelect = document.getElementById('i2vTransition');
+        const transitionDurInput = document.getElementById('i2vTransitionDur');
         const ratioSelect = document.getElementById('i2vRatio');
+        const qualitySelect = document.getElementById('i2vQuality');
         const fpsSelect = document.getElementById('i2vFps');
+        const filterSelect = document.getElementById('i2vFilter');
+        const brightnessInput = document.getElementById('i2vBrightness');
+        const contrastInput = document.getElementById('i2vContrast');
+        const captionPosSelect = document.getElementById('i2vCaptionPos');
+        const captionSizeSelect = document.getElementById('i2vCaptionSize');
+        const captionColorInput = document.getElementById('i2vCaptionColor');
+        const captionBgInput = document.getElementById('i2vCaptionBgOpacity');
+        const introTitleInput = document.getElementById('i2vIntroTitle');
+        const introSecSelect = document.getElementById('i2vIntroSec');
+        const audioVolumeInput = document.getElementById('i2vAudioVolume');
+        const audioOffsetInput = document.getElementById('i2vAudioOffset');
+        const audioFadeChk = document.getElementById('i2vAudioFade');
+        const watermarkChk = document.getElementById('i2vWatermark');
         const captionInput = document.getElementById('i2vCaption');
         const audioInput = document.getElementById('i2vAudioInput');
         const previewBtn = document.getElementById('i2vPreviewBtn');
@@ -77,7 +93,9 @@
         if (!canvas || !slideListEl) return;
         const ctx = canvas.getContext('2d');
 
-        let slides = []; // { id, name, img, objectUrl }
+        // slide: { id, name, img, objectUrl, duration (null|number), motion ('global'|...), caption (''), fit ('cover'|'containBlur') }
+        let slides = [];
+        let selectedPreviewIndex = 0;
         let isRunning = false;
         let cancelFlag = false;
         let activeAnimFrame = null;
@@ -97,61 +115,283 @@
           if (progressBar) progressBar.style.width = `${clamped}%`;
         }
 
-        function getSlideDurationSec() {
+        function getGlobalSlideDurationSec() {
           const val = parseFloat(durationInput ? durationInput.value : '2.5');
           if (Number.isNaN(val)) return 2.5;
-          return Math.max(1, Math.min(15, val));
+          return Math.max(1, Math.min(20, val));
+        }
+
+        function getEffectiveSlideDurationSec(slide) {
+          if (slide && slide.duration && !Number.isNaN(slide.duration)) {
+            return Math.max(1, Math.min(20, Number(slide.duration)));
+          }
+          return getGlobalSlideDurationSec();
+        }
+
+        function getIntroDurationSec() {
+          const hasTitle = !!(introTitleInput && introTitleInput.value.trim());
+          const sec = parseFloat(introSecSelect ? introSecSelect.value : '0') || 0;
+          return hasTitle && sec > 0 ? Math.max(0, Math.min(5, sec)) : 0;
+        }
+
+        function getTransitionDurationSec(slideDurSec) {
+          const style = transitionSelect ? transitionSelect.value : 'crossfade';
+          if (style === 'none') return 0;
+          const raw = parseFloat(transitionDurInput ? transitionDurInput.value : '0.5') || 0.5;
+          return Math.max(0.15, Math.min(raw, slideDurSec * 0.45, 1.5));
+        }
+
+        function getTotalDurationSec() {
+          const slidesTotal = slides.reduce((sum, s) => sum + getEffectiveSlideDurationSec(s), 0);
+          return slidesTotal + (slides.length ? getIntroDurationSec() : 0);
         }
 
         function updateSummaryBadges() {
           const count = slides.length;
-          const totalSec = (count * getSlideDurationSec()).toFixed(1);
+          const totalSec = getTotalDurationSec().toFixed(1);
           if (slideCountBadge) slideCountBadge.textContent = `عدد الصور: ${count}`;
           if (totalDurationBadge) totalDurationBadge.textContent = `المدة التقديرية: ${totalSec} ثانية`;
         }
 
+        function getQualityPreset() {
+          const q = qualitySelect ? qualitySelect.value : 'standard';
+          if (q === 'high') return { scale: 1.5, bps: 5000000 };
+          if (q === 'light') return { scale: 0.75, bps: 1200000 };
+          return { scale: 1, bps: 2500000 };
+        }
+
         function updateCanvasDimensions() {
           const ratio = ratioSelect ? ratioSelect.value : '16:9';
+          const q = getQualityPreset();
+          let baseW = 1280;
+          let baseH = 720;
           if (ratio === '1:1') {
-            canvas.width = 1080;
-            canvas.height = 1080;
+            baseW = 720;
+            baseH = 720;
           } else if (ratio === '9:16') {
-            canvas.width = 720;
-            canvas.height = 1280;
-          } else {
-            canvas.width = 1280;
-            canvas.height = 720;
+            baseW = 720;
+            baseH = 1280;
           }
-          if (!isRunning && slides.length > 0) {
-            drawSlideFrame(slides[0].img, 0.35, motionSelect ? motionSelect.value : 'zoomIn', captionInput ? captionInput.value : '', 1);
-          } else if (!isRunning && slides.length === 0) {
-            drawIdleCanvas();
-          }
+          canvas.width = Math.round(baseW * q.scale);
+          canvas.height = Math.round(baseH * q.scale);
+          renderPreviewStill();
+        }
+
+        function buildCanvasFilterString() {
+          const preset = filterSelect ? filterSelect.value : 'none';
+          const br = brightnessInput ? Number(brightnessInput.value) || 100 : 100;
+          const ct = contrastInput ? Number(contrastInput.value) || 100 : 100;
+          const parts = [`brightness(${br}%)`, `contrast(${ct}%)`];
+          if (preset === 'vivid') parts.push('saturate(145%)');
+          else if (preset === 'warm') parts.push('sepia(28%) saturate(125%)');
+          else if (preset === 'cool') parts.push('hue-rotate(15deg) saturate(110%)');
+          else if (preset === 'vintage') parts.push('sepia(55%) contrast(92%)');
+          else if (preset === 'bw') parts.push('grayscale(100%)');
+          return parts.join(' ');
         }
 
         function drawIdleCanvas() {
+          ctx.save();
           ctx.fillStyle = '#0f172a';
           ctx.fillRect(0, 0, canvas.width, canvas.height);
           ctx.fillStyle = '#94a3b8';
-          ctx.font = 'bold 28px Tahoma, Arial, sans-serif';
+          ctx.font = `bold ${Math.round(canvas.width * 0.025)}px Tahoma, Arial, sans-serif`;
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
           ctx.fillText('شاشة معاينة الفيديو — أضف صوراً للبدء', canvas.width / 2, canvas.height / 2);
+          ctx.restore();
+        }
+
+        function drawImageLayer(slide, progress, motionType, offsetXShift = 0, offsetYShift = 0, alpha = 1, extraScale = 1) {
+          if (!slide || !slide.img) return;
+          const img = slide.img;
+          const cw = canvas.width;
+          const ch = canvas.height;
+          const iw = img.naturalWidth || img.width || cw;
+          const ih = img.naturalHeight || img.height || ch;
+          const fitMode = slide.fit || 'cover';
+          const p = Math.max(0, Math.min(1, progress));
+
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+          ctx.filter = buildCanvasFilterString();
+
+          if (fitMode === 'containBlur') {
+            const bgScale = Math.max(cw / iw, ch / ih) * 1.12;
+            const bgW = iw * bgScale;
+            const bgH = ih * bgScale;
+            ctx.save();
+            ctx.filter = `${buildCanvasFilterString()} blur(18px) brightness(55%)`;
+            ctx.drawImage(img, (cw - bgW) / 2 + offsetXShift, (ch - bgH) / 2 + offsetYShift, bgW, bgH);
+            ctx.restore();
+          }
+
+          const baseScale = fitMode === 'containBlur'
+            ? Math.min(cw / iw, ch / ih)
+            : Math.max(cw / iw, ch / ih);
+
+          let scale = baseScale;
+          let offsetX = 0;
+          let offsetY = 0;
+
+          if (motionType === 'zoomIn') {
+            scale = baseScale * (1 + 0.12 * p);
+          } else if (motionType === 'zoomOut') {
+            scale = baseScale * (1.12 - 0.12 * p);
+          } else if (motionType === 'panRight') {
+            scale = baseScale * 1.1;
+            offsetX = (p - 0.5) * cw * 0.08;
+          } else if (motionType === 'panLeft') {
+            scale = baseScale * 1.1;
+            offsetX = (0.5 - p) * cw * 0.08;
+          } else if (motionType === 'kenBurns') {
+            scale = baseScale * (1.02 + 0.14 * p);
+            offsetX = (p - 0.5) * cw * 0.06;
+            offsetY = (0.5 - p) * ch * 0.05;
+          }
+
+          scale *= extraScale;
+          const drawW = iw * scale;
+          const drawH = ih * scale;
+          const dx = (cw - drawW) / 2 + offsetX + offsetXShift;
+          const dy = (ch - drawH) / 2 + offsetY + offsetYShift;
+          ctx.drawImage(img, dx, dy, drawW, drawH);
+          ctx.restore();
+        }
+
+        function drawCaptionOverlay(captionText, alpha = 1) {
+          const clean = (captionText || '').trim();
+          const cw = canvas.width;
+          const ch = canvas.height;
+
+          ctx.save();
+          if (clean) {
+            const sizePreset = captionSizeSelect ? captionSizeSelect.value : 'md';
+            const sizeMul = sizePreset === 'lg' ? 0.033 : sizePreset === 'sm' ? 0.019 : 0.025;
+            const fontSize = Math.max(16, Math.round(cw * sizeMul));
+            const barH = Math.max(fontSize + 28, Math.round(ch * 0.09));
+            const pos = captionPosSelect ? captionPosSelect.value : 'bottom';
+            const barY = pos === 'top' ? 0 : pos === 'center' ? Math.round((ch - barH) / 2) : ch - barH;
+            const bgOp = (captionBgInput ? Number(captionBgInput.value) : 72) / 100;
+            const txtColor = captionColorInput ? captionColorInput.value : '#ffffff';
+
+            if (bgOp > 0.01) {
+              ctx.globalAlpha = alpha * bgOp;
+              ctx.fillStyle = '#020617';
+              ctx.fillRect(0, barY, cw, barH);
+            }
+            ctx.globalAlpha = alpha;
+            ctx.fillStyle = txtColor;
+            ctx.font = `bold ${fontSize}px Tahoma, Arial, sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.shadowColor = 'rgba(0,0,0,0.65)';
+            ctx.shadowBlur = 6;
+            ctx.fillText(clean, cw / 2, barY + barH / 2, cw - 48);
+          }
+
+          if (watermarkChk && watermarkChk.checked) {
+            const author = (window.currentUser && window.currentUser.username) || 'منصة الطالب';
+            ctx.globalAlpha = alpha * 0.65;
+            ctx.fillStyle = '#e2e8f0';
+            ctx.font = `bold ${Math.max(12, Math.round(cw * 0.015))}px Tahoma, Arial, sans-serif`;
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'top';
+            ctx.fillText(`🎬 ${author}`, 18, 16);
+          }
+          ctx.restore();
+        }
+
+        function drawIntroFrame(titleText, progress) {
+          const cw = canvas.width;
+          const ch = canvas.height;
+          ctx.save();
+          const grad = ctx.createLinearGradient(0, 0, cw, ch);
+          grad.addColorStop(0, '#0f172a');
+          grad.addColorStop(0.5, '#1e3a8a');
+          grad.addColorStop(1, '#020617');
+          ctx.fillStyle = grad;
+          ctx.fillRect(0, 0, cw, ch);
+
+          const fade = progress < 0.2 ? progress / 0.2 : progress > 0.8 ? (1 - progress) / 0.2 : 1;
+          ctx.globalAlpha = Math.max(0, Math.min(1, fade));
+          ctx.fillStyle = '#ffffff';
+          ctx.font = `bold ${Math.max(26, Math.round(cw * 0.045))}px Tahoma, Arial, sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(titleText, cw / 2, ch / 2 - 14, cw - 80);
+
+          ctx.fillStyle = '#38bdf8';
+          ctx.font = `${Math.max(16, Math.round(cw * 0.02))}px Tahoma, Arial, sans-serif`;
+          const author = (window.currentUser && window.currentUser.username) || 'منصة الطالب الذكية';
+          ctx.fillText(author, cw / 2, ch / 2 + 40, cw - 80);
+          ctx.restore();
+        }
+
+        function drawSlideComposite(slide, progress, prevSlide, transProgress) {
+          const cw = canvas.width;
+          const ch = canvas.height;
+          ctx.save();
+          ctx.fillStyle = '#020617';
+          ctx.fillRect(0, 0, cw, ch);
+
+          const globalMotion = motionSelect ? motionSelect.value : 'zoomIn';
+          const motionType = (slide.motion && slide.motion !== 'global') ? slide.motion : globalMotion;
+          const transStyle = transitionSelect ? transitionSelect.value : 'crossfade';
+
+          if (!prevSlide || transProgress >= 1 || transStyle === 'none') {
+            drawImageLayer(slide, progress, motionType, 0, 0, 1, 1);
+          } else {
+            const tp = Math.max(0, Math.min(1, transProgress));
+            const prevMotion = (prevSlide.motion && prevSlide.motion !== 'global') ? prevSlide.motion : globalMotion;
+            if (transStyle === 'fadeBlack') {
+              if (tp < 0.5) {
+                drawImageLayer(prevSlide, 1, prevMotion, 0, 0, 1 - tp * 2, 1);
+              } else {
+                drawImageLayer(slide, progress, motionType, 0, 0, (tp - 0.5) * 2, 1);
+              }
+            } else if (transStyle === 'slideLeft') {
+              drawImageLayer(prevSlide, 1, prevMotion, -cw * tp, 0, 1, 1);
+              drawImageLayer(slide, progress, motionType, cw * (1 - tp), 0, 1, 1);
+            } else if (transStyle === 'slideUp') {
+              drawImageLayer(prevSlide, 1, prevMotion, 0, -ch * tp, 1, 1);
+              drawImageLayer(slide, progress, motionType, 0, ch * (1 - tp), 1, 1);
+            } else if (transStyle === 'zoomThrough') {
+              drawImageLayer(prevSlide, 1, prevMotion, 0, 0, 1 - tp, 1 + 0.18 * tp);
+              drawImageLayer(slide, progress, motionType, 0, 0, tp, 0.92 + 0.08 * tp);
+            } else {
+              // crossfade
+              drawImageLayer(prevSlide, 1, prevMotion, 0, 0, 1 - tp, 1);
+              drawImageLayer(slide, progress, motionType, 0, 0, tp, 1);
+            }
+          }
+
+          const cap = (slide.caption && slide.caption.trim())
+            ? slide.caption.trim()
+            : (captionInput ? captionInput.value : '');
+          drawCaptionOverlay(cap, 1);
+          ctx.restore();
+        }
+
+        function renderPreviewStill() {
+          if (isRunning) return;
+          if (!slides.length) {
+            drawIdleCanvas();
+            return;
+          }
+          const idx = Math.max(0, Math.min(slides.length - 1, selectedPreviewIndex));
+          drawSlideComposite(slides[idx], 0.35, null, 1);
         }
 
         function revokeSlideUrl(slide) {
           if (slide && slide.objectUrl && slide.objectUrl.startsWith('blob:')) {
-            try {
-              URL.revokeObjectURL(slide.objectUrl);
-            } catch (_) {}
+            try { URL.revokeObjectURL(slide.objectUrl); } catch (_) {}
           }
         }
 
         function clearGeneratedVideoResult() {
           if (currentGeneratedUrl) {
-            try {
-              URL.revokeObjectURL(currentGeneratedUrl);
-            } catch (_) {}
+            try { URL.revokeObjectURL(currentGeneratedUrl); } catch (_) {}
             currentGeneratedUrl = null;
           }
           currentGeneratedBlob = null;
@@ -160,12 +400,8 @@
             resultVideo.removeAttribute('src');
             resultVideo.load();
           }
-          if (downloadLink) {
-            downloadLink.removeAttribute('href');
-          }
-          if (resultBox) {
-            resultBox.classList.remove('active');
-          }
+          if (downloadLink) downloadLink.removeAttribute('href');
+          if (resultBox) resultBox.classList.remove('active');
         }
 
         function moveSlide(fromIdx, toIdx) {
@@ -173,27 +409,43 @@
           if (fromIdx < 0 || fromIdx >= slides.length || toIdx < 0 || toIdx >= slides.length) return;
           const [moved] = slides.splice(fromIdx, 1);
           slides.splice(toIdx, 0, moved);
+          selectedPreviewIndex = toIdx;
           renderSlides();
-          if (!isRunning && slides.length > 0) {
-            drawSlideFrame(slides[0].img, 0.35, motionSelect ? motionSelect.value : 'zoomIn', captionInput ? captionInput.value : '', 1);
-          }
+          renderPreviewStill();
+        }
+
+        function duplicateSlide(idx) {
+          const src = slides[idx];
+          if (!src) return;
+          const copy = Object.assign({}, src, {
+            id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+            name: src.name + ' (نسخة)',
+            // Keep url non-blob or duplicate safely without revoking original twice
+            objectUrl: src.objectUrl && !src.objectUrl.startsWith('blob:') ? src.objectUrl : src.img.src,
+            isDuplicateRef: true
+          });
+          slides.splice(idx + 1, 0, copy);
+          selectedPreviewIndex = idx + 1;
+          renderSlides();
+          renderPreviewStill();
         }
 
         function renderSlides() {
           updateSummaryBadges();
           if (!slides.length) {
-            slideListEl.innerHTML = '<div class="slide-sub" style="text-align:center; padding: 14px;">لا توجد صور مضافة بعد. أضف صوراً أو اضغط "جرّب بمثال سريع".</div>';
+            slideListEl.innerHTML = '<div class="slide-sub" style="text-align:center; padding: 14px;">لا توجد صور مضافة بعد. أضف صوراً ليتم استخدامها في الفيديو.</div>';
             return;
           }
 
           slideListEl.innerHTML = '';
           slides.forEach((slide, idx) => {
             const item = document.createElement('div');
-            item.className = 'slide-item';
+            item.className = 'slide-item' + (idx === selectedPreviewIndex ? ' active-slide' : '');
             item.draggable = true;
             item.dataset.index = String(idx);
 
             item.addEventListener('dragstart', (e) => {
+              if (e.target && /^(INPUT|SELECT|BUTTON)$/i.test(e.target.tagName)) { e.preventDefault(); return; }
               draggedSlideIndex = idx;
               item.classList.add('dragging');
               if (e.dataTransfer) {
@@ -214,9 +466,7 @@
               item.classList.add('drag-over-card');
             });
 
-            item.addEventListener('dragleave', () => {
-              item.classList.remove('drag-over-card');
-            });
+            item.addEventListener('dragleave', () => item.classList.remove('drag-over-card'));
 
             item.addEventListener('drop', (e) => {
               e.preventDefault();
@@ -226,15 +476,19 @@
                 const parsed = parseInt(e.dataTransfer.getData('text/plain'), 10);
                 if (!Number.isNaN(parsed)) fromIdx = parsed;
               }
-              if (fromIdx !== null && fromIdx !== idx) {
-                moveSlide(fromIdx, idx);
-              }
+              if (fromIdx !== null && fromIdx !== idx) moveSlide(fromIdx, idx);
               draggedSlideIndex = null;
             });
 
             const img = document.createElement('img');
             img.src = slide.objectUrl || slide.img.src;
             img.alt = slide.name;
+            img.title = 'اضغط لمعاينة هذه الشريحة';
+            img.style.cursor = 'pointer';
+            img.onclick = () => {
+              selectedPreviewIndex = idx;
+              renderPreviewStill();
+            };
 
             const title = document.createElement('div');
             title.className = 'slide-title';
@@ -242,7 +496,88 @@
 
             const meta = document.createElement('div');
             meta.className = 'slide-sub';
-            meta.textContent = `شريحة ${idx + 1} من ${slides.length} • اسحب لإعادة الترتيب`;
+            meta.textContent = `${getEffectiveSlideDurationSec(slide)} ث · شريحة ${idx + 1}/${slides.length}`;
+
+            // Per-slide controls (duration, caption, motion, fit mode)
+            const perBox = document.createElement('div');
+            perBox.className = 'i2v-slide-per-controls';
+
+            const capInp = document.createElement('input');
+            capInp.type = 'text';
+            capInp.className = 'i2v-mini-input';
+            capInp.maxLength = 70;
+            capInp.placeholder = 'نص خاص لهذه الشريحة...';
+            capInp.value = slide.caption || '';
+            capInp.oninput = () => {
+              slide.caption = capInp.value;
+              selectedPreviewIndex = idx;
+              renderPreviewStill();
+            };
+
+            const row1 = document.createElement('div');
+            row1.className = 'i2v-mini-row';
+
+            const durInp = document.createElement('input');
+            durInp.type = 'number';
+            durInp.className = 'i2v-mini-input';
+            durInp.min = '1';
+            durInp.max = '20';
+            durInp.step = '0.5';
+            durInp.title = 'مدة مخصصة لهذه الشريحة (ثانية)';
+            durInp.placeholder = `${getGlobalSlideDurationSec()} ث`;
+            durInp.value = slide.duration || '';
+            durInp.oninput = () => {
+              const v = parseFloat(durInp.value);
+              slide.duration = (!Number.isNaN(v) && v >= 1) ? Math.min(20, v) : null;
+              meta.textContent = `${getEffectiveSlideDurationSec(slide)} ث · شريحة ${idx + 1}/${slides.length}`;
+              updateSummaryBadges();
+            };
+
+            const motSel = document.createElement('select');
+            motSel.className = 'i2v-mini-select';
+            motSel.title = 'حركة مخصصة للشريحة';
+            [
+              ['global', 'حركة عامة'],
+              ['zoomIn', 'تكبير'],
+              ['zoomOut', 'تصغير'],
+              ['kenBurns', 'سينمائي'],
+              ['panRight', 'يمين'],
+              ['panLeft', 'يسار'],
+              ['none', 'ثابت']
+            ].forEach(([val, lbl]) => {
+              const o = document.createElement('option');
+              o.value = val;
+              o.textContent = lbl;
+              if ((slide.motion || 'global') === val) o.selected = true;
+              motSel.appendChild(o);
+            });
+            motSel.onchange = () => {
+              slide.motion = motSel.value;
+              selectedPreviewIndex = idx;
+              renderPreviewStill();
+            };
+
+            const fitSel = document.createElement('select');
+            fitSel.className = 'i2v-mini-select';
+            fitSel.title = 'ملاءمة الصورة';
+            [
+              ['cover', 'ملء'],
+              ['containBlur', 'كامل+ضبابي']
+            ].forEach(([val, lbl]) => {
+              const o = document.createElement('option');
+              o.value = val;
+              o.textContent = lbl;
+              if ((slide.fit || 'cover') === val) o.selected = true;
+              fitSel.appendChild(o);
+            });
+            fitSel.onchange = () => {
+              slide.fit = fitSel.value;
+              selectedPreviewIndex = idx;
+              renderPreviewStill();
+            };
+
+            row1.append(durInp, motSel, fitSel);
+            perBox.append(capInp, row1);
 
             const actions = document.createElement('div');
             actions.className = 'slide-actions';
@@ -263,6 +598,13 @@
             downBtn.disabled = idx === slides.length - 1;
             downBtn.addEventListener('click', () => moveSlide(idx, idx + 1));
 
+            const dupBtn = document.createElement('button');
+            dupBtn.type = 'button';
+            dupBtn.className = 'icon-btn';
+            dupBtn.textContent = '📋';
+            dupBtn.title = 'تكرار الشريحة';
+            dupBtn.addEventListener('click', () => duplicateSlide(idx));
+
             const delBtn = document.createElement('button');
             delBtn.type = 'button';
             delBtn.className = 'icon-btn danger';
@@ -270,25 +612,14 @@
             delBtn.title = 'حذف الصورة';
             delBtn.addEventListener('click', () => {
               const removed = slides.splice(idx, 1)[0];
-              revokeSlideUrl(removed);
+              if (!removed.isDuplicateRef) revokeSlideUrl(removed);
+              selectedPreviewIndex = Math.max(0, Math.min(selectedPreviewIndex, slides.length - 1));
               renderSlides();
-              if (!isRunning) {
-                if (slides.length > 0) {
-                  drawSlideFrame(slides[0].img, 0.35, motionSelect ? motionSelect.value : 'zoomIn', captionInput ? captionInput.value : '', 1);
-                } else {
-                  drawIdleCanvas();
-                }
-              }
+              renderPreviewStill();
             });
 
-            actions.appendChild(upBtn);
-            actions.appendChild(downBtn);
-            actions.appendChild(delBtn);
-
-            item.appendChild(img);
-            item.appendChild(title);
-            item.appendChild(meta);
-            item.appendChild(actions);
+            actions.append(upBtn, downBtn, dupBtn, delBtn);
+            item.append(img, title, meta, perBox, actions);
             slideListEl.appendChild(item);
           });
         }
@@ -297,7 +628,16 @@
           return new Promise((resolve, reject) => {
             const url = URL.createObjectURL(file);
             const img = new Image();
-            img.onload = () => resolve({ id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, name: file.name, img, objectUrl: url });
+            img.onload = () => resolve({
+              id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+              name: file.name,
+              img,
+              objectUrl: url,
+              duration: null,
+              motion: 'global',
+              caption: '',
+              fit: 'cover'
+            });
             img.onerror = (err) => {
               try { URL.revokeObjectURL(url); } catch (_) {}
               reject(err);
@@ -307,7 +647,7 @@
         }
 
         async function handleFiles(fileList) {
-          const files = Array.from(fileList || []).filter((f) => f.type && f.type.startsWith('image/'));
+          const files = Array.from(fileList || []).filter((f) => f && f.type && f.type.startsWith('image/'));
           if (!files.length) {
             setStatus('يرجى اختيار ملفات صور صالحة (PNG, JPG, WEBP).');
             return;
@@ -321,128 +661,10 @@
               setStatus(`تعذر قراءة الصورة: ${file.name}`);
             }
           }
+          selectedPreviewIndex = Math.max(0, slides.length - files.length);
           renderSlides();
-          if (slides.length > 0 && !isRunning) {
-            drawSlideFrame(slides[0].img, 0.35, motionSelect ? motionSelect.value : 'zoomIn', captionInput ? captionInput.value : '', 1);
-          }
+          renderPreviewStill();
           setStatus(`تمت إضافة ${files.length} صورة. الإجمالي: ${slides.length}.`);
-        }
-
-        function createSampleDataUrl(bg1, bg2, title, subtitle) {
-          const c = document.createElement('canvas');
-          c.width = 1280;
-          c.height = 720;
-          const gCtx = c.getContext('2d');
-          const grad = gCtx.createLinearGradient(0, 0, c.width, c.height);
-          grad.addColorStop(0, bg1);
-          grad.addColorStop(1, bg2);
-          gCtx.fillStyle = grad;
-          gCtx.fillRect(0, 0, c.width, c.height);
-
-          gCtx.fillStyle = 'rgba(255, 255, 255, 0.08)';
-          gCtx.beginPath();
-          gCtx.arc(1080, 160, 220, 0, Math.PI * 2);
-          gCtx.fill();
-
-          gCtx.fillStyle = '#ffffff';
-          gCtx.font = 'bold 54px Tahoma, Arial, sans-serif';
-          gCtx.textAlign = 'center';
-          gCtx.textBaseline = 'middle';
-          gCtx.fillText(title, c.width / 2, c.height / 2 - 26);
-
-          gCtx.fillStyle = '#e2e8f0';
-          gCtx.font = '28px Tahoma, Arial, sans-serif';
-          gCtx.fillText(subtitle, c.width / 2, c.height / 2 + 36);
-          return c.toDataURL('image/png');
-        }
-
-        async function loadSampleSlides() {
-          if (isRunning) return;
-          const samples = [
-            { name: 'slide-1-intro.png', url: createSampleDataUrl('#1e3a8a', '#0f172a', 'مقدمة المشروع الطلابي', 'عرض منظم للأفكار والنتائج') },
-            { name: 'slide-2-method.png', url: createSampleDataUrl('#065f46', '#0f172a', 'منهجية العمل والتنفيذ', 'خطوات واضحة قابلة للقياس') },
-            { name: 'slide-3-summary.png', url: createSampleDataUrl('#7c2d12', '#0f172a', 'الخلاصة والتوصيات', 'جاهز للمشاركة والحفظ') }
-          ];
-
-          slides.forEach(revokeSlideUrl);
-          slides = [];
-
-          for (const s of samples) {
-            await new Promise((resolve) => {
-              const img = new Image();
-              img.onload = () => {
-                slides.push({ id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, name: s.name, img, objectUrl: s.url });
-                resolve();
-              };
-              img.onerror = () => {
-                resolve();
-              };
-              img.src = s.url;
-            });
-          }
-
-          if (captionInput && !captionInput.value.trim()) {
-            captionInput.value = 'عرض تقديمي سريع لمشروع الطالب';
-          }
-          renderSlides();
-          drawSlideFrame(slides[0].img, 0.35, motionSelect ? motionSelect.value : 'zoomIn', captionInput ? captionInput.value : '', 1);
-          setStatus('تم تحميل 3 شرائح تجريبية. جرّب "معاينة مباشرة" أو "توليد الفيديو".');
-        }
-
-        function drawSlideFrame(img, progress, motionType, caption, alpha = 1) {
-          const cw = canvas.width;
-          const ch = canvas.height;
-          ctx.save();
-          ctx.globalAlpha = 1;
-          ctx.fillStyle = '#020617';
-          ctx.fillRect(0, 0, cw, ch);
-
-          const iw = img.naturalWidth || img.width || cw;
-          const ih = img.naturalHeight || img.height || ch;
-          const baseScale = Math.max(cw / iw, ch / ih);
-
-          let scale = baseScale;
-          let offsetX = 0;
-          let offsetY = 0;
-
-          const p = Math.max(0, Math.min(1, progress));
-          if (motionType === 'zoomIn') {
-            scale = baseScale * (1 + 0.12 * p);
-          } else if (motionType === 'zoomOut') {
-            scale = baseScale * (1.12 - 0.12 * p);
-          } else if (motionType === 'panRight') {
-            scale = baseScale * 1.1;
-            offsetX = ((p - 0.5) * cw * 0.08);
-          } else if (motionType === 'panLeft') {
-            scale = baseScale * 1.1;
-            offsetX = ((0.5 - p) * cw * 0.08);
-          }
-
-          const drawW = iw * scale;
-          const drawH = ih * scale;
-          const dx = (cw - drawW) / 2 + offsetX;
-          const dy = (ch - drawH) / 2 + offsetY;
-
-          ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
-          ctx.drawImage(img, dx, dy, drawW, drawH);
-
-          const cleanCaption = (caption || '').trim();
-          if (cleanCaption) {
-            const barH = Math.max(54, Math.round(ch * 0.085));
-            ctx.globalAlpha = Math.max(0, Math.min(1, alpha)) * 0.72;
-            ctx.fillStyle = '#020617';
-            ctx.fillRect(0, ch - barH, cw, barH);
-
-            ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
-            ctx.fillStyle = '#ffffff';
-            const fontSize = Math.max(18, Math.round(cw * 0.024));
-            ctx.font = `bold ${fontSize}px Tahoma, Arial, sans-serif`;
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            ctx.fillText(cleanCaption, cw / 2, ch - barH / 2, cw - 40);
-          }
-
-          ctx.restore();
         }
 
         function setControlsBusy(busy) {
@@ -451,7 +673,6 @@
           if (generateBtn) generateBtn.disabled = busy;
           if (sampleBtn) sampleBtn.disabled = busy;
           if (clearBtn) clearBtn.disabled = busy;
-          // keep clearVideoBtn available
           if (stopBtn) stopBtn.disabled = !busy;
         }
 
@@ -477,37 +698,53 @@
           setStatus('تم إيقاف التشغيل.');
         }
 
-        function playSequence(durationSec, motionType, captionText, onProgress, onFinish) {
-          const totalSlides = slides.length;
-          const slideMs = durationSec * 1000;
-          const totalMs = totalSlides * slideMs;
+        function playSequence(onProgress, onFinish) {
+          const introSec = getIntroDurationSec();
+          const introMs = introSec * 1000;
+          const introTitle = introTitleInput ? introTitleInput.value.trim() : '';
+
+          // Build timeline segments for each slide
+          const timeline = [];
+          let cursor = introMs;
+          slides.forEach((slide, idx) => {
+            const durMs = getEffectiveSlideDurationSec(slide) * 1000;
+            timeline.push({ slide, idx, startMs: cursor, endMs: cursor + durMs, durMs });
+            cursor += durMs;
+          });
+          const totalMs = cursor;
           const startTime = performance.now();
 
           function tick(now) {
             if (cancelFlag) return;
             const elapsed = now - startTime;
             if (elapsed >= totalMs) {
-              const lastSlide = slides[totalSlides - 1];
-              drawSlideFrame(lastSlide.img, 1, motionType, captionText, 1);
-              if (onProgress) onProgress(100, totalSlides, totalSlides);
+              const last = timeline[timeline.length - 1];
+              if (last) drawSlideComposite(last.slide, 1, null, 1);
+              if (onProgress) onProgress(100, slides.length, slides.length);
               if (onFinish) onFinish();
               return;
             }
 
-            const overallProgress = elapsed / totalMs;
-            const currentIdx = Math.min(totalSlides - 1, Math.floor(elapsed / slideMs));
-            const slideElapsed = elapsed - currentIdx * slideMs;
-            const slideProgress = slideElapsed / slideMs;
-
-            const fadeDurationMs = Math.min(350, slideMs * 0.25);
-            let alpha = 1;
-            if (currentIdx > 0 && slideElapsed < fadeDurationMs) {
-              alpha = slideElapsed / fadeDurationMs;
+            if (introMs > 0 && elapsed < introMs) {
+              drawIntroFrame(introTitle, elapsed / introMs);
+              if (onProgress) onProgress((elapsed / totalMs) * 100, 1, slides.length);
+              activeAnimFrame = requestAnimationFrame(tick);
+              return;
             }
 
-            drawSlideFrame(slides[currentIdx].img, slideProgress, motionType, captionText, alpha);
-            if (onProgress) onProgress(overallProgress * 100, currentIdx + 1, totalSlides);
+            const seg = timeline.find((s) => elapsed >= s.startMs && elapsed < s.endMs) || timeline[timeline.length - 1];
+            const slideElapsed = elapsed - seg.startMs;
+            const slideProgress = slideElapsed / seg.durMs;
+            const transMs = getTransitionDurationSec(seg.durMs / 1000) * 1000;
+            let transProgress = 1;
+            let prevSlide = null;
+            if (seg.idx > 0 && transMs > 0 && slideElapsed < transMs) {
+              transProgress = slideElapsed / transMs;
+              prevSlide = timeline[seg.idx - 1].slide;
+            }
 
+            drawSlideComposite(seg.slide, slideProgress, prevSlide, transProgress);
+            if (onProgress) onProgress((elapsed / totalMs) * 100, seg.idx + 1, slides.length);
             activeAnimFrame = requestAnimationFrame(tick);
           }
 
@@ -517,7 +754,7 @@
         async function startPreview() {
           if (isRunning) return;
           if (!slides.length) {
-            setStatus('أضف صوراً أولاً أو اضغط "جرّب بمثال سريع".');
+            setStatus('أضف صوراً أولاً لبدء المعاينة.');
             return;
           }
           cancelFlag = false;
@@ -525,14 +762,7 @@
           updateCanvasDimensions();
           setProgress(0);
 
-          const durationSec = getSlideDurationSec();
-          const motionType = motionSelect ? motionSelect.value : 'zoomIn';
-          const captionText = captionInput ? captionInput.value : '';
-
           playSequence(
-            durationSec,
-            motionType,
-            captionText,
             (pct, idx, total) => {
               setProgress(pct);
               setStatus(`معاينة مباشرة: شريحة ${idx} من ${total}...`);
@@ -562,9 +792,7 @@
                 'video/mp4'
               ];
           for (const mime of candidates) {
-            try {
-              if (MediaRecorder.isTypeSupported(mime)) return mime;
-            } catch (_) {}
+            try { if (MediaRecorder.isTypeSupported(mime)) return mime; } catch (_) {}
           }
           return '';
         }
@@ -574,7 +802,7 @@
           return 'webm';
         }
 
-        async function prepareAudioTrack(audioCtx, destNode) {
+        async function prepareAudioTrack(audioCtx, destNode, totalVideoSec) {
           const file = audioInput && audioInput.files && audioInput.files[0];
           if (!file) return null;
           try {
@@ -583,8 +811,25 @@
             const src = audioCtx.createBufferSource();
             src.buffer = decoded;
             src.loop = true;
-            src.connect(destNode);
-            src.start(0);
+
+            const gainNode = audioCtx.createGain();
+            const targetVol = Math.max(0, Math.min(1, (audioVolumeInput ? Number(audioVolumeInput.value) : 85) / 100));
+            const useFade = !!(audioFadeChk && audioFadeChk.checked);
+            const now = audioCtx.currentTime;
+
+            if (useFade && totalVideoSec > 1.5) {
+              gainNode.gain.setValueAtTime(0.01, now);
+              gainNode.gain.linearRampToValueAtTime(targetVol, now + 0.8);
+              gainNode.gain.setValueAtTime(targetVol, Math.max(now + 0.8, now + totalVideoSec - 1.0));
+              gainNode.gain.linearRampToValueAtTime(0.01, now + totalVideoSec);
+            } else {
+              gainNode.gain.setValueAtTime(targetVol, now);
+            }
+
+            src.connect(gainNode);
+            gainNode.connect(destNode);
+            const offset = Math.max(0, Math.min(decoded.duration ? Math.max(0, decoded.duration - 0.5) : 0, Number(audioOffsetInput ? audioOffsetInput.value : 0) || 0));
+            src.start(0, offset);
             return src;
           } catch (_) {
             setStatus('تعذر قراءة الملف الصوتي؛ سيتم توليد الفيديو بدون صوت.');
@@ -595,19 +840,15 @@
         async function startGenerateVideo() {
           if (isRunning) return;
           if (!slides.length) {
-            const msg = 'أضف صوراً أولاً أو اضغط "جرّب بمثال سريع".';
+            const msg = 'أضف صوراً أولاً لبدء توليد الفيديو.';
             setStatus(msg);
-            if (typeof window.showToast === 'function') {
-              window.showToast(msg, true);
-            }
+            if (typeof window.showToast === 'function') window.showToast(msg, true);
             return;
           }
           if (typeof canvas.captureStream !== 'function' || typeof MediaRecorder === 'undefined') {
-            const msg = 'متصفحك لا يدعم تسجيل الفيديو المباشر (MediaRecorder). جرّب متصفح Chrome أو Edge حديث.';
+            const msg = 'متصفحك لا يدعم تسجيل الفيديو المباشر (MediaRecorder). جرّب Chrome أو Edge حديث.';
             setStatus(msg);
-            if (typeof window.showToast === 'function') {
-              window.showToast(msg, true);
-            }
+            if (typeof window.showToast === 'function') window.showToast(msg, true);
             return;
           }
 
@@ -618,160 +859,142 @@
           setProgress(0);
 
           try {
+            const fps = parseInt(fpsSelect ? fpsSelect.value : '30', 10) || 30;
+            const qPreset = getQualityPreset();
+            const totalVideoSec = getTotalDurationSec();
+            const canvasStream = canvas.captureStream(fps);
+            const combinedTracks = [...canvasStream.getVideoTracks()];
 
-          const fps = parseInt(fpsSelect ? fpsSelect.value : '30', 10) || 30;
-          const durationSec = getSlideDurationSec();
-          const motionType = motionSelect ? motionSelect.value : 'zoomIn';
-          const captionText = captionInput ? captionInput.value : '';
-
-          const canvasStream = canvas.captureStream(fps);
-          const combinedTracks = [...canvasStream.getVideoTracks()];
-
-          const hasAudioFile = !!(audioInput && audioInput.files && audioInput.files[0]);
-          if (hasAudioFile && (window.AudioContext || window.webkitAudioContext)) {
-            const AudioCtxClass = window.AudioContext || window.webkitAudioContext;
-            activeAudioCtx = new AudioCtxClass();
-            const dest = activeAudioCtx.createMediaStreamDestination();
-            activeAudioSource = await prepareAudioTrack(activeAudioCtx, dest);
-            if (activeAudioSource) {
-              dest.stream.getAudioTracks().forEach((t) => combinedTracks.push(t));
-            }
-          }
-
-          // رسم الإطار الأول فوراً قبل بدء التسجيل لضمان وجود إطارات صالحة في المسار
-          drawSlideFrame(slides[0].img, 0, motionType, captionText, 1);
-
-          const hasAudioTrack = combinedTracks.some((t) => t.kind === 'audio');
-          const finalStream = new MediaStream(combinedTracks);
-          const mimeType = pickSupportedMimeType(hasAudioTrack);
-          const chunks = [];
-          let effectiveMime = mimeType;
-
-          try {
-            activeRecorder = mimeType
-              ? new MediaRecorder(finalStream, { mimeType })
-              : new MediaRecorder(finalStream);
-            effectiveMime = activeRecorder.mimeType || mimeType || 'video/webm';
-          } catch (_) {
-            activeRecorder = new MediaRecorder(finalStream);
-            effectiveMime = activeRecorder.mimeType || 'video/webm';
-          }
-
-          activeRecorder.ondataavailable = (e) => {
-            if (e.data && e.data.size > 0) chunks.push(e.data);
-          };
-
-          activeRecorder.onstop = () => {
-            if (activeAudioSource) {
-              try { activeAudioSource.stop(); } catch (_) {}
-              activeAudioSource = null;
-            }
-            if (activeAudioCtx && activeAudioCtx.state !== 'closed') {
-              try { activeAudioCtx.close(); } catch (_) {}
-              activeAudioCtx = null;
-            }
-            setControlsBusy(false);
-
-            if (cancelFlag || !chunks.length) {
-              setStatus('لم يتم حفظ فيديو مكتمل.');
-              return;
+            const hasAudioFile = !!(audioInput && audioInput.files && audioInput.files[0]);
+            if (hasAudioFile && (window.AudioContext || window.webkitAudioContext)) {
+              const AudioCtxClass = window.AudioContext || window.webkitAudioContext;
+              activeAudioCtx = new AudioCtxClass();
+              const dest = activeAudioCtx.createMediaStreamDestination();
+              activeAudioSource = await prepareAudioTrack(activeAudioCtx, dest, totalVideoSec);
+              if (activeAudioSource) {
+                dest.stream.getAudioTracks().forEach((t) => combinedTracks.push(t));
+              }
             }
 
-            const baseMime = (effectiveMime && effectiveMime.includes('mp4')) ? 'video/mp4' : 'video/webm';
-            const blob = new Blob(chunks, { type: baseMime });
-            currentGeneratedBlob = blob;
-            const url = URL.createObjectURL(blob);
-            currentGeneratedUrl = url;
+            const introSec = getIntroDurationSec();
+            if (introSec > 0) drawIntroFrame(introTitleInput.value.trim(), 0.5);
+            else drawSlideComposite(slides[0], 0, null, 1);
 
-            if (resultVideo) {
-              resultVideo.pause();
-              resultVideo.muted = false;
-              resultVideo.src = url;
-              resultVideo.load();
-              resultVideo.onloadedmetadata = () => {
-                try {
-                  if (resultVideo.duration === Infinity || Number.isNaN(resultVideo.duration)) {
-                    resultVideo.currentTime = 1e101;
-                    resultVideo.ontimeupdate = () => {
-                      resultVideo.ontimeupdate = null;
-                      resultVideo.currentTime = 0;
-                    };
-                  } else {
-                    resultVideo.currentTime = 0;
-                  }
-                } catch (_) {}
-              };
-            }
-            const ext = getFileExtensionForMime(baseMime);
-            if (downloadLink) {
-              downloadLink.href = url;
-              downloadLink.download = `student-project-video-${Date.now()}.${ext}`;
-            }
-            if (resultBox) {
-              resultBox.classList.add('active');
-              try { resultBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (_) {}
-            }
-            setProgress(100);
-            setStatus('تم توليد الفيديو بنجاح! اضغط "▶️ تشغيل الفيديو" أو زر التشغيل في المشغل.');
-          };
+            const hasAudioTrack = combinedTracks.some((t) => t.kind === 'audio');
+            const finalStream = new MediaStream(combinedTracks);
+            const mimeType = pickSupportedMimeType(hasAudioTrack);
+            const chunks = [];
+            let effectiveMime = mimeType;
 
-          activeRecorder.start(250);
+            const recOpts = { videoBitsPerSecond: qPreset.bps };
+            if (mimeType) recOpts.mimeType = mimeType;
 
-          playSequence(
-            durationSec,
-            motionType,
-            captionText,
-            (pct, idx, total) => {
-              setProgress(pct);
-              setStatus(`جاري توليد الفيديو: شريحة ${idx} من ${total} (${Math.round(pct)}%)...`);
-            },
-            () => {
-              setTimeout(() => {
-                if (activeRecorder && activeRecorder.state !== 'inactive') {
+            try {
+              activeRecorder = new MediaRecorder(finalStream, recOpts);
+              effectiveMime = activeRecorder.mimeType || mimeType || 'video/webm';
+            } catch (_) {
+              activeRecorder = mimeType ? new MediaRecorder(finalStream, { mimeType }) : new MediaRecorder(finalStream);
+              effectiveMime = activeRecorder.mimeType || mimeType || 'video/webm';
+            }
+
+            activeRecorder.ondataavailable = (e) => {
+              if (e.data && e.data.size > 0) chunks.push(e.data);
+            };
+
+            activeRecorder.onstop = () => {
+              if (activeAudioSource) {
+                try { activeAudioSource.stop(); } catch (_) {}
+                activeAudioSource = null;
+              }
+              if (activeAudioCtx && activeAudioCtx.state !== 'closed') {
+                try { activeAudioCtx.close(); } catch (_) {}
+                activeAudioCtx = null;
+              }
+              setControlsBusy(false);
+
+              if (cancelFlag || !chunks.length) {
+                setStatus('لم يتم حفظ فيديو مكتمل.');
+                return;
+              }
+
+              const baseMime = (effectiveMime && effectiveMime.includes('mp4')) ? 'video/mp4' : 'video/webm';
+              const blob = new Blob(chunks, { type: baseMime });
+              currentGeneratedBlob = blob;
+              const url = URL.createObjectURL(blob);
+              currentGeneratedUrl = url;
+
+              if (resultVideo) {
+                resultVideo.pause();
+                resultVideo.muted = false;
+                resultVideo.src = url;
+                resultVideo.load();
+                resultVideo.onloadedmetadata = () => {
                   try {
-                    if (typeof activeRecorder.requestData === 'function') {
-                      activeRecorder.requestData();
+                    if (resultVideo.duration === Infinity || Number.isNaN(resultVideo.duration)) {
+                      resultVideo.currentTime = 1e101;
+                      resultVideo.ontimeupdate = () => {
+                        resultVideo.ontimeupdate = null;
+                        resultVideo.currentTime = 0;
+                      };
+                    } else {
+                      resultVideo.currentTime = 0;
                     }
-                    activeRecorder.stop();
                   } catch (_) {}
-                }
-              }, 500);
-            }
-          );
+                };
+              }
+              const ext = getFileExtensionForMime(baseMime);
+              if (downloadLink) {
+                downloadLink.href = url;
+                downloadLink.download = `student-project-video-${Date.now()}.${ext}`;
+              }
+              if (resultBox) {
+                resultBox.classList.add('active');
+                try { resultBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (_) {}
+              }
+              setProgress(100);
+              const sizeMb = (blob.size / (1024 * 1024)).toFixed(2);
+              setStatus(`تم توليد الفيديو بنجاح (${sizeMb} MB)! اضغط "▶️ تشغيل الفيديو" أو "⬇️ تحميل الفيديو".`);
+            };
+
+            activeRecorder.start(250);
+
+            playSequence(
+              (pct, idx, total) => {
+                setProgress(pct);
+                setStatus(`جاري توليد الفيديو: شريحة ${idx} من ${total} (${Math.round(pct)}%)...`);
+              },
+              () => {
+                setTimeout(() => {
+                  if (activeRecorder && activeRecorder.state !== 'inactive') {
+                    try {
+                      if (typeof activeRecorder.requestData === 'function') activeRecorder.requestData();
+                      activeRecorder.stop();
+                    } catch (_) {}
+                  }
+                }, 450);
+              }
+            );
           } catch (err) {
-            if (activeAnimFrame) {
-              cancelAnimationFrame(activeAnimFrame);
-              activeAnimFrame = null;
-            }
-            if (activeAudioSource) {
-              try { activeAudioSource.stop(); } catch (_) {}
-              activeAudioSource = null;
-            }
-            if (activeAudioCtx && activeAudioCtx.state !== 'closed') {
-              try { activeAudioCtx.close(); } catch (_) {}
-              activeAudioCtx = null;
-            }
-            setControlsBusy(false);
+            stopActiveProcess();
             const reason = (err && err.message) ? ` (${err.message})` : '';
-            const errMsg = `تعذر بدء توليد الفيديو في هذا المتصفح${reason}. جرّب بدون ملف صوتي أو عبر خادم محلي/HTTPS.`;
+            const errMsg = `تعذر بدء توليد الفيديو في هذا المتصفح${reason}.`;
             setStatus(errMsg);
-            if (typeof window.showToast === 'function') {
-              window.showToast(errMsg, true);
-            }
+            if (typeof window.showToast === 'function') window.showToast(errMsg, true);
           }
         }
 
         function getVideoShareSummaryText() {
-          const cap = (captionInput && captionInput.value.trim()) || 'فيديو مشروع طلابي من صور';
+          const cap = (captionInput && captionInput.value.trim()) || (introTitleInput && introTitleInput.value.trim()) || 'فيديو مشروع طلابي من صور';
           const count = slides.length;
-          const totalSec = (count * getSlideDurationSec()).toFixed(1);
+          const totalSec = getTotalDurationSec().toFixed(1);
           const motionLabel = motionSelect ? motionSelect.options[motionSelect.selectedIndex].text : '';
+          const transLabel = transitionSelect ? transitionSelect.options[transitionSelect.selectedIndex].text : '';
           const ratioLabel = ratioSelect ? ratioSelect.value : '16:9';
           return [
             `🎬 ${cap}`,
             `• عدد الشرائح: ${count} صورة`,
             `• المدة الإجمالية: ${totalSec} ثانية`,
-            `• نوع الحركة: ${motionLabel}`,
+            `• الحركة: ${motionLabel} · الانتقال: ${transLabel}`,
             `• الأبعاد: ${ratioLabel}`,
             `• اسم الملف: ${downloadLink && downloadLink.download ? downloadLink.download : 'project-video.webm'}`
           ].join('\n');
@@ -787,8 +1010,6 @@
             if (typeof window.appendToActiveNote === 'function') {
               window.appendToActiveNote(summary, 'تم إرسال ملخص الفيديو إلى دفتر الملاحظات 📝');
               setStatus('تم إرسال تفاصيل الفيديو إلى دفتر الملاحظات.');
-            } else {
-              setStatus('تم تجهيز تفاصيل الفيديو لدفتر الملاحظات.');
             }
           });
         }
@@ -799,7 +1020,7 @@
               setStatus('ولّد الفيديو أولاً ليتم نشره في قسم مشاركة مشاريع.');
               return;
             }
-            const title = (captionInput && captionInput.value.trim()) || `فيديو مشروع (${slides.length} صور)`;
+            const title = (captionInput && captionInput.value.trim()) || (introTitleInput && introTitleInput.value.trim()) || `فيديو مشروع (${slides.length} صور)`;
             const content = getVideoShareSummaryText();
 
             if (Array.isArray(window.sharedProjects)) {
@@ -817,15 +1038,9 @@
                 userReactions: {},
                 comments: []
               });
-              if (typeof window.saveSharedProjects === 'function') {
-                window.saveSharedProjects(true);
-              }
-              if (typeof window.renderSharedProjects === 'function') {
-                window.renderSharedProjects();
-              }
-              if (typeof window.showToast === 'function') {
-                window.showToast('تم نشر مشروع الفيديو في مجتمع مشاركة المشاريع 🚀');
-              }
+              if (typeof window.saveSharedProjects === 'function') window.saveSharedProjects(true);
+              if (typeof window.renderSharedProjects === 'function') window.renderSharedProjects();
+              if (typeof window.showToast === 'function') window.showToast('تم نشر مشروع الفيديو في مجتمع مشاركة المشاريع 🚀');
               setStatus('تم نشر الفيديو بنجاح في قسم مشاركة مشاريع.');
             } else {
               setStatus('تعذر الوصول إلى قائمة المشاريع المشتركة حالياً.');
@@ -841,31 +1056,24 @@
               fileInput.click();
             }
           });
-
           ['dragenter', 'dragover'].forEach((evName) => {
             dropzone.addEventListener(evName, (e) => {
               e.preventDefault();
               dropzone.classList.add('dragover');
             });
           });
-
           ['dragleave', 'drop'].forEach((evName) => {
             dropzone.addEventListener(evName, (e) => {
               e.preventDefault();
               dropzone.classList.remove('dragover');
             });
           });
-
           dropzone.addEventListener('drop', (e) => {
             const dt = e.dataTransfer;
-            if (dt && dt.files) {
-              handleFiles(Array.from(dt.files));
-            }
+            if (dt && dt.files) handleFiles(Array.from(dt.files));
           });
-
           fileInput.addEventListener('change', (e) => {
             if (e.target.files && e.target.files.length) {
-              // Copy the selection first: clearing the input empties the live FileList on phones.
               const picked = Array.from(e.target.files);
               e.target.value = '';
               handleFiles(picked);
@@ -873,15 +1081,12 @@
           });
         }
 
-        if (sampleBtn) {
-          sampleBtn.addEventListener('click', loadSampleSlides);
-        }
-
         if (clearBtn) {
           clearBtn.addEventListener('click', () => {
             if (isRunning) stopActiveProcess();
-            slides.forEach(revokeSlideUrl);
+            slides.forEach((s) => { if (!s.isDuplicateRef) revokeSlideUrl(s); });
             slides = [];
+            selectedPreviewIndex = 0;
             renderSlides();
             clearGeneratedVideoResult();
             setProgress(0);
@@ -894,22 +1099,14 @@
         const deleteResultInlineBtn = document.getElementById('i2vDeleteResultInlineBtn');
 
         function handleDeleteGeneratedVideo() {
-          if (isRunning) {
-            stopActiveProcess();
-          }
+          if (isRunning) stopActiveProcess();
           const hadVideo = !!(currentGeneratedBlob || currentGeneratedUrl || (resultBox && resultBox.classList.contains('active')));
           clearGeneratedVideoResult();
           setProgress(0);
-          if (slides.length > 0) {
-            drawSlideFrame(slides[0].img, 0.35, motionSelect ? motionSelect.value : 'zoomIn', captionInput ? captionInput.value : '', 1);
-          } else {
-            drawIdleCanvas();
-          }
+          renderPreviewStill();
           const msg = hadVideo ? 'تم حذف الفيديو الناتج بنجاح 🗑️' : 'لا يوجد فيديو ناتج لحذفه حالياً.';
           setStatus(msg);
-          if (typeof window.showToast === 'function') {
-            window.showToast(msg, !hadVideo);
-          }
+          if (typeof window.showToast === 'function') window.showToast(msg, !hadVideo);
         }
 
         if (clearVideoBtn) {
@@ -943,59 +1140,77 @@
                 resultVideo.pause();
                 playResultBtn.textContent = '▶️ تشغيل الفيديو';
               }
-            } catch (err) {
-              // Fallback: try muted playback if browser autoplay/audio policy blocks unmuted play
+            } catch (_) {
               try {
                 resultVideo.muted = true;
                 await resultVideo.play();
                 playResultBtn.textContent = '⏸️ إيقاف مؤقت';
                 setStatus('تم تشغيل الفيديو (صامت) — يمكنك رفع الصوت من شريط المشغل.');
-              } catch (err2) {
+              } catch (_2) {
                 setStatus('تعذر تشغيل الفيديو داخل المتصفح؛ يمكنك تحميله مباشرة من زر "تحميل الفيديو".');
               }
             }
           });
-
-          resultVideo.addEventListener('play', () => {
-            playResultBtn.textContent = '⏸️ إيقاف مؤقت';
-          });
-          resultVideo.addEventListener('pause', () => {
-            playResultBtn.textContent = '▶️ تشغيل الفيديو';
-          });
-          resultVideo.addEventListener('ended', () => {
-            playResultBtn.textContent = '▶️ إعادة التشغيل';
-          });
+          resultVideo.addEventListener('play', () => { playResultBtn.textContent = '⏸️ إيقاف مؤقت'; });
+          resultVideo.addEventListener('pause', () => { playResultBtn.textContent = '▶️ تشغيل الفيديو'; });
+          resultVideo.addEventListener('ended', () => { playResultBtn.textContent = '▶️ إعادة التشغيل'; });
         }
 
-        if (ratioSelect) {
-          ratioSelect.addEventListener('change', updateCanvasDimensions);
-        }
-
+        // Reactive live controls
+        if (ratioSelect) ratioSelect.addEventListener('change', updateCanvasDimensions);
+        if (qualitySelect) qualitySelect.addEventListener('change', updateCanvasDimensions);
         if (durationInput) {
-          durationInput.addEventListener('input', updateSummaryBadges);
-          durationInput.addEventListener('change', updateSummaryBadges);
+          durationInput.addEventListener('input', () => { updateSummaryBadges(); renderSlides(); });
+          durationInput.addEventListener('change', () => { updateSummaryBadges(); renderSlides(); });
         }
-
-        if (previewBtn) {
-          previewBtn.addEventListener('click', startPreview);
-        }
-
-        if (generateBtn) {
-          generateBtn.addEventListener('click', () => {
-            startGenerateVideo();
-          });
-        }
-
-        if (stopBtn) {
-          stopBtn.addEventListener('click', stopActiveProcess);
-        }
-
-        document.addEventListener('keydown', (e) => {
-          if (e.key === 'Escape' && isRunning) {
-            stopActiveProcess();
+        [introTitleInput, introSecSelect].forEach((el) => {
+          if (el) {
+            el.addEventListener('input', updateSummaryBadges);
+            el.addEventListener('change', updateSummaryBadges);
           }
         });
+        [motionSelect, filterSelect, captionPosSelect, captionSizeSelect, captionColorInput, watermarkChk, captionInput].forEach((el) => {
+          if (el) {
+            el.addEventListener('input', renderPreviewStill);
+            el.addEventListener('change', renderPreviewStill);
+          }
+        });
+        if (brightnessInput) {
+          brightnessInput.addEventListener('input', () => {
+            const lbl = document.getElementById('i2vBrightVal');
+            if (lbl) lbl.textContent = brightnessInput.value + '%';
+            renderPreviewStill();
+          });
+        }
+        if (contrastInput) {
+          contrastInput.addEventListener('input', () => {
+            const lbl = document.getElementById('i2vContrastVal');
+            if (lbl) lbl.textContent = contrastInput.value + '%';
+            renderPreviewStill();
+          });
+        }
+        if (captionBgInput) {
+          captionBgInput.addEventListener('input', () => {
+            const lbl = document.getElementById('i2vCapBgVal');
+            if (lbl) lbl.textContent = captionBgInput.value + '%';
+            renderPreviewStill();
+          });
+        }
+        if (audioVolumeInput) {
+          audioVolumeInput.addEventListener('input', () => {
+            const lbl = document.getElementById('i2vVolVal');
+            if (lbl) lbl.textContent = audioVolumeInput.value + '%';
+          });
+        }
 
-        drawIdleCanvas();
+        if (previewBtn) previewBtn.addEventListener('click', startPreview);
+        if (generateBtn) generateBtn.addEventListener('click', startGenerateVideo);
+        if (stopBtn) stopBtn.addEventListener('click', stopActiveProcess);
+
+        document.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape' && isRunning) stopActiveProcess();
+        });
+
+        updateCanvasDimensions();
         updateSummaryBadges();
       })();
