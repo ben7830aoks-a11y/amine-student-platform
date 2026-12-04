@@ -938,6 +938,7 @@
                                 <option value="all">الكل</option>
                                 <option value="todo">لم أحلّها</option>
                                 <option value="done">حللتها</option>
+                                <option value="mine">شاركتها أنا</option>
                             </select>
                         </div>
                         <div id="exList" class="ex-list"></div>
@@ -946,6 +947,14 @@
                             <input id="exNewTitle" class="ex-input" maxlength="120" placeholder="عنوان التمرين">
                             <textarea id="exNewStatement" class="ex-input" rows="5" placeholder="نص التمرين كاملاً"></textarea>
                             <textarea id="exNewSolution" class="ex-input" rows="3" placeholder="الحل (اختياري)"></textarea>
+                            <label class="ex-pick">📷 أضف صوراً للتمرين (حتى 2)
+                                <input type="file" accept="image/*" multiple hidden onchange="exShareAddImgs('statement', this.files); this.value=''">
+                            </label>
+                            <div id="exShStThumbs" class="ex-thumbs"></div>
+                            <label class="ex-pick">📷 أضف صوراً للحل (حتى 2)
+                                <input type="file" accept="image/*" multiple hidden onchange="exShareAddImgs('solution', this.files); this.value=''">
+                            </label>
+                            <div id="exShSoThumbs" class="ex-thumbs"></div>
                             <button type="button" class="word-tool-btn" onclick="exShare()">مشاركة</button>
                         </details>
                     </div>

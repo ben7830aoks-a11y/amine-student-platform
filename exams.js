@@ -56,12 +56,18 @@
     let attempted = {};     // exId -> best score
     let transcript = '';    // read from the photos, confirmed by the student
     let pendingEx = null;
+    let shareImgs = { statement: [], solution: [] };
+    const MAX_SHARE_IMGS = 2;
+    const MAX_B64 = 300000;
 
     function fill(sel, map) {
         const el = $(sel); if (!el) return;
         el.innerHTML = '';
         Object.keys(map).forEach(k => { const o = document.createElement('option'); o.value = k; o.textContent = map[k]; el.appendChild(o); });
     }
+    function toArr(o) { return o ? Object.values(o) : []; }
+    function imgSrc(i) { return 'data:' + i.mime + ';base64,' + i.data; }
+
     function current() { return { y: $('exYear').value, s: $('exSpec').value, sub: $('exSubject').value }; }
 
     async function load() {
@@ -75,7 +81,8 @@
                 snap.forEach(c => {
                     const v = c.val() || {};
                     items.push({ id: c.key, title: v.title || 'تمرين', statement: v.statement || '', solution: v.solution || '',
-                                 verified: !!v.verified, source: v.source || 'platform' });
+                                 verified: !!v.verified, source: v.source || 'platform', createdBy: v.createdBy || '',
+                                 statementImages: toArr(v.statementImages), solutionImages: toArr(v.solutionImages) });
                 });
             } catch (err) { msg('تعذر تحميل التمارين: ' + ((err && err.code) || ''), true); }
         }
@@ -102,6 +109,7 @@
             const done = !!attempted[it.id];
             if (f === 'todo' && done) return false;
             if (f === 'done' && !done) return false;
+            if (f === 'mine' && it.createdBy !== uid()) return false;
             return true;
         });
     }
@@ -127,8 +135,12 @@
             card.className = 'ex-card';
             const tag = it.verified ? '<span class="ex-tag ok">✅ من المنصة</span>' : '<span class="ex-tag warn">👤 من طالب، لم يُراجع</span>';
             const done = attempted[it.id] ? `<span class="ex-tag done">آخر علامة: ${attempted[it.id].score} / 20</span>` : '';
-            card.innerHTML = `${tag} ${done}<div class="ex-title">${esc(it.title)}</div>`
-                + `<div class="ex-statement">${esc(it.statement).replace(/\n/g, '<br>')}</div>`
+            const imgs = (it.statementImages || []).map(i => `<img class="ex-pic" src="${imgSrc(i)}" alt="">`).join('');
+            const sol = (it.solutionImages || []).length
+                ? `<details class="ex-solpics"><summary>🖼️ صور الحل</summary>${it.solutionImages.map(i => `<img class="ex-pic" src="${imgSrc(i)}" alt="">`).join('')}</details>` : '';
+            const mineTag = it.createdBy && it.createdBy === uid() ? '<span class="ex-tag mine">شاركتَها أنت</span>' : '';
+            card.innerHTML = `${tag} ${done} ${mineTag}<div class="ex-title">${esc(it.title)}</div>`
+                + `<div class="ex-statement">${esc(it.statement).replace(/\n/g, '<br>')}</div>${imgs}${sol}`
                 + `<button type="button" class="ex-go" onclick="exPick('${esc(it.id)}')">📷 أرسل حلي لهذا التمرين</button>`;
             box.appendChild(card);
         });
@@ -161,6 +173,49 @@
         box.innerHTML = avg + rows.map(r => `<div class="ex-hrow"><span>${esc(r.exercise || 'تمرين')}</span><b>${r.score} / 20</b></div>`).join('');
     }
 
+    function toObj(arr) { const o = {}; arr.forEach((x, i) => { o[i] = x; }); return o; }
+
+    function drawShareImgs() {
+        ['statement', 'solution'].forEach(kind => {
+            const box = $(kind === 'statement' ? 'exShStThumbs' : 'exShSoThumbs');
+            if (!box) return;
+            box.innerHTML = shareImgs[kind].map((x, i) => `<div class="ex-thumb"><img src="${x.url}" alt=""><button type="button" class="ex-rm" onclick="exShareRm('${kind}',${i})">✕</button></div>`).join('');
+        });
+    }
+    window.exShareRm = function (kind, i) { shareImgs[kind].splice(i, 1); drawShareImgs(); };
+
+    // Smaller images for sharing (they are stored in the database).
+    function smallJpeg(file) {
+        return new Promise((resolve, reject) => {
+            const url = URL.createObjectURL(file);
+            const img = new Image();
+            img.onload = () => {
+                const k = Math.min(1, 1000 / Math.max(img.width, img.height));
+                const c = document.createElement('canvas');
+                c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+                c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+                const data = c.toDataURL('image/jpeg', 0.7).split(',')[1];
+                URL.revokeObjectURL(url);
+                resolve({ mime: 'image/jpeg', data, url: c.toDataURL('image/jpeg', 0.5) });
+            };
+            img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('bad image')); };
+            img.src = url;
+        });
+    }
+
+    window.exShareAddImgs = async function (kind, files) {
+        for (const f of Array.from(files || [])) {
+            if (shareImgs[kind].length >= MAX_SHARE_IMGS) { msg('الحد ' + MAX_SHARE_IMGS + ' صور لكل قسم', true); break; }
+            if (!/^image\//.test(f.type)) continue;
+            try {
+                const x = await smallJpeg(f);
+                if (x.data.length > MAX_B64) { msg('إحدى الصور كبيرة جداً، جرّب لقطة أوضح بحجم أصغر', true); continue; }
+                shareImgs[kind].push(x);
+            } catch (_) { msg('تعذرت قراءة إحدى الصور', true); }
+        }
+        drawShareImgs();
+    };
+
     window.exShare = async function () {
         const d = db(); const u = uid();
         if (!d || !u) { msg('سجّل الدخول أولاً', true); return; }
@@ -171,11 +226,16 @@
         if (title.length < 3) { msg('اكتب عنواناً للتمرين', true); return; }
         if (statement.length < 15) { msg('اكتب نص التمرين كاملاً', true); return; }
         try {
-            await d.ref('exercises/' + y + '/' + s + '/' + sub).push().set({
+            const payload = {
                 title: title.slice(0, 120), statement: statement.slice(0, 4000), solution: solution.slice(0, 4000),
                 verified: false, source: 'student', createdBy: u, createdAt: ts()
-            });
+            };
+            if (shareImgs.statement.length) payload.statementImages = toObj(shareImgs.statement);
+            if (shareImgs.solution.length) payload.solutionImages = toObj(shareImgs.solution);
+            await d.ref('exercises/' + y + '/' + s + '/' + sub).push().set(payload);
             ['exNewTitle', 'exNewStatement', 'exNewSolution'].forEach(id => { $(id).value = ''; });
+            shareImgs = { statement: [], solution: [] };
+            drawShareImgs();
             msg('تمت مشاركة التمرين ✅ (يظهر بعبارة "لم يُراجع")');
             load();
         } catch (err) { msg('تعذرت المشاركة: ' + ((err && err.code) || 'خطأ'), true); }

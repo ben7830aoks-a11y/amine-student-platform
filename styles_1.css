@@ -1106,3 +1106,9 @@ body.bot-paused .bot-teacher-svg * { animation-play-state: paused !important; }
 .ex-avg { padding: 8px 0; border-bottom: 1px solid var(--c-border); }
 .ex-hrow { display: flex; justify-content: space-between; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--c-border); font-size: 14px; }
 .ex-grade-out { margin-top: 10px; }
+
+/* ==================== صور التمارين ==================== */
+.ex-pic { display: block; max-width: 100%; border-radius: 10px; margin: 8px 0; border: 1px solid var(--c-border); }
+.ex-solpics { margin: 6px 0; }
+.ex-solpics summary { cursor: pointer; color: var(--c-accent); font-weight: 700; font-size: 13px; }
+.ex-tag.mine { background: rgba(167,139,250,0.15); color: #c4b5fd; margin-inline-start: 6px; }
