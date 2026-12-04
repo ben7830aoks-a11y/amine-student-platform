@@ -919,13 +919,41 @@
 
             <div id="section-exams" class="main-section hidden">
                 <div class="ex-wrap">
+                    <div class="ex-tabs">
+                        <button type="button" class="ex-tab active" data-view="list" onclick="exSetView('list')">📚 التمارين</button>
+                        <button type="button" class="ex-tab" data-view="correct" onclick="exSetView('correct')">📷 تصحيح بالصور</button>
+                    </div>
                     <div class="ex-filters">
                         <select id="exYear" class="ex-select" onchange="exLoad()"></select>
                         <select id="exSpec" class="ex-select" onchange="exLoad()"></select>
                         <select id="exSubject" class="ex-select" onchange="exLoad()"></select>
                     </div>
                     <div id="exStatus" class="ex-status"></div>
-                    <div id="exList" class="ex-list"></div>
+
+                    <div id="exViewList">
+                        <div id="exList" class="ex-list"></div>
+                        <details class="ex-add">
+                            <summary>➕ شارك تمرينك مع الطلاب</summary>
+                            <input id="exNewTitle" class="ex-input" maxlength="120" placeholder="عنوان التمرين">
+                            <textarea id="exNewStatement" class="ex-input" rows="5" placeholder="نص التمرين كاملاً"></textarea>
+                            <textarea id="exNewSolution" class="ex-input" rows="3" placeholder="الحل (اختياري)"></textarea>
+                            <button type="button" class="word-tool-btn" onclick="exShare()">مشاركة</button>
+                        </details>
+                    </div>
+
+                    <div id="exViewCorrect" class="hidden">
+                        <div class="ex-panel">
+                            <label class="ex-label">اختر التمرين</label>
+                            <select id="exPickEx" class="ex-select"></select>
+                            <label class="ex-pick">📷 اختر صور حلّك أو التقطها
+                                <input type="file" accept="image/*" capture="environment" multiple hidden onchange="exAddPhotos(this.files); this.value=''">
+                            </label>
+                            <div class="ex-hint">لقطة لكل صفحة، بخط واضح وإضاءة جيدة (حتى 3 صور). الصور الفارغة أو غير المتعلقة بالتمرين تأخذ 0.</div>
+                            <div id="exThumbs" class="ex-thumbs"></div>
+                            <button id="exGradeBtn" type="button" class="ex-grade" onclick="exGrade()" disabled>✔ صحّح بالذكاء الاصطناعي</button>
+                            <div id="exResult" class="ex-grade-out"></div>
+                        </div>
+                    </div>
                 </div>
             </div>
 

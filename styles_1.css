@@ -1086,3 +1086,14 @@ body.bot-paused .bot-teacher-svg * { animation-play-state: paused !important; }
 .ex-grade-out { margin-top: 12px; font-size: 14px; line-height: 1.8; }
 .ex-block { margin: 8px 0; padding: 10px; border-radius: 10px; background: var(--c-card); border: 1px solid var(--c-border); }
 .ex-note { font-size: 12px; color: #fbbf24; margin-top: 8px; }
+
+/* ==================== نافذتا الاختبارات ==================== */
+.ex-tabs { display: flex; gap: 8px; margin-bottom: 12px; }
+.ex-tab { flex: 1; padding: 10px; border-radius: 10px; cursor: pointer; font-weight: 700; font-size: 14px; background: var(--c-surface); color: var(--c-muted); border: 1px solid var(--c-border); }
+.ex-tab.active { color: #fff; background: var(--c-card); border-color: var(--c-accent); }
+.ex-tag { display: inline-block; font-size: 11px; padding: 3px 8px; border-radius: 999px; margin-bottom: 6px; }
+.ex-tag.ok { background: rgba(16,185,129,0.15); color: var(--c-success); }
+.ex-tag.warn { background: rgba(251,191,36,0.15); color: #fbbf24; }
+.ex-label { display: block; font-size: 13px; color: var(--c-muted); margin-bottom: 6px; }
+.ex-block.warn { border-color: #fbbf24; color: #fbbf24; }
+.ex-panel { padding: 14px; border-radius: 14px; background: var(--c-card); border: 1px solid var(--c-border); }
