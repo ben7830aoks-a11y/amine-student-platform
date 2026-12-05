@@ -119,7 +119,7 @@
                 .sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0));
 
             if (!filtered.length) {
-                container.innerHTML = `<div style="font-size:12px; color:#94a3b8; text-align:center; padding:12px;">لا توجد مستندات مطابقة</div>`;
+                container.innerHTML = `<div style="font-size:12px; color:#64748b; text-align:center; padding:12px;">لا توجد مستندات مطابقة</div>`;
                 return;
             }
 
@@ -615,7 +615,7 @@
             const headings = Array.from(editor.querySelectorAll('h1, h2, h3'));
             if (!headings.length) {
                 const empty = document.createElement('div');
-                empty.style.cssText = 'font-size:12px;color:#94a3b8;padding:6px 2px;';
+                empty.style.cssText = 'font-size:12px;color:#64748b;padding:6px 2px;';
                 empty.textContent = 'لا توجد عناوين (H1/H2/H3) بعد — حوّل فقرة إلى عنوان من الشريط الرئيسي.';
                 drawer.appendChild(empty);
                 return;
@@ -718,7 +718,7 @@
             const list = getNoteSnapshotsMap()[String(activeNoteId)] || [];
             if (!list.length) {
                 const empty = document.createElement('div');
-                empty.style.cssText = 'font-size:12px;color:#94a3b8;padding:6px 2px;';
+                empty.style.cssText = 'font-size:12px;color:#64748b;padding:6px 2px;';
                 empty.textContent = 'لا توجد نسخ محفوظة بعد — اضغط "+ حفظ نسخة الآن" قبل التعديلات الكبيرة.';
                 drawer.appendChild(empty);
                 return;
@@ -811,7 +811,7 @@
             if (!window.Platform || !window.Platform.askAi) return;
 
             drawer.classList.remove('hidden');
-            drawer.innerHTML = '<div style="font-size:13px; color:#38bdf8; padding:8px;">⏳ جاري توليد بطاقات المراجعة التفاعلية من ملاحظتك...</div>';
+            drawer.innerHTML = '<div style="font-size:13px; color:#2563eb; padding:8px;">⏳ جاري توليد بطاقات المراجعة التفاعلية من ملاحظتك...</div>';
 
             try {
                 const raw = await window.Platform.askAi(
@@ -877,7 +877,7 @@
 
                 drawCard();
             } catch (err) {
-                drawer.innerHTML = `<div style="font-size:12px; color:#f87171; padding:8px;">⚠️ ${escapeHtml(err.message || 'تعذر توليد البطاقات الآن')}</div>`;
+                drawer.innerHTML = `<div style="font-size:12px; color:#e30b0b; padding:8px;">⚠️ ${escapeHtml(err.message || 'تعذر توليد البطاقات الآن')}</div>`;
             }
         }
 

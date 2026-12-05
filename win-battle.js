@@ -497,8 +497,8 @@ window.renderBattleTeams = function renderBattleTeams() {
                 <span class="player-id-pill">${wbEscapeHtml(p.studentId)}</span>
             </div>
             <div style="display:flex;align-items:center;gap:6px;">
-                <strong style="color:#38bdf8;">${pScore} ن</strong>
-                ${canDel ? `<button type="button" onclick="removeCustomCompetitor('A', ${idx})" style="background:transparent;border:none;color:#f87171;cursor:pointer;font-size:12px;">✕</button>` : ''}
+                <strong style="color:#2563eb;">${pScore} ن</strong>
+                ${canDel ? `<button type="button" onclick="removeCustomCompetitor('A', ${idx})" style="background:transparent;border:none;color:#e30b0b;cursor:pointer;font-size:12px;">✕</button>` : ''}
             </div>
         `;
         listA.appendChild(div);
@@ -516,8 +516,8 @@ window.renderBattleTeams = function renderBattleTeams() {
                 <span class="player-id-pill">${wbEscapeHtml(p.studentId)}</span>
             </div>
             <div style="display:flex;align-items:center;gap:6px;">
-                <strong style="color:#fb7185;">${pScore} ن</strong>
-                ${canDel ? `<button type="button" onclick="removeCustomCompetitor('B', ${idx})" style="background:transparent;border:none;color:#f87171;cursor:pointer;font-size:12px;">✕</button>` : ''}
+                <strong style="color:#e10626;">${pScore} ن</strong>
+                ${canDel ? `<button type="button" onclick="removeCustomCompetitor('B', ${idx})" style="background:transparent;border:none;color:#e30b0b;cursor:pointer;font-size:12px;">✕</button>` : ''}
             </div>
         `;
         listB.appendChild(div);
@@ -706,15 +706,15 @@ window.submitBattleChoice = function submitBattleChoice(choiceIdx, fromRival = f
             if (isCorrect) wbAddTeamPoints(window.battleTeamB, 10);
             if (feedback) {
                 feedback.innerHTML = isCorrect
-                    ? `<span style="color:#10b981;font-weight:bold;">✅ أجاب الخصم بشكل صحيح! (+10 نقاط لفريق Omega)</span>`
-                    : `<span style="color:#f87171;font-weight:bold;">❌ أجاب الخصم بشكل خاطئ. الإجابة الصحيحة هي (${correctInfo.letter}): ${wbEscapeHtml(correctInfo.text)}</span>`;
+                    ? `<span style="color:#0b815a;font-weight:bold;">✅ أجاب الخصم بشكل صحيح! (+10 نقاط لفريق Omega)</span>`
+                    : `<span style="color:#e30b0b;font-weight:bold;">❌ أجاب الخصم بشكل خاطئ. الإجابة الصحيحة هي (${correctInfo.letter}): ${wbEscapeHtml(correctInfo.text)}</span>`;
             }
         } else {
             if (isCorrect) wbAddTeamPoints(window.battleTeamA, 10);
             if (feedback) {
                 feedback.innerHTML = isCorrect
-                    ? `<span style="color:#10b981;font-weight:bold;">✅ إجابة صحيحة! (+10 نقاط لفريق Alpha)</span>`
-                    : `<span style="color:#f87171;font-weight:bold;">❌ إجابة خاطئة! الإجابة الصحيحة هي (${correctInfo.letter}): ${wbEscapeHtml(correctInfo.text)}</span>`;
+                    ? `<span style="color:#0b815a;font-weight:bold;">✅ إجابة صحيحة! (+10 نقاط لفريق Alpha)</span>`
+                    : `<span style="color:#e30b0b;font-weight:bold;">❌ إجابة خاطئة! الإجابة الصحيحة هي (${correctInfo.letter}): ${wbEscapeHtml(correctInfo.text)}</span>`;
             }
         }
     } else if (isCorrect) {
@@ -722,13 +722,13 @@ window.submitBattleChoice = function submitBattleChoice(choiceIdx, fromRival = f
         rivalSuccess = Math.random() < 0.35;
         if (rivalSuccess) wbAddTeamPoints(window.battleTeamB, 10);
         if (feedback) {
-            feedback.innerHTML = `<span style="color:#10b981;font-weight:bold;">✅ إجابة صحيحة! (+10 نقاط لفريق Alpha)</span>`;
+            feedback.innerHTML = `<span style="color:#0b815a;font-weight:bold;">✅ إجابة صحيحة! (+10 نقاط لفريق Alpha)</span>`;
         }
     } else {
         rivalSuccess = Math.random() < 0.75;
         if (rivalSuccess) wbAddTeamPoints(window.battleTeamB, 10);
         if (feedback) {
-            feedback.innerHTML = `<span style="color:#f87171;font-weight:bold;">❌ إجابة خاطئة! الإجابة الصحيحة هي (${correctInfo.letter}): ${wbEscapeHtml(correctInfo.text)}</span>`;
+            feedback.innerHTML = `<span style="color:#e30b0b;font-weight:bold;">❌ إجابة خاطئة! الإجابة الصحيحة هي (${correctInfo.letter}): ${wbEscapeHtml(correctInfo.text)}</span>`;
         }
     }
 
@@ -767,7 +767,7 @@ window.declareCantAnswer = function declareCantAnswer(fromRival = false) {
         const cantText = cantWinner === window.battleTeamA
             ? '🏳️ أعلن الخصم عدم قدرته على الإجابة. (+10 نقاط لفريق Alpha)'
             : '🏳️ أعلنت عدم قدرتك على الإجابة. (+10 نقاط لفريق Omega)';
-        feedback.innerHTML = `<span style="color:#fbbf24;font-weight:bold;">${cantText} — الإجابة الصحيحة: ${wbEscapeHtml(correctInfo.formatted)}</span>`;
+        feedback.innerHTML = `<span style="color:#8e6703;font-weight:bold;">${cantText} — الإجابة الصحيحة: ${wbEscapeHtml(correctInfo.formatted)}</span>`;
     }
 
     window.battleLogs.push({
@@ -801,7 +801,7 @@ window.handleRoundTimeout = function handleRoundTimeout() {
 
     const feedback = document.getElementById('battleRoundFeedback');
     if (feedback) {
-        feedback.innerHTML = `<span style="color:#fbbf24;font-weight:bold;">⏰ انتهى الوقت! ${window.battleLiveRival ? '' : '(+10 نقاط لفريق Omega) '}— الإجابة الصحيحة: ${wbEscapeHtml(correctInfo.formatted)}</span>`;
+        feedback.innerHTML = `<span style="color:#8e6703;font-weight:bold;">⏰ انتهى الوقت! ${window.battleLiveRival ? '' : '(+10 نقاط لفريق Omega) '}— الإجابة الصحيحة: ${wbEscapeHtml(correctInfo.formatted)}</span>`;
     }
 
     window.battleLogs.push({
@@ -845,17 +845,17 @@ window.finishBattle = function finishBattle() {
     if (missedItems.length > 0) {
         missedHtml = `
             <div class="loser-highlight-card">
-                <h4 style="color:#f87171;margin-bottom:8px;font-size:14px;">📌 الأسئلة التي لم تُجب عليها أو أخطأت فيها:</h4>
+                <h4 style="color:#e30b0b;margin-bottom:8px;font-size:14px;">📌 الأسئلة التي لم تُجب عليها أو أخطأت فيها:</h4>
                 ${missedItems.map(m => `
-                    <div style="background:rgba(15,23,42,0.7);padding:10px;border-radius:8px;margin-bottom:8px;font-size:13px;">
+                    <div style="background:rgba(248, 250, 252, 0.7);padding:10px;border-radius:8px;margin-bottom:8px;font-size:13px;">
                         <div><strong>الجولة ${m.round}:</strong> ${wbEscapeHtml(m.question)}</div>
-                        <div style="color:#34d399;margin-top:4px;">✅ الإجابة الصحيحة: ${wbEscapeHtml(m.correctText)}</div>
+                        <div style="color:#1d845f;margin-top:4px;">✅ الإجابة الصحيحة: ${wbEscapeHtml(m.correctText)}</div>
                     </div>
                 `).join('')}
             </div>
         `;
     } else {
-        missedHtml = `<div class="card" style="background:rgba(16,185,129,0.12);border-color:#10b981;margin-top:12px;"><strong style="color:#34d399;">🌟 أداء مثالي! أجبت عن جميع الأسئلة بشكل صحيح.</strong></div>`;
+        missedHtml = `<div class="card" style="background:rgba(16,185,129,0.12);border-color:#10b981;margin-top:12px;"><strong style="color:#1d845f;">🌟 أداء مثالي! أجبت عن جميع الأسئلة بشكل صحيح.</strong></div>`;
     }
 
     const summaryEl = document.getElementById('battleSummaryArea');
@@ -1095,12 +1095,12 @@ window.runNextAiDebateRound = function runNextAiDebateRound() {
         card.innerHTML = `
             <div style="color:var(--accent);font-weight:bold;margin-bottom:6px;">⚔️ الجولة ${r}</div>
             <div style="margin-bottom:8px;">
-                <strong style="color:#38bdf8;">🤖 ${wbEscapeHtml(window.aiBattleState.ai1.name)}:</strong> ${wbEscapeHtml(arg1)}
-                <span style="color:#94a3b8;font-size:11px;">[المرجع: ${wbEscapeHtml(s1)}]</span>
+                <strong style="color:#2563eb;">🤖 ${wbEscapeHtml(window.aiBattleState.ai1.name)}:</strong> ${wbEscapeHtml(arg1)}
+                <span style="color:#64748b;font-size:11px;">[المرجع: ${wbEscapeHtml(s1)}]</span>
             </div>
             <div>
-                <strong style="color:#fbbf24;">🦾 ${wbEscapeHtml(window.aiBattleState.ai2.name)}:</strong> ${wbEscapeHtml(arg2)}
-                <span style="color:#94a3b8;font-size:11px;">[المرجع: ${wbEscapeHtml(s2)}]</span>
+                <strong style="color:#8e6703;">🦾 ${wbEscapeHtml(window.aiBattleState.ai2.name)}:</strong> ${wbEscapeHtml(arg2)}
+                <span style="color:#64748b;font-size:11px;">[المرجع: ${wbEscapeHtml(s2)}]</span>
             </div>
         `;
         feed.appendChild(card);
@@ -1153,7 +1153,7 @@ window.finalizeAiDebateAndGenerateResearch = function finalizeAiDebateAndGenerat
         resBox.innerHTML = `
             <div class="generated-research-card">
                 <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
-                    <h4 style="color:#34d399;margin:0;font-size:16px;">📚 البحث / المصدر المولّد من المعركة</h4>
+                    <h4 style="color:#1d845f;margin:0;font-size:16px;">📚 البحث / المصدر المولّد من المعركة</h4>
                     <div style="display:flex;gap:8px;flex-wrap:wrap;">
                         <button type="button" class="copy-mini-btn" onclick="wbCopyToClipboard(window.generatedBattleResearchText, 'تم نسخ البحث المولّد 📋')">📋 نسخ البحث</button>
                         <button type="button" class="send-to-note-btn" onclick="sendGeneratedResearchToNote()">📝 إرسال إلى الملاحظات</button>

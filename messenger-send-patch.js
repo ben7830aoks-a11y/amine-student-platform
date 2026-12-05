@@ -14,7 +14,7 @@
             pmSend.innerHTML = '✈️';
             pmSend.title = 'إرسال';
             pmSend.className = 'messenger-send-btn';
-            pmSend.style.cssText = 'background: linear-gradient(135deg, #0084ff, #00c6ff); color: #fff; border: none; width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 16px; cursor: pointer; box-shadow: 0 4px 12px rgba(0, 132, 255, 0.4); flex-shrink: 0;';
+            pmSend.style.cssText = 'background: linear-gradient(135deg, #2563eb, #2563eb); color: #fff; border: none; width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 16px; cursor: pointer; box-shadow: 0 4px 12px rgba(37, 99, 235, 0.4); flex-shrink: 0;';
             const row = pmSend.parentElement;
             if (row && row.classList.contains('pm-input-row')) {
                 // Ensure tools (images/mic/notes) and input and pmSend are in correct RTL order
@@ -36,7 +36,7 @@
             grpSend.innerHTML = '✈️';
             grpSend.title = 'إرسال';
             grpSend.className = 'messenger-send-btn';
-            grpSend.style.cssText = 'background: linear-gradient(135deg, #0084ff, #00c6ff); color: #fff; border: none; width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 16px; cursor: pointer; box-shadow: 0 4px 12px rgba(0, 132, 255, 0.4); flex-shrink: 0;';
+            grpSend.style.cssText = 'background: linear-gradient(135deg, #2563eb, #2563eb); color: #fff; border: none; width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 16px; cursor: pointer; box-shadow: 0 4px 12px rgba(37, 99, 235, 0.4); flex-shrink: 0;';
             const row = grpSend.parentElement;
             if (row) {
                 const tools = row.querySelector('.vc-chat-tools');

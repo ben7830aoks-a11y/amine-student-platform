@@ -95,7 +95,7 @@
                     rtdb = firebase.database();
                     if (statusBadge) {
                         statusBadge.textContent = 'Firebase: متصل';
-                        statusBadge.style.color = '#34d399';
+                        statusBadge.style.color = '#1d845f';
                     }
                     syncCurrentStudentToFirebase();
                     attachFirebaseFriendsListener();
@@ -103,7 +103,7 @@
                     console.error(err);
                     if (statusBadge) {
                         statusBadge.textContent = 'Firebase: وضع محلي';
-                        statusBadge.style.color = '#fbbf24';
+                        statusBadge.style.color = '#8e6703';
                     }
                     renderLocalFallbackFriends();
                 }
@@ -249,10 +249,10 @@
                     if (foundBox) {
                         const infoWrap = document.createElement('div');
                         const nameStrong = document.createElement('strong');
-                        nameStrong.style.color = '#fff';
+                        nameStrong.style.color = '#0f172a';
                         nameStrong.textContent = lastFoundFriend.name;
                         const idSpan = document.createElement('span');
-                        idSpan.style.cssText = 'color:#38bdf8; margin-inline-start:8px; font-family:monospace;';
+                        idSpan.style.cssText = 'color:#2563eb; margin-inline-start:8px; font-family:monospace;';
                         idSpan.textContent = '#' + lastFoundFriend.id;
                         infoWrap.append(nameStrong, idSpan);
 
@@ -1541,8 +1541,8 @@ function insertMathFormulaBlock() {
                 if (!box) return;
                 const row = document.createElement("div");
                 row.style.cssText = role === "user"
-                    ? "margin:8px 0; padding:9px 12px; border-radius:8px; background:rgba(37,99,235,0.22); border:1px solid rgba(56,189,248,0.35); color:#f8fafc; font-size:13px;"
-                    : "margin:8px 0; padding:9px 12px; border-radius:8px; background:rgba(15,23,42,0.92); border:1px solid rgba(148,163,184,0.3); color:#e2e8f0; font-size:13px; white-space:pre-wrap;";
+                    ? "margin:8px 0; padding:9px 12px; border-radius:8px; background:rgba(37,99,235,0.22); border:1px solid rgba(37, 99, 235, 0.35); color:#0f172a; font-size:13px;"
+                    : "margin:8px 0; padding:9px 12px; border-radius:8px; background:rgba(248, 250, 252, 0.92); border:1px solid rgba(100, 116, 139, 0.48); color:#0f172a; font-size:13px; white-space:pre-wrap;";
                 const label = document.createElement("strong");
                 label.style.color = role === "user" ? "#38bdf8" : "#34d399";
                 label.textContent = role === "user" ? "أنت: " : "الذكاء الاصطناعي: ";
@@ -2057,14 +2057,14 @@ ${sciCtx}`;
                     const myUid = (window.getCurrentUid ? window.getCurrentUid() : "") || "";
                     active.forEach((m) => {
                         const row = document.createElement("div");
-                        row.style.cssText = "padding:7px 8px; border-bottom:1px solid rgba(148,163,184,0.14); display:flex; justify-content:space-between; align-items:center; gap:8px; font-size:12px;";
+                        row.style.cssText = "padding:7px 8px; border-bottom:1px solid rgba(100, 116, 139, 0.22); display:flex; justify-content:space-between; align-items:center; gap:8px; font-size:12px;";
                         const left = document.createElement("span");
-                        left.style.color = "#f8fafc";
+                        left.style.color = "#0f172a";
                         left.textContent = `🟢 ${m.name} (#${m.id})`;
                         const rightWrap = document.createElement("span");
                         rightWrap.style.cssText = "display:inline-flex; align-items:center; gap:6px;";
                         const right = document.createElement("span");
-                        right.style.color = "#38bdf8";
+                        right.style.color = "#2563eb";
                         right.textContent = m.status;
                         rightWrap.appendChild(right);
                         if (m.uid && m.uid !== myUid && typeof window.openPrivateChatWithFriend === "function") {
@@ -2151,7 +2151,7 @@ ${sciCtx}`;
                         item.className = "chat-msg " + (mine ? "chat-msg-user" : "chat-msg-other");
 
                         const header = document.createElement("div");
-                        header.style.cssText = "display:flex; justify-content:space-between; align-items:center; gap:6px; font-size:11px; color:#38bdf8; font-weight:bold; margin-bottom:3px;";
+                        header.style.cssText = "display:flex; justify-content:space-between; align-items:center; gap:6px; font-size:11px; color:#2563eb; font-weight:bold; margin-bottom:3px;";
                         let tStr = "";
                         if (typeof m.createdAt === "number") {
                             try { tStr = " · " + new Date(m.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }); } catch (_) {}
@@ -3060,7 +3060,7 @@ ${sciCtx}`;
 
                 const infoSpan = document.createElement("span");
                 infoSpan.id = "battleLiveSyncStatus";
-                infoSpan.style.cssText = "font-size:12px; color:#38bdf8; font-weight:bold;";
+                infoSpan.style.cssText = "font-size:12px; color:#2563eb; font-weight:bold;";
                 infoSpan.textContent = "🌐 مزامنة المعركة الحية مفعلة عبر Firebase";
 
                 const controlsWrap = document.createElement("div");
@@ -3070,12 +3070,12 @@ ${sciCtx}`;
                 roomJoinInput.type = "text";
                 roomJoinInput.id = "liveBattleRoomCodeInput";
                 roomJoinInput.placeholder = "كود الغرفة (مثال: ROOM-101)";
-                roomJoinInput.style.cssText = "padding:6px 10px; background:var(--card-bg); color:#fff; border:1px solid var(--border); border-radius:7px; font-size:12px; width:165px;";
+                roomJoinInput.style.cssText = "padding:6px 10px; background:var(--card-bg); color:#0f172a; border:1px solid var(--border); border-radius:7px; font-size:12px; width:165px;";
 
                 const joinBtn = document.createElement("button");
                 joinBtn.type = "button";
                 joinBtn.textContent = "🔗 انضمام للغرفة";
-                joinBtn.style.cssText = "background:#0284c7; color:#fff; border:none; padding:6px 11px; border-radius:7px; cursor:pointer; font-size:12px; font-weight:bold;";
+                joinBtn.style.cssText = "background:#1d4ed8; color:#fff; border:none; padding:6px 11px; border-radius:7px; cursor:pointer; font-size:12px; font-weight:bold;";
                 joinBtn.onclick = async () => {
                     const code = cleanKey(roomJoinInput.value || getCurrentRoomCodeClean(), "ROOM-101");
                     setCurrentRoomUi(code);
@@ -3104,7 +3104,7 @@ ${sciCtx}`;
                 inviteOppInput.type = "text";
                 inviteOppInput.id = "liveBattleInviteIdInput";
                 inviteOppInput.placeholder = "ID الخصم للدعوة (مثال: #2045)";
-                inviteOppInput.style.cssText = "padding:6px 10px; background:var(--card-bg); color:#fff; border:1px solid var(--border); border-radius:7px; font-size:12px; width:165px;";
+                inviteOppInput.style.cssText = "padding:6px 10px; background:var(--card-bg); color:#0f172a; border:1px solid var(--border); border-radius:7px; font-size:12px; width:165px;";
 
                 const inviteBtn = document.createElement("button");
                 inviteBtn.type = "button";
@@ -4071,7 +4071,7 @@ ${sciCtx}`;
 
                     if (!commentsEntries.length) {
                         const noC = document.createElement("div");
-                        noC.style.cssText = "font-size:12px; color:#94a3b8; margin-bottom:8px;";
+                        noC.style.cssText = "font-size:12px; color:#64748b; margin-bottom:8px;";
                         noC.textContent = "لا توجد تعليقات بعد. كن أول من يعلّق!";
                         commentsBox.appendChild(noC);
                     } else {
@@ -4081,7 +4081,7 @@ ${sciCtx}`;
                             cRow.className = "sp-comment-row";
                             const cBody = document.createElement("div");
                             const cAuthor = document.createElement("strong");
-                            cAuthor.style.color = "#38bdf8";
+                            cAuthor.style.color = "#2563eb";
                             cAuthor.textContent = `${c.authorName || "طالب"}: `;
                             const cText = document.createElement("span");
                             cText.textContent = c.text || "";
@@ -4107,7 +4107,7 @@ ${sciCtx}`;
                     const cInput = document.createElement("input");
                     cInput.type = "text";
                     cInput.placeholder = "أضف تعليقاً...";
-                    cInput.style.cssText = "flex:1; padding:8px 10px; background:var(--card-bg); color:#fff; border:1px solid var(--border); border-radius:8px; font-size:12px;";
+                    cInput.style.cssText = "flex:1; padding:8px 10px; background:var(--card-bg); color:#0f172a; border:1px solid var(--border); border-radius:8px; font-size:12px;";
 
                     const cBtn = document.createElement("button");
                     cBtn.type = "button";
@@ -4543,22 +4543,22 @@ ${sciCtx}`;
             if (!box) return;
 
             if (!targetId) {
-                box.style.color = "#fbbf24";
+                box.style.color = "#8e6703";
                 box.textContent = "أدخل ID صحيحاً للبحث (مثال: #2045).";
                 return;
             }
 
-            box.style.color = "#38bdf8";
+            box.style.color = "#2563eb";
             box.textContent = `جاري البحث عن #${targetId}...`;
 
             const found = await findRegisteredUserById(targetId);
             if (!found) {
-                box.style.color = "#f87171";
+                box.style.color = "#e30b0b";
                 box.textContent = `لم يتم العثور على مستخدم مسجل بالـ ID #${targetId}.`;
                 return;
             }
 
-            box.style.color = "#34d399";
+            box.style.color = "#1d845f";
             box.textContent = `تم العثور على: ${found.username} (#${found.id}) ${found.online ? "• متصل" : ""}`;
             const topicInput = document.getElementById("friendTopicInput");
             if (topicInput && !topicInput.value.trim()) {

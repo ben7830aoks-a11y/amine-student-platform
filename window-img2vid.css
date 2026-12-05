@@ -1,16 +1,16 @@
         /* ==================== أنماط تبويب تحويل صور إلى فيديوهات (منظمة ومحدثة) ==================== */
         #subtab-img2vid {
-            --i2v-bg: var(--bg-dark, #0f172a);
-            --i2v-card: var(--bg-card, #1e293b);
-            --i2v-text: var(--text, #f1f5f9);
-            --i2v-muted: var(--text-muted, #94a3b8);
-            --i2v-primary: var(--accent, #3b82f6);
-            --i2v-primary-hover: var(--accent-hover, #2563eb);
+            --i2v-bg: var(--bg-dark, #f8fafc);
+            --i2v-card: var(--bg-card, #ffffff);
+            --i2v-text: var(--text, #0f172a);
+            --i2v-muted: var(--text-muted, #64748b);
+            --i2v-primary: var(--accent, #2563eb);
+            --i2v-primary-hover: var(--accent-hover, #1d4ed8);
             --i2v-success: var(--success, #10b981);
             --i2v-danger: var(--danger, #ef4444);
-            --i2v-border: var(--border, #334155);
+            --i2v-border: var(--border, #e2e8f0);
             --i2v-radius: 14px;
-            --i2v-shadow: 0 6px 24px rgba(15, 23, 42, 0.25);
+            --i2v-shadow: 0 6px 24px rgba(15, 23, 42, 0.08);
             color: var(--i2v-text);
             line-height: 1.6;
         }
@@ -223,7 +223,7 @@
             height: 105px;
             object-fit: cover;
             border-radius: 8px;
-            background: #020617;
+            background: #f1f5f9;
             border: 1px solid var(--i2v-border);
         }
         #subtab-img2vid .slide-title,
@@ -264,7 +264,7 @@
             cursor: not-allowed;
         }
         #subtab-img2vid .icon-btn.danger {
-            color: #f87171;
+            color: #e30b0b;
             border-color: rgba(239, 68, 68, 0.45);
         }
         #subtab-img2vid .summary-bar,
@@ -337,7 +337,7 @@
         #subtab-img2vid .btn-reset-video {
             background: transparent;
             border: 1px solid rgba(239, 68, 68, 0.5);
-            color: #f87171;
+            color: #e30b0b;
         }
         #subtab-img2vid .btn-reset-video:hover:not(:disabled) {
             background: rgba(239, 68, 68, 0.14);
@@ -392,12 +392,12 @@
             flex: 1;
         }
         #subtab-img2vid .i2v-btn-accent {
-            background: #0284c7;
-            border-color: #0284c7;
+            background: #1d4ed8;
+            border-color: #2563eb;
             color: #fff;
         }
         #subtab-img2vid .i2v-btn-accent:hover:not(:disabled) {
-            background: #0369a1;
+            background: #1d4ed8;
         }
         #subtab-img2vid .i2v-btn-purple {
             background: #7c3aed;
@@ -438,7 +438,7 @@
         }
         #subtab-img2vid .stage-box,
         #subtab-img2vid .img2vid-stage-box {
-            background: #020617;
+            background: #f1f5f9;
             border: 1px solid var(--i2v-border);
             border-radius: 10px;
             padding: 12px;
@@ -455,7 +455,7 @@
             width: auto;
             height: auto;
             border-radius: 8px;
-            background: #020617;
+            background: #f1f5f9;
             display: block;
         }
         #subtab-img2vid .result-box,

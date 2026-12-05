@@ -4,7 +4,7 @@
     <meta name="google-site-verification" content="8J4vPuxoUkAhgkPq3XwKR-GTLG0kaAPaJ77pH4XcKsw" />
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <meta name="theme-color" content="#3b82f6">
+    <meta name="theme-color" content="#2563eb">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -61,13 +61,13 @@
         <div class="lock-card">
             <div style="font-size:42px; margin-bottom:10px;">🔒</div>
             <h3 style="color:var(--accent); margin-bottom:6px;">الشاشة مقفلة لحماية خصوصيتك</h3>
-            <p style="font-size:12px; color:#94a3b8; margin-bottom:16px;">أدخل رمز القفل (PIN) أو كلمة مرور حسابك للمتابعة</p>
+            <p style="font-size:12px; color:#64748b; margin-bottom:16px;">أدخل رمز القفل (PIN) أو كلمة مرور حسابك للمتابعة</p>
             <div class="input-group">
                 <label>رمز القفل أو كلمة المرور</label>
                 <input type="password" id="unlockSecretInput" placeholder="••••" onkeypress="if(event.key==='Enter') attemptUnlockScreen()">
             </div>
             <button type="button" class="btn" onclick="attemptUnlockScreen()">🔓 فتح القفل</button>
-            <button type="button" onclick="logout()" style="background:transparent; border:1px solid var(--border); color:#ef4444; padding:9px 14px; border-radius:8px; cursor:pointer; font-size:12px; font-weight:bold; width:100%; margin-top:10px;">تسجيل الخروج بالكامل</button>
+            <button type="button" onclick="logout()" style="background:transparent; border:1px solid var(--border); color:#e21313; padding:9px 14px; border-radius:8px; cursor:pointer; font-size:12px; font-weight:bold; width:100%; margin-top:10px;">تسجيل الخروج بالكامل</button>
         </div>
     </div>
 
@@ -101,7 +101,7 @@
             <button type="button" class="auth-back" onclick="showLandingPage()">← العودة للتعريف</button>
             <div class="logo-icon" id="logoIcon">👨‍🎓</div>
             <h2 id="loginHeaderTitle">منصة الطالب الذكية</h2>
-            <p id="loginSubTitle" style="color:#94a3b8; font-size:13px; margin: 5px 0 20px;">الآلة الحاسبة المتقدمة والرسوم البيانية</p>
+            <p id="loginSubTitle" style="color:#64748b; font-size:13px; margin: 5px 0 20px;">الآلة الحاسبة المتقدمة والرسوم البيانية</p>
 
             <form id="loginForm" onsubmit="handleAuth(event, 'login')">
                 <div class="input-group">
@@ -114,7 +114,7 @@
                 </div>
                 <button type="submit" class="btn" id="btnLoginBtn">دخول المنصة</button>
                 <button type="button" class="install-pwa-btn" style="margin-top:10px;" onclick="triggerPwaInstall()">📲 تثبيت التطبيق على الهاتف</button>
-                <p style="margin-top:15px; font-size:13px; color:#94a3b8;">
+                <p style="margin-top:15px; font-size:13px; color:#64748b;">
                     <span id="noAccountText">ليس لديك حساب؟</span> <a href="#" style="color:var(--accent);" id="linkToggleReg" onclick="toggleAuthMode('register')">إنشاء حساب جديد</a>
                 </p>
             </form>
@@ -144,7 +144,7 @@
                     </div>
                 </div>
                 <button type="submit" class="btn" id="btnRegisterBtn">حفظ وتسجيل الدخول</button>
-                <p style="margin-top:15px; font-size:13px; color:#94a3b8;">
+                <p style="margin-top:15px; font-size:13px; color:#64748b;">
                     <span id="hasAccountText">لديك حساب بالفعل؟</span> <a href="#" style="color:var(--accent);" id="linkToggleLogin" onclick="toggleAuthMode('login')">تسجيل الدخول</a>
                 </p>
             </form>
@@ -185,11 +185,11 @@
                 <div class="nav-group-items hidden">
                     <button class="nav-btn" id="navProfile" onclick="openProfileWindow(this)">👤 الملف الشخصي</button>
                 <button type="button" class="nav-btn" id="botVisibilityNavBtn" onclick="toggleBotVisibility()" style="color:var(--accent);">🤖 إخفاء/إظهار الروبوت</button>
-                <button type="button" class="nav-btn" onclick="lockScreenNow()" style="color:#fbbf24;">🔒 قفل الشاشة</button>
-                <button type="button" class="nav-btn" onclick="openBackupModal()" style="color:#34d399;">💾 نسخة احتياطية</button>
-                <button type="button" class="nav-btn" onclick="openGuideModal()" style="color:#fbbf24;">🧭 دليل الطالب</button>
-                <button type="button" class="nav-btn" onclick="openPrivacySecurityModal()" style="color:#38bdf8;">🛡️ الخصوصية والأمان</button>
-                <button class="nav-btn" id="btnLogout" onclick="logout()" style="color:#ef4444; margin-top:auto;">🚪 خروج</button>
+                <button type="button" class="nav-btn" onclick="lockScreenNow()" style="color:#8e6703;">🔒 قفل الشاشة</button>
+                <button type="button" class="nav-btn" onclick="openBackupModal()" style="color:#1d845f;">💾 نسخة احتياطية</button>
+                <button type="button" class="nav-btn" onclick="openGuideModal()" style="color:#8e6703;">🧭 دليل الطالب</button>
+                <button type="button" class="nav-btn" onclick="openPrivacySecurityModal()" style="color:#2563eb;">🛡️ الخصوصية والأمان</button>
+                <button class="nav-btn" id="btnLogout" onclick="logout()" style="color:#e21313; margin-top:auto;">🚪 خروج</button>
                 </div>
             </div>
                 <h3 id="navUsername" class="sensitive-content" style="font-size:15px; margin-top:3px;">أمين</h3>
@@ -218,7 +218,7 @@
 
         <main class="main-area">
             <div id="incomingInviteBanner" class="incoming-invite-banner hidden">
-                <div id="incomingInviteText" style="font-size:13px; color:#f3e8ff; font-weight:bold;">📩 وصلتك دعوة انضمام</div>
+                <div id="incomingInviteText" style="font-size:13px; color:#0f172a; font-weight:bold;">📩 وصلتك دعوة انضمام</div>
                 <div style="display:flex; gap:8px;">
                     <button type="button" onclick="acceptIncomingInvite()" style="background:#10b981; color:#fff; border:none; padding:7px 14px; border-radius:8px; cursor:pointer; font-size:12px; font-weight:bold;">✅ قبول الدعوة</button>
                     <button type="button" onclick="declineIncomingInvite()" style="background:#ef4444; color:#fff; border:none; padding:7px 12px; border-radius:8px; cursor:pointer; font-size:12px; font-weight:bold;">✕ رفض</button>
@@ -235,10 +235,10 @@
                     </div>
                 </div>
                 <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
-                    <button type="button" onclick="triggerPwaInstall()" class="copy-mini-btn" style="border-color:#10b981; color:#34d399;">📲 تثبيت</button>
+                    <button type="button" onclick="triggerPwaInstall()" class="copy-mini-btn" style="border-color:#10b981; color:#0f172a;">📲 تثبيت</button>
                     <button type="button" onclick="togglePrivacyMask()" id="topPrivacyMaskBtn" class="copy-mini-btn">🙈 إخفاء المحتوى</button>
                     <button type="button" onclick="copyTextToClipboard(currentUser ? currentUser.id : '#1001', 'تم نسخ معرّفك ID')" class="copy-mini-btn">📋 نسخ الـ ID</button>
-                    <button type="button" onclick="dismissWelcomeBanner()" style="background:transparent; border:1px solid var(--border); color:#cbd5e1; padding:6px 10px; border-radius:7px; cursor:pointer; font-size:12px;">إخفاء ✕</button>
+                    <button type="button" onclick="dismissWelcomeBanner()" style="background:transparent; border:1px solid var(--border); color:#334155; padding:6px 10px; border-radius:7px; cursor:pointer; font-size:12px;">إخفاء ✕</button>
                 </div>
             </div>
 
@@ -257,7 +257,7 @@
                     <div class="card" style="text-align: center;">
                         <h3 id="calcCardTitle">🔢 الآلة الحاسبة العلمية والمتقدمة</h3>
                         <div class="calc-container">
-                            <input type="text" id="calcScreen" readonly style="width:100%; padding:12px; font-size:20px; text-align:left; background:var(--card-bg); color:#fff; border:1px solid var(--border); border-radius:8px; margin-bottom:8px;">
+                            <input type="text" id="calcScreen" readonly style="width:100%; padding:12px; font-size:20px; text-align:left; background:var(--card-bg); color:#0f172a; border:1px solid var(--border); border-radius:8px; margin-bottom:8px;">
                             <button class="calc-btn" id="toggleAdvBtn" onclick="toggleAdvancedMenu()" style="width:100%; margin-bottom:8px; background:var(--card-bg); border-color:var(--accent); color:var(--accent); font-size:13px;">
                                 🔽 الرموز الرياضية والمتغيرات (π, e, x, y, √)
                             </button>
@@ -311,14 +311,14 @@
                         <div id="gpaPanel" class="hidden" style="margin-top:20px; text-align:right; background:var(--bg-dark); padding:15px; border-radius:8px; border:1px solid var(--border);">
                             <h4 id="gpaPanelTitle" style="color:var(--accent); margin-bottom:10px;">إدخال مواد المعدل الجامعي</h4>
                             <div class="row-flex">
-                                <input type="text" id="gpaSubj" placeholder="المادة" style="flex:1; padding:10px; background:var(--card-bg); color:#fff; border:1px solid var(--border); border-radius:6px;">
-                                <input type="number" id="gpaGrade" step="0.01" min="0" max="20" placeholder="العلامة (/20)" style="width:110px; padding:10px; background:var(--card-bg); color:#fff; border:1px solid var(--border); border-radius:6px;">
-                                <input type="number" id="gpaCoeff" step="1" min="1" placeholder="المعامل" style="width:90px; padding:10px; background:var(--card-bg); color:#fff; border:1px solid var(--border); border-radius:6px;">
+                                <input type="text" id="gpaSubj" placeholder="المادة" style="flex:1; padding:10px; background:var(--card-bg); color:#0f172a; border:1px solid var(--border); border-radius:6px;">
+                                <input type="number" id="gpaGrade" step="0.01" min="0" max="20" placeholder="العلامة (/20)" style="width:110px; padding:10px; background:var(--card-bg); color:#0f172a; border:1px solid var(--border); border-radius:6px;">
+                                <input type="number" id="gpaCoeff" step="1" min="1" placeholder="المعامل" style="width:90px; padding:10px; background:var(--card-bg); color:#0f172a; border:1px solid var(--border); border-radius:6px;">
                                 <button class="btn" id="gpaAddBtn" onclick="addGpaItem()" style="width:auto;">إضافة</button>
                             </div>
                             <div id="gpaList" class="sensitive-content" style="max-height: 150px; overflow-y: auto;"></div>
                             <div style="display:flex; justify-content:center; align-items:center; gap:12px; flex-wrap:wrap; margin-top:10px;">
-                                <h4 id="gpaResult" class="sensitive-content" style="color:#10b981; margin:0; text-align:center;">المعدل التراكمي: 0.00 / 20</h4>
+                                <h4 id="gpaResult" class="sensitive-content" style="color:#0b815a; margin:0; text-align:center;">المعدل التراكمي: 0.00 / 20</h4>
                                 <button type="button" class="send-to-note-btn" onclick="sendGpaToNote()">📝 إرسال المعدل لملاحظة</button>
                             </div>
                         </div>
@@ -326,10 +326,10 @@
 
                     <div class="card">
                         <h3 id="graphCardTitle">📈 رسم المنحنيات الرياضية (دالة f(x))</h3>
-                        <p id="graphHintText" style="font-size: 13px; color: #94a3b8; margin-bottom: 12px;">أدخل دالة بدلالة x (مثال: `x * x` أو `sin(x)`):</p>
+                        <p id="graphHintText" style="font-size: 13px; color: #64748b; margin-bottom: 12px;">أدخل دالة بدلالة x (مثال: `x * x` أو `sin(x)`):</p>
                         <div class="row-flex">
-                            <input type="text" id="funcInput" value="x * x" placeholder="أدخل الدالة f(x)..." style="flex:1; padding:12px; background:var(--bg-dark); border:1px solid var(--border); color:#fff; border-radius:8px; font-size:15px; direction:ltr; text-align:left;" oninput="notifyWatcherActivity('graph')">
-                            <button class="btn" id="drawGraphBtn" onclick="drawGraph()" style="width:auto; background:var(--accent); color:#0f172a;">رسم المنحنى</button>
+                            <input type="text" id="funcInput" value="x * x" placeholder="أدخل الدالة f(x)..." style="flex:1; padding:12px; background:var(--bg-dark); border:1px solid var(--border); color:#0f172a; border-radius:8px; font-size:15px; direction:ltr; text-align:left;" oninput="notifyWatcherActivity('graph')">
+                            <button class="btn" id="drawGraphBtn" onclick="drawGraph()" style="width:auto; background:var(--accent); color:#ffffff;">رسم المنحنى</button>
                             <button type="button" class="send-to-note-btn" onclick="sendFunctionToNote()">📝 إرسال إلى ملاحظة</button>
                         </div>
                         <div style="background: var(--bg-dark); padding: 15px; border-radius: 12px; border: 1px solid var(--border); position: relative; height: 350px;">
@@ -343,7 +343,7 @@
                     <div class="card" style="padding:14px;">
                         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
                             <h3 id="noteCardTitle" style="margin:0;">📝 محرر المستندات والملاحظات (Word Studio)</h3>
-                            <span style="font-size:12px; color:#94a3b8;">💡 تحكم بأبعاد الصورة مباشرة من <strong>اليمين واليسار</strong> (20%–100%) — أو أضف معادلة <strong>∑ LaTeX</strong></span>
+                            <span style="font-size:12px; color:#64748b;">💡 تحكم بأبعاد الصورة مباشرة من <strong>اليمين واليسار</strong> (20%–100%) — أو أضف معادلة <strong>∑ LaTeX</strong></span>
                         </div>
                         <div class="notes-grid">
                             <div class="note-sidebar-panel">
@@ -410,10 +410,10 @@
                                     </div>
                                     <div style="position:relative; padding-bottom:4px;">
                                         <button type="button" onmousedown="event.preventDefault()" onclick="toggleNoteTranslateMenu()" class="word-tool-btn" style="background:var(--primary); color:#fff; border-color:var(--accent);">🌐 ترجمة المحدد</button>
-                                        <div id="noteTranslateMenu" style="position:absolute; top:34px; left:0; background:#1e293b; border:1px solid var(--border); border-radius:6px; display:none; z-index:40; box-shadow:0 4px 12px rgba(0,0,0,0.45); min-width:145px;">
-                                            <button type="button" onmousedown="event.preventDefault()" onclick="translateSelectedText('ar')" style="width:100%; background:transparent; border:none; color:#fff; padding:8px; text-align:right; cursor:pointer; border-bottom:1px solid var(--border);">إلى العربية (AR)</button>
-                                            <button type="button" onmousedown="event.preventDefault()" onclick="translateSelectedText('fr')" style="width:100%; background:transparent; border:none; color:#fff; padding:8px; text-align:right; cursor:pointer; border-bottom:1px solid var(--border);">إلى الفرنسية (FR)</button>
-                                            <button type="button" onmousedown="event.preventDefault()" onclick="translateSelectedText('en')" style="width:100%; background:transparent; border:none; color:#fff; padding:8px; text-align:right; cursor:pointer;">إلى الإنجليزية (EN)</button>
+                                        <div id="noteTranslateMenu" style="position:absolute; top:34px; left:0; background:#ffffff; border:1px solid var(--border); border-radius:6px; display:none; z-index:40; box-shadow:0 4px 12px rgba(15, 23, 42, 0.16); min-width:145px;">
+                                            <button type="button" onmousedown="event.preventDefault()" onclick="translateSelectedText('ar')" style="width:100%; background:transparent; border:none; color:#0f172a; padding:8px; text-align:right; cursor:pointer; border-bottom:1px solid var(--border);">إلى العربية (AR)</button>
+                                            <button type="button" onmousedown="event.preventDefault()" onclick="translateSelectedText('fr')" style="width:100%; background:transparent; border:none; color:#0f172a; padding:8px; text-align:right; cursor:pointer; border-bottom:1px solid var(--border);">إلى الفرنسية (FR)</button>
+                                            <button type="button" onmousedown="event.preventDefault()" onclick="translateSelectedText('en')" style="width:100%; background:transparent; border:none; color:#0f172a; padding:8px; text-align:right; cursor:pointer;">إلى الإنجليزية (EN)</button>
                                         </div>
                                     </div>
                                 </div>
@@ -452,11 +452,11 @@
                                         <button type="button" class="word-tool-btn" onmousedown="event.preventDefault()" onclick="execWordCmd('strikeThrough')" title="يتوسطه خط"><s>S</s></button>
                                     </div>
                                     <div class="word-tool-group">
-                                        <label title="لون الخط" style="display:inline-flex;align-items:center;gap:2px;font-size:11px;color:#cbd5e1;cursor:pointer;">
+                                        <label title="لون الخط" style="display:inline-flex;align-items:center;gap:2px;font-size:11px;color:#334155;cursor:pointer;">
                                             <span>A</span>
                                             <input type="color" class="word-color-picker" value="#1e293b" onchange="execWordCmd('foreColor', this.value)">
                                         </label>
-                                        <label title="تظليل النص" style="display:inline-flex;align-items:center;gap:2px;font-size:11px;color:#cbd5e1;cursor:pointer;">
+                                        <label title="تظليل النص" style="display:inline-flex;align-items:center;gap:2px;font-size:11px;color:#334155;cursor:pointer;">
                                             <span>🖍️</span>
                                             <input type="color" class="word-color-picker" value="#fef08a" onchange="execWordCmd('hiliteColor', this.value)">
                                         </label>
@@ -501,7 +501,7 @@
 
                                  <div id="wordRibbon-layout" class="word-ribbon-toolbar hidden">
                                      <div class="word-tool-group">
-                                         <span style="font-size:11px;color:#94a3b8;">لون الورقة:</span>
+                                         <span style="font-size:11px;color:#64748b;">لون الورقة:</span>
                                          <button type="button" id="paperBtnWhite" class="word-tool-btn" onclick="setNotePaperTheme('white')">⬜ أبيض</button>
                                          <button type="button" id="paperBtnCream" class="word-tool-btn" onclick="setNotePaperTheme('cream')">🟨 كريمي</button>
                                          <button type="button" id="paperBtnDark" class="word-tool-btn" onclick="setNotePaperTheme('dark')">⬛ ليلي</button>
@@ -528,7 +528,7 @@
                                          <button type="button" class="word-tool-btn" onclick="speakActiveNoteWithTts()">🔊 قراءة صوتية</button>
                                          <button type="button" class="word-tool-btn" onclick="saveNoteSnapshot(true)">📸 حفظ نسخة احتياطية</button>
                                      </div>
-                                     <div id="noteAiInlineStatus" style="font-size:12px; color:#38bdf8; padding:2px 6px;"></div>
+                                     <div id="noteAiInlineStatus" style="font-size:12px; color:#2563eb; padding:2px 6px;"></div>
                                  </div>
 
                                  <div id="noteFindReplaceBar" class="note-find-bar hidden">
@@ -578,7 +578,7 @@
                                 <div class="word-status-bar">
                                     <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
                                         <span id="noteStatsCounter">الكلمات: 0 | الحروف: 0</span>
-                                        <span id="translationStatusMsg" style="color:#10b981; font-weight:bold;"></span>
+                                        <span id="translationStatusMsg" style="color:#0b815a; font-weight:bold;"></span>
                                     </div>
                                     <div style="display:flex; align-items:center; gap:8px;">
                                         <span id="notePageSizeLabel">التكبير: 100%</span>
@@ -599,21 +599,21 @@
                         <h3 id="taskCardTitle">🛠️ ورشة المهام اليومية وإنتاجية المشروع</h3>
                         <div style="background:var(--bg-dark); padding:15px; border-radius:8px; border:1px solid var(--border); margin-bottom:15px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
                             <div>
-                                <span id="taskStatsText" style="font-size:14px; color:#cbd5e1; font-weight:bold;">المهام المنجزة: 0 / 0</span>
-                                <div style="width:200px; height:8px; background:#334155; border-radius:4px; margin-top:6px; overflow:hidden;">
+                                <span id="taskStatsText" style="font-size:14px; color:#334155; font-weight:bold;">المهام المنجزة: 0 / 0</span>
+                                <div style="width:200px; height:8px; background:#e2e8f0; border-radius:4px; margin-top:6px; overflow:hidden;">
                                     <div id="taskProgressBar" style="width:0%; height:100%; background:#10b981; transition: width 0.3s;"></div>
                                 </div>
                             </div>
                             <div style="display:flex; align-items:center; gap:8px; background:var(--card-bg); padding:8px 12px; border-radius:8px; border:1px solid var(--border);">
                                 <span style="font-size:14px; color:var(--accent);">🍅 التركيز: <strong id="pomodoroTimer">25:00</strong></span>
                                 <button onclick="togglePomodoro()" id="pomodoroBtn" style="background:var(--primary); color:#fff; border:none; padding:4px 10px; border-radius:6px; cursor:pointer; font-size:12px; font-weight:bold;">بدء</button>
-                                <button onclick="resetPomodoro()" style="background:#334155; color:#fff; border:none; padding:4px 8px; border-radius:6px; cursor:pointer; font-size:12px;">إعادة</button>
+                                <button onclick="resetPomodoro()" style="background:#e2e8f0; color:#0f172a; border:none; padding:4px 8px; border-radius:6px; cursor:pointer; font-size:12px;">إعادة</button>
                             </div>
                         </div>
 
                         <div class="row-flex" style="align-items:center;">
-                            <input type="text" id="taskInput" placeholder="أضف مهمة جديدة لمشروعك..." style="flex:1; padding:12px; background:var(--bg-dark); border:1px solid var(--border); color:#fff; border-radius:8px; font-size:14px;" onkeypress="if(event.key==='Enter') addTask()">
-                            <select id="taskPriority" style="padding:12px; background:var(--bg-dark); color:#fff; border:1px solid var(--border); border-radius:8px; font-size:13px;">
+                            <input type="text" id="taskInput" placeholder="أضف مهمة جديدة لمشروعك..." style="flex:1; padding:12px; background:var(--bg-dark); border:1px solid var(--border); color:#0f172a; border-radius:8px; font-size:14px;" onkeypress="if(event.key==='Enter') addTask()">
+                            <select id="taskPriority" style="padding:12px; background:var(--bg-dark); color:#0f172a; border:1px solid var(--border); border-radius:8px; font-size:13px;">
                                 <option value="عادي 🟢">عادي 🟢</option>
                                 <option value="متوسط 🟡">متوسط 🟡</option>
                                 <option value="عاجل 🔴">عاجل 🔴</option>
@@ -627,7 +627,7 @@
                                 <div id="taskListPending" style="min-height:150px; max-height:280px; overflow-y:auto;"></div>
                             </div>
                             <div style="background:var(--bg-dark); padding:12px; border-radius:8px; border:1px solid var(--border);">
-                                <h4 style="color:#10b981; font-size:14px; margin-bottom:10px; border-bottom:1px solid var(--border); padding-bottom:6px;">✅ تم الإنجاز</h4>
+                                <h4 style="color:#0b815a; font-size:14px; margin-bottom:10px; border-bottom:1px solid var(--border); padding-bottom:6px;">✅ تم الإنجاز</h4>
                                 <div id="taskListCompleted" style="min-height:150px; max-height:280px; overflow-y:auto;"></div>
                             </div>
                         </div>
@@ -892,7 +892,7 @@
                         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
                             <div>
                                 <h3 style="margin:0 0 4px;">📄 معالجات pdf</h3>
-                                <p style="font-size:13px; color:#94a3b8; margin:0;">أدوات سريعة لإدارة ومعالجة ملفات PDF والصور والملاحظات داخل بناء المشاريع.</p>
+                                <p style="font-size:13px; color:#64748b; margin:0;">أدوات سريعة لإدارة ومعالجة ملفات PDF والصور والملاحظات داخل بناء المشاريع.</p>
                             </div>
                         </div>
 
@@ -900,22 +900,22 @@
                             <div class="pdf-tool-card">
                                 <h4>🔗 دمج / فحص ملفات PDF</h4>
                                 <p>اختر ملف PDF واحداً أو أكثر لفحص عدد الصفحات وترتيب الملفات وتجهيزها للمشروع.</p>
-                                <input type="file" id="pdfMergeFilesInput" accept="application/pdf,.pdf" multiple style="font-size:12px; color:#e2e8f0;">
+                                <input type="file" id="pdfMergeFilesInput" accept="application/pdf,.pdf" multiple style="font-size:12px; color:#0f172a;">
                                 <button type="button" class="btn" onclick="inspectSelectedPdfs()" style="padding:8px 12px; font-size:12px;">فحص وتجهيز الملفات</button>
                             </div>
 
                             <div class="pdf-tool-card">
                                 <h4>✂️ تقسيم / استخراج نطاق صفحات</h4>
                                 <p>حدد نطاق الصفحات المطلوب (مثال: 1-3 أو 2,4) واستخرج ملخص التحديد لمشروعك.</p>
-                                <input type="file" id="pdfSplitFileInput" accept="application/pdf,.pdf" style="font-size:12px; color:#e2e8f0;">
-                                <input type="text" id="pdfPageRangeInput" placeholder="مثال: 1-3" style="padding:8px 10px; background:var(--card-bg); color:#fff; border:1px solid var(--border); border-radius:8px; font-size:12px;">
-                                <button type="button" class="btn" onclick="preparePdfSplitRange()" style="padding:8px 12px; font-size:12px; background:#0284c7;">تحديد الصفحات</button>
+                                <input type="file" id="pdfSplitFileInput" accept="application/pdf,.pdf" style="font-size:12px; color:#0f172a;">
+                                <input type="text" id="pdfPageRangeInput" placeholder="مثال: 1-3" style="padding:8px 10px; background:var(--card-bg); color:#0f172a; border:1px solid var(--border); border-radius:8px; font-size:12px;">
+                                <button type="button" class="btn" onclick="preparePdfSplitRange()" style="padding:8px 12px; font-size:12px; background:#1d4ed8;">تحديد الصفحات</button>
                             </div>
 
                             <div class="pdf-tool-card">
                                 <h4>🖼️ تحويل صور إلى صفحة للطباعة / PDF</h4>
                                 <p>اختر صوراً لتجميعها في صفحة جاهزة للطباعة أو الحفظ كـ PDF عبر المتصفح.</p>
-                                <input type="file" id="pdfImagesToSheetInput" accept="image/*" multiple style="font-size:12px; color:#e2e8f0;">
+                                <input type="file" id="pdfImagesToSheetInput" accept="image/*" multiple style="font-size:12px; color:#0f172a;">
                                 <button type="button" class="btn" onclick="buildPrintableImagesPdfView()" style="padding:8px 12px; font-size:12px; background:#10b981;">توليد صفحة PDF للطباعة</button>
                             </div>
 
@@ -1008,7 +1008,7 @@
                             <button type="button" class="word-tool-btn" onclick="ar2CreateRoom()">➕ إنشاء غرفة</button>
                             <button type="button" id="ar2CopyCodeBtn" class="word-tool-btn hidden" onclick="ar2CopyRoomCode()">📋 نسخ الكود</button>
                             <button type="button" id="ar2SwitchTeamBtn" class="word-tool-btn hidden" onclick="ar2SwitchTeam()">🔄 تبديل الفريق</button>
-                            <button type="button" id="ar2LeaveBtn" class="word-tool-btn hidden" onclick="ar2LeaveRoom()" style="color:#fca5a5;">🚪 مغادرة</button>
+                            <button type="button" id="ar2LeaveBtn" class="word-tool-btn hidden" onclick="ar2LeaveRoom()" style="color:#e20808;">🚪 مغادرة</button>
                         </div>
 
                         <div class="ar2-row">
@@ -1084,7 +1084,7 @@
 
                         <div id="ar2LiveChatBox" class="ar2-chat-mini hidden">
                             <div class="ar2-react-bar">
-                                <span style="font-size:12px;color:#94a3b8;">تفاعل سريع:</span>
+                                <span style="font-size:12px;color:#64748b;">تفاعل سريع:</span>
                                 <button type="button" class="ar2-react-btn" onclick="ar2SendReaction('🔥')">🔥</button>
                                 <button type="button" class="ar2-react-btn" onclick="ar2SendReaction('👏')">👏</button>
                                 <button type="button" class="ar2-react-btn" onclick="ar2SendReaction('⚡')">⚡</button>
@@ -1209,7 +1209,7 @@
                     <div class="sp-header-row">
                         <div>
                             <h3 id="sharingTitle" style="font-size: 20px; color: var(--accent); margin-bottom: 4px;">🤝 مجتمع مشاركة مشاريع الطلاب</h3>
-                            <p id="sharingDesc" style="color: #94a3b8; font-size: 13px; margin: 0; line-height: 1.6;">استعرض مشاريع زملائك مع الصور والأكواد، استخدم الفلاتر للوصول السريع، وتفاعل بالتعليقات والإعجابات.</p>
+                            <p id="sharingDesc" style="color: #64748b; font-size: 13px; margin: 0; line-height: 1.6;">استعرض مشاريع زملائك مع الصور والأكواد، استخدم الفلاتر للوصول السريع، وتفاعل بالتعليقات والإعجابات.</p>
                         </div>
                         <button type="button" class="btn" onclick="openShareModal()" style="width:auto; background:#10b981; font-size:13px; padding:10px 16px;">🚀 نشر مشروع جديد</button>
                     </div>
@@ -1240,11 +1240,11 @@
                     <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:15px;">
                         <div>
                             <h3 id="studyRoomTitle" style="margin-bottom:4px;">👥 غرفة المذاكرة المباشرة والتعاون</h3>
-                            <p style="font-size:13px; color:#94a3b8;">ادرس مع زملائك، ابحث بالـ ID وأرسل دعوات أو شارك رابط الدعوة.</p>
+                            <p style="font-size:13px; color:#64748b;">ادرس مع زملائك، ابحث بالـ ID وأرسل دعوات أو شارك رابط الدعوة.</p>
                         </div>
                         <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
                             <button type="button" class="add-friend-btn" onclick="openAddFriendModal()">➕ إضافة / دعوة بالـ ID</button>
-                            <div id="studyActiveCountBadge" style="background:var(--bg-dark); padding:8px 14px; border-radius:8px; border:1px solid #10b981; color:#10b981; font-size:13px; font-weight:bold;">
+                            <div id="studyActiveCountBadge" style="background:var(--bg-dark); padding:8px 14px; border-radius:8px; border:1px solid #10b981; color:#0b815a; font-size:13px; font-weight:bold;">
                                 🟢 3 طلاب نشطون الآن
                             </div>
                         </div>
@@ -1253,11 +1253,11 @@
                     <div class="ff-id-hub-card" id="ffFirebaseFriendCard">
                         <div class="ff-id-hub-row">
                             <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                                <span style="font-size:13px; font-weight:bold; color:#38bdf8;">🎮 نظام الأصدقاء بالـ ID:</span>
+                                <span style="font-size:13px; font-weight:bold; color:#2563eb;">🎮 نظام الأصدقاء بالـ ID:</span>
                                 <span class="ff-id-code-pill" id="ffMyIdBadge">ID: #1001</span>
                                 <button type="button" class="copy-mini-btn" onclick="ffCopyMyPlayerId()">📋 نسخ الـ ID</button>
                             </div>
-                            <span id="ffFirebaseSyncStatus" style="font-size:11px; color:#94a3b8;">Firebase: جاهز</span>
+                            <span id="ffFirebaseSyncStatus" style="font-size:11px; color:#64748b;">Firebase: جاهز</span>
                         </div>
 
                         <div class="ff-search-bar">
@@ -1265,11 +1265,11 @@
                             <button type="button" class="add-friend-btn" onclick="ffSearchAndPreviewFriend()">🔍 بحث بالـ ID</button>
                         </div>
 
-                        <div id="ffSearchFeedback" style="font-size:12px; color:#94a3b8; margin-top:6px;"></div>
+                        <div id="ffSearchFeedback" style="font-size:12px; color:#64748b; margin-top:6px;"></div>
                         <div id="ffFoundFriendBox" class="ff-found-card hidden"></div>
 
                         <div style="margin-top:8px;">
-                            <span style="font-size:11px; color:#94a3b8;">👥 قائمة أصدقائي (<span id="ffFriendsCountLabel">0</span>):</span>
+                            <span style="font-size:11px; color:#64748b;">👥 قائمة أصدقائي (<span id="ffFriendsCountLabel">0</span>):</span>
                             <div id="ffFriendsChipsContainer" class="ff-friends-chips">
                                 <span class="ff-friend-chip">لا يوجد أصدقاء مضافون بعد</span>
                             </div>
@@ -1281,15 +1281,15 @@
                             <div style="font-size:28px;">🍅</div>
                             <div>
                                 <div style="display:flex; align-items:center; gap:8px;">
-                                    <span style="font-size:13px; color:#cbd5e1; font-weight:bold;">مؤقت بومودورو غرفة المذاكرة</span>
-                                    <span id="studyPomoModeBadge" style="background:rgba(56,189,248,0.15); color:var(--accent); border:1px solid var(--accent); padding:2px 8px; border-radius:12px; font-size:11px; font-weight:bold;">🎯 وقت التركيز</span>
+                                    <span style="font-size:13px; color:#334155; font-weight:bold;">مؤقت بومودورو غرفة المذاكرة</span>
+                                    <span id="studyPomoModeBadge" style="background:rgba(37, 99, 235, 0.15); color:var(--accent); border:1px solid var(--accent); padding:2px 8px; border-radius:12px; font-size:11px; font-weight:bold;">🎯 وقت التركيز</span>
                                 </div>
-                                <div id="studyPomodoroTimer" style="font-size:26px; font-weight:bold; color:#fff; font-family:monospace; letter-spacing:1px; margin-top:2px;">25:00</div>
+                                <div id="studyPomodoroTimer" style="font-size:26px; font-weight:bold; color:#0f172a; font-family:monospace; letter-spacing:1px; margin-top:2px;">25:00</div>
                             </div>
                         </div>
                         <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
                             <button id="studyPomoToggleBtn" class="study-pomo-btn" onclick="toggleStudyPomodoro()" style="background:var(--primary);">▶️ بدء</button>
-                            <button class="study-pomo-btn" onclick="setStudyPomodoroMode('focus')" style="background:#334155;">🔄 إعادة ضبط (25د)</button>
+                            <button class="study-pomo-btn" onclick="setStudyPomodoroMode('focus')" style="background:#e2e8f0;">🔄 إعادة ضبط (25د)</button>
                             <button class="study-pomo-btn" onclick="setStudyPomodoroMode('break')" style="background:#10b981;">☕ استراحة قصيرة (5د)</button>
                         </div>
                     </div>
@@ -1302,8 +1302,8 @@
                             </div>
                             <div id="onlineStudentsList"></div>
                             <div style="margin-top:15px; padding-top:12px; border-top:1px solid var(--border);">
-                                <span style="font-size:12px; color:#94a3b8; display:block; margin-bottom:6px;">حالتك الدراسية:</span>
-                                <select id="myStudyStatus" onchange="announceStudyStatus()" style="width:100%; padding:8px; background:var(--card-bg); color:#fff; border:1px solid var(--border); border-radius:6px; font-size:12px;">
+                                <span style="font-size:12px; color:#64748b; display:block; margin-bottom:6px;">حالتك الدراسية:</span>
+                                <select id="myStudyStatus" onchange="announceStudyStatus()" style="width:100%; padding:8px; background:var(--card-bg); color:#0f172a; border:1px solid var(--border); border-radius:6px; font-size:12px;">
                                     <option value="أراجع المحاضرات 📚">أراجع المحاضرات 📚</option>
                                     <option value="أعمل على مشروع البرمجة 💻">أعمل على مشروع البرمجة 💻</option>
                                     <option value="أحل تمارين الرياضيات 📐">أحل تمارين الرياضيات 📐</option>
@@ -1315,7 +1315,7 @@
                         <div>
                             <div id="studyChatMessages" class="chat-box-messages"></div>
                             <div class="row-flex" style="margin-bottom:0;">
-                                <input type="text" id="studyChatInput" placeholder="اكتب رسالة أو سؤالاً لزملائك في الغرفة..." style="flex:1; padding:12px; background:var(--bg-dark); border:1px solid var(--border); color:#fff; border-radius:8px; font-size:14px;" onkeypress="if(event.key==='Enter') sendStudyMessage()">
+                                <input type="text" id="studyChatInput" placeholder="اكتب رسالة أو سؤالاً لزملائك في الغرفة..." style="flex:1; padding:12px; background:var(--bg-dark); border:1px solid var(--border); color:#0f172a; border-radius:8px; font-size:14px;" onkeypress="if(event.key==='Enter') sendStudyMessage()">
                                 <button class="btn" onclick="sendStudyMessage()" style="width:auto;">إرسال 📤</button>
                             </div>
                         </div>
@@ -1327,23 +1327,23 @@
             <div id="section-aiAssistant" class="main-section hidden">
                 <div class="card">
                     <h3 id="aiTitle">🤖 المساعد الأكاديمي الذكي AI</h3>
-                    <p style="font-size:13px; color:#94a3b8; margin-bottom:10px;">اسألني عن ملاحظاتك، مهامك، معدلك، أو علّمني معلومة جديدة وسأتذكرها دائماً!</p>
+                    <p style="font-size:13px; color:#64748b; margin-bottom:10px;">اسألني عن ملاحظاتك، مهامك، معدلك، أو علّمني معلومة جديدة وسأتذكرها دائماً!</p>
 
                     <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px; align-items:center;">
                         <button type="button" class="copy-mini-btn" onclick="aiSummarizeActiveNote()">📝 لخّص ملاحظتي الحالية</button>
                         <button type="button" class="copy-mini-btn" onclick="aiExtractKeyPoints()">🎯 استخرج النقاط الرئيسية</button>
                         <button type="button" class="copy-mini-btn" onclick="aiGenerateQuizFromNotes()">❓ اختبرني من ملاحظاتي</button>
                         <button type="button" class="copy-mini-btn" onclick="aiReviewTasksAndGpa()">📊 حلل مهامي ومعدلي</button>
-                        <button type="button" class="copy-mini-btn" style="border-color:#a78bfa; color:#c4b5fd;" onclick="toggleAiMemoryDrawer()">🧠 ذاكرة AI (<span id="aiMemoryCountBadge">0</span>)</button>
+                        <button type="button" class="copy-mini-btn" style="border-color:#a78bfa; color:#0f172a;" onclick="toggleAiMemoryDrawer()">🧠 ذاكرة AI (<span id="aiMemoryCountBadge">0</span>)</button>
                     </div>
 
                     <div id="aiMemoryDrawer" class="ai-lab-box hidden" style="margin-top:0; margin-bottom:12px; border-color:#a78bfa;">
                         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; flex-wrap:wrap; gap:6px;">
-                            <strong style="color:#c4b5fd; font-size:13px;">🧠 المعلومات التي علّمتها للذكاء الاصطناعي (يحفظها ويعتمد عليها في ردوده)</strong>
+                            <strong style="color:#7552fa; font-size:13px;">🧠 المعلومات التي علّمتها للذكاء الاصطناعي (يحفظها ويعتمد عليها في ردوده)</strong>
                             <button type="button" onclick="clearAiMemoryBank()" style="background:#ef4444; color:#fff; border:none; padding:4px 9px; border-radius:6px; cursor:pointer; font-size:11px;">مسح الذاكرة</button>
                         </div>
                         <div style="display:flex; gap:6px; margin-bottom:8px;">
-                            <input type="text" id="aiDirectFactInput" placeholder="أعطِه معلومة ليحفظها (مثال: تخصصي إعلام آلي / الامتحان يوم الأحد)..." style="flex:1; padding:8px 10px; background:var(--card-bg); color:#fff; border:1px solid var(--border); border-radius:7px; font-size:12px;" onkeypress="if(event.key==='Enter') saveDirectFactToAiMemory()">
+                            <input type="text" id="aiDirectFactInput" placeholder="أعطِه معلومة ليحفظها (مثال: تخصصي إعلام آلي / الامتحان يوم الأحد)..." style="flex:1; padding:8px 10px; background:var(--card-bg); color:#0f172a; border:1px solid var(--border); border-radius:7px; font-size:12px;" onkeypress="if(event.key==='Enter') saveDirectFactToAiMemory()">
                             <button type="button" onclick="saveDirectFactToAiMemory()" style="background:#8b5cf6; color:#fff; border:none; padding:8px 12px; border-radius:7px; cursor:pointer; font-size:12px; font-weight:bold;">💾 حفظ المعلومة</button>
                         </div>
                         <div id="aiMemoryListContainer" style="max-height:130px; overflow-y:auto; font-size:12px;"></div>
@@ -1352,19 +1352,19 @@
                     <div id="aiChatMessages" class="chat-box-messages"></div>
 
                     <div class="row-flex" style="margin-bottom:0;">
-                        <input type="text" id="aiChatInput" placeholder="اكتب سؤالك للمساعد الذكي هنا..." style="flex:1; padding:12px; background:var(--bg-dark); border:1px solid var(--border); color:#fff; border-radius:8px; font-size:14px;" onkeypress="if(event.key==='Enter') sendAiMessage()">
-                        <button class="btn" onclick="sendAiMessage()" style="width:auto; background:var(--accent); color:#0f172a;">اسأل AI ✨</button>
+                        <input type="text" id="aiChatInput" placeholder="اكتب سؤالك للمساعد الذكي هنا..." style="flex:1; padding:12px; background:var(--bg-dark); border:1px solid var(--border); color:#0f172a; border-radius:8px; font-size:14px;" onkeypress="if(event.key==='Enter') sendAiMessage()">
+                        <button class="btn" onclick="sendAiMessage()" style="width:auto; background:var(--accent); color:#ffffff;">اسأل AI ✨</button>
                     </div>
 
                     <div class="ai-lab-box" id="aiHandwritingOcrBox">
                         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
-                            <strong style="color:#38bdf8; font-size:14px;">📷 تحويل صورة خط اليد إلى نص منسّق وإرساله للملاحظة</strong>
-                            <span id="ocrStatusBadge" style="font-size:11px; color:#94a3b8;">جاهز لاستقبال صورة</span>
+                            <strong style="color:#2563eb; font-size:14px;">📷 تحويل صورة خط اليد إلى نص منسّق وإرساله للملاحظة</strong>
+                            <span id="ocrStatusBadge" style="font-size:11px; color:#64748b;">جاهز لاستقبال صورة</span>
                         </div>
 
                         <div class="row-flex" style="align-items:center; margin-bottom:10px;">
-                            <input type="file" id="aiImageInput" accept="image/*" capture="environment" onchange="previewAiHandwritingImage(event)" style="flex:1; padding:8px; background:var(--card-bg); color:#fff; border:1px solid var(--border); border-radius:8px; font-size:12px;">
-                            <select id="ocrLangSelect" style="padding:9px 12px; background:var(--card-bg); color:#fff; border:1px solid var(--border); border-radius:8px; font-size:12px; font-weight:bold;">
+                            <input type="file" id="aiImageInput" accept="image/*" capture="environment" onchange="previewAiHandwritingImage(event)" style="flex:1; padding:8px; background:var(--card-bg); color:#0f172a; border:1px solid var(--border); border-radius:8px; font-size:12px;">
+                            <select id="ocrLangSelect" style="padding:9px 12px; background:var(--card-bg); color:#0f172a; border:1px solid var(--border); border-radius:8px; font-size:12px; font-weight:bold;">
                                 <option value="ara+eng">عربي + إنجليزي</option>
                                 <option value="eng">إنجليزي فقط</option>
                                 <option value="fra">فرنسي فقط</option>
@@ -1390,8 +1390,8 @@
 
                     <div class="adv-ai-suite" id="advancedAiSuite">
                         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
-                            <strong style="color:#38bdf8; font-size:14px;">🚀 مركز المكتبات والوكلاء المتقدمة (RAG • Multi-Agent • Transformers.js • Tool-Calling)</strong>
-                            <span style="font-size:11px; color:#94a3b8;">يعمل محلياً في المتصفح مع ربط الأدوات المتاحة</span>
+                            <strong style="color:#2563eb; font-size:14px;">🚀 مركز المكتبات والوكلاء المتقدمة (RAG • Multi-Agent • Transformers.js • Tool-Calling)</strong>
+                            <span style="font-size:11px; color:#64748b;">يعمل محلياً في المتصفح مع ربط الأدوات المتاحة</span>
                         </div>
                         <div class="adv-ai-tabs" role="tablist">
                             <button type="button" class="adv-ai-tab active" data-advtab="rag" onclick="switchAdvAiTab('rag', this)">📚 RAG واسترجاع المراجع</button>
@@ -1401,46 +1401,46 @@
                         </div>
 
                         <div id="advPanel-rag" class="adv-ai-panel">
-                            <div style="font-size:12px; color:#94a3b8; margin-bottom:8px;">فهرسة ملاحظاتك ومصادرك واسترجاع أكثر المقاطع صلة مع إظهار المصدر:</div>
+                            <div style="font-size:12px; color:#64748b; margin-bottom:8px;">فهرسة ملاحظاتك ومصادرك واسترجاع أكثر المقاطع صلة مع إظهار المصدر:</div>
                             <div class="row-flex" style="margin-bottom:8px;">
-                                <input type="text" id="ragQueryInput" placeholder="اكتب سؤالاً أو مصطلحاً للبحث في ملاحظاتك..." style="flex:1; padding:9px 12px; background:var(--card-bg); color:#fff; border:1px solid var(--border); border-radius:8px; font-size:13px;" onkeypress="if(event.key==='Enter') runLocalRagSearch()">
-                                <button type="button" onclick="indexNotesForRag()" style="background:#334155; color:#fff; border:none; padding:9px 12px; border-radius:8px; cursor:pointer; font-size:12px; font-weight:bold;">🔄 تحديث الفهرس</button>
-                                <button type="button" onclick="runLocalRagSearch()" style="background:#0284c7; color:#fff; border:none; padding:9px 14px; border-radius:8px; cursor:pointer; font-size:12px; font-weight:bold;">🔎 استرجاع</button>
+                                <input type="text" id="ragQueryInput" placeholder="اكتب سؤالاً أو مصطلحاً للبحث في ملاحظاتك..." style="flex:1; padding:9px 12px; background:var(--card-bg); color:#0f172a; border:1px solid var(--border); border-radius:8px; font-size:13px;" onkeypress="if(event.key==='Enter') runLocalRagSearch()">
+                                <button type="button" onclick="indexNotesForRag()" style="background:#e2e8f0; color:#0f172a; border:none; padding:9px 12px; border-radius:8px; cursor:pointer; font-size:12px; font-weight:bold;">🔄 تحديث الفهرس</button>
+                                <button type="button" onclick="runLocalRagSearch()" style="background:#1d4ed8; color:#fff; border:none; padding:9px 14px; border-radius:8px; cursor:pointer; font-size:12px; font-weight:bold;">🔎 استرجاع</button>
                             </div>
                             <div id="ragOutputBox" class="adv-ai-output">اضغط "استرجاع" للبحث في مستنداتك وملاحظاتك الحالية.</div>
                         </div>
 
                         <div id="advPanel-agents" class="adv-ai-panel hidden">
-                            <div style="font-size:12px; color:#94a3b8; margin-bottom:8px;">خط أنابيب وكلاء (باحث → محلل → مدقق) يمرّر الحالة عبر المراحل:</div>
+                            <div style="font-size:12px; color:#64748b; margin-bottom:8px;">خط أنابيب وكلاء (باحث → محلل → مدقق) يمرّر الحالة عبر المراحل:</div>
                             <div class="row-flex" style="margin-bottom:8px;">
-                                <input type="text" id="multiAgentGoalInput" placeholder="أدخل موضوعاً أو إشكالية ليحللها الوكلاء الثلاثة..." style="flex:1; padding:9px 12px; background:var(--card-bg); color:#fff; border:1px solid var(--border); border-radius:8px; font-size:13px;" onkeypress="if(event.key==='Enter') runMultiAgentWorkflow()">
+                                <input type="text" id="multiAgentGoalInput" placeholder="أدخل موضوعاً أو إشكالية ليحللها الوكلاء الثلاثة..." style="flex:1; padding:9px 12px; background:var(--card-bg); color:#0f172a; border:1px solid var(--border); border-radius:8px; font-size:13px;" onkeypress="if(event.key==='Enter') runMultiAgentWorkflow()">
                                 <button type="button" onclick="runMultiAgentWorkflow()" style="background:#8b5cf6; color:#fff; border:none; padding:9px 14px; border-radius:8px; cursor:pointer; font-size:12px; font-weight:bold;">▶️ تشغيل الوكلاء</button>
                             </div>
                             <div id="multiAgentOutputBox" class="adv-ai-output">أدخل موضوعاً ثم شغّل الوكلاء الثلاثة لعرض مخرجات كل مرحلة.</div>
                         </div>
 
                         <div id="advPanel-transformers" class="adv-ai-panel hidden">
-                            <div style="font-size:12px; color:#94a3b8; margin-bottom:8px;">تحميل وتشغيل نماذج Hugging Face عبر <code>@huggingface/transformers</code> (مع فحص دعم WebGPU):</div>
+                            <div style="font-size:12px; color:#64748b; margin-bottom:8px;">تحميل وتشغيل نماذج Hugging Face عبر <code>@huggingface/transformers</code> (مع فحص دعم WebGPU):</div>
                             <div class="row-flex" style="margin-bottom:8px;">
-                                <select id="tjsTaskSelect" style="padding:9px 12px; background:var(--card-bg); color:#fff; border:1px solid var(--border); border-radius:8px; font-size:12px; font-weight:bold;">
+                                <select id="tjsTaskSelect" style="padding:9px 12px; background:var(--card-bg); color:#0f172a; border:1px solid var(--border); border-radius:8px; font-size:12px; font-weight:bold;">
                                     <option value="sentiment-analysis">تحليل المشاعر / النبرة (sentiment-analysis)</option>
                                     <option value="feature-extraction">استخراج التضمينات المتجهة (feature-extraction)</option>
                                 </select>
-                                <input type="text" id="tjsInputText" value="This interactive study platform makes learning structured and clear." style="flex:1; min-width:160px; padding:9px 12px; background:var(--card-bg); color:#fff; border:1px solid var(--border); border-radius:8px; font-size:13px; direction:ltr; text-align:left;">
+                                <input type="text" id="tjsInputText" value="This interactive study platform makes learning structured and clear." style="flex:1; min-width:160px; padding:9px 12px; background:var(--card-bg); color:#0f172a; border:1px solid var(--border); border-radius:8px; font-size:13px; direction:ltr; text-align:left;">
                                 <button type="button" onclick="runTransformersJsExperiment()" style="background:#10b981; color:#fff; border:none; padding:9px 14px; border-radius:8px; cursor:pointer; font-size:12px; font-weight:bold;">⚡ تشغيل النموذج</button>
                             </div>
                             <div id="tjsOutputBox" class="adv-ai-output">جاهز لفحص WebGPU وتحميل النموذج عند الطلب.</div>
                         </div>
 
                         <div id="advPanel-tools" class="adv-ai-panel hidden">
-                            <div style="font-size:12px; color:#94a3b8; margin-bottom:8px;">تنفيذ أداة تحقق حقيقية وإرجاع مخرج مهيكل (Structured JSON):</div>
+                            <div style="font-size:12px; color:#64748b; margin-bottom:8px;">تنفيذ أداة تحقق حقيقية وإرجاع مخرج مهيكل (Structured JSON):</div>
                             <div class="row-flex" style="margin-bottom:8px;">
-                                <select id="toolCallerSelect" style="padding:9px 12px; background:var(--card-bg); color:#fff; border:1px solid var(--border); border-radius:8px; font-size:12px; font-weight:bold;">
+                                <select id="toolCallerSelect" style="padding:9px 12px; background:var(--card-bg); color:#0f172a; border:1px solid var(--border); border-radius:8px; font-size:12px; font-weight:bold;">
                                     <option value="math">أداة الحساب والتحليل الرمزي (math.js / nerdamer)</option>
                                     <option value="openalex">أداة البحث العلمي (OpenAlex)</option>
                                     <option value="workspace">أداة قراءة حالة الملاحظات والمهام</option>
                                 </select>
-                                <input type="text" id="toolCallerArg" placeholder="مثال: (2^5 + 18) / 2 أو neural networks" style="flex:1; min-width:160px; padding:9px 12px; background:var(--card-bg); color:#fff; border:1px solid var(--border); border-radius:8px; font-size:13px;">
+                                <input type="text" id="toolCallerArg" placeholder="مثال: (2^5 + 18) / 2 أو neural networks" style="flex:1; min-width:160px; padding:9px 12px; background:var(--card-bg); color:#0f172a; border:1px solid var(--border); border-radius:8px; font-size:13px;">
                                 <button type="button" onclick="runStructuredToolCall()" style="background:#f59e0b; color:#0f172a; border:none; padding:9px 14px; border-radius:8px; cursor:pointer; font-size:12px; font-weight:bold;">🔧 استدعاء الأداة</button>
                             </div>
                             <div id="toolCallerOutputBox" class="adv-ai-output">اختر أداة وأدخل معاملها للحصول على نتيجة مهيكلة.</div>
@@ -1449,18 +1449,18 @@
 
                     <div class="ai-lab-box">
                         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
-                            <strong style="color:#34d399; font-size:14px;">🧪 مختبر مكتبات تطوير AI (Brain.js & TensorFlow.js)</strong>
+                            <strong style="color:#1d845f; font-size:14px;">🧪 مختبر مكتبات تطوير AI (Brain.js & TensorFlow.js)</strong>
                             <span style="font-size:11px; color:var(--accent);" id="aiLibsStatusBadge">جاري فحص المكتبات...</span>
                         </div>
                         <div class="row-flex" style="margin-bottom:8px;">
-                            <select id="aiLabLibSelect" style="padding:9px 12px; background:var(--card-bg); color:#fff; border:1px solid var(--border); border-radius:8px; font-size:12px; font-weight:bold;">
+                            <select id="aiLabLibSelect" style="padding:9px 12px; background:var(--card-bg); color:#0f172a; border:1px solid var(--border); border-radius:8px; font-size:12px; font-weight:bold;">
                                 <option value="brain">🧠 Brain.js (Neural Network)</option>
                                 <option value="tf">⚡ TensorFlow.js (Sequential Model)</option>
                             </select>
-                            <input type="text" id="aiLabTestInput" value="1, 0" placeholder="مدخل الاختبار مثل: 1, 0" style="flex:1; min-width:140px; padding:9px 12px; background:var(--card-bg); color:#fff; border:1px solid var(--border); border-radius:8px; font-size:13px; direction:ltr; text-align:left;">
+                            <input type="text" id="aiLabTestInput" value="1, 0" placeholder="مدخل الاختبار مثل: 1, 0" style="flex:1; min-width:140px; padding:9px 12px; background:var(--card-bg); color:#0f172a; border:1px solid var(--border); border-radius:8px; font-size:13px; direction:ltr; text-align:left;">
                             <button type="button" onclick="Promise.resolve(window.ensureAiLabLibrariesLoaded && window.ensureAiLabLibrariesLoaded()).finally(() => runAiLibraryExperiment())" style="background:#10b981; color:#fff; border:none; padding:9px 16px; border-radius:8px; cursor:pointer; font-size:12px; font-weight:bold;">🚀 تدريب وتنبؤ</button>
                         </div>
-                        <div id="aiLabOutputBox" style="background:#020617; border:1px solid var(--border); border-radius:8px; padding:10px; font-size:12px; color:#e2e8f0; min-height:42px; line-height:1.6;">
+                        <div id="aiLabOutputBox" style="background:#f1f5f9; border:1px solid var(--border); border-radius:8px; padding:10px; font-size:12px; color:#0f172a; min-height:42px; line-height:1.6;">
                             النتيجة ستظهر هنا بعد التدريب...
                         </div>
                     </div>
@@ -1475,7 +1475,7 @@
             <div id="botInspectorDrawer" class="bot-inspector-drawer hidden">
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
                     <strong style="color:var(--accent); font-size:14px;">🤖 مراقب النافذة الذكي</strong>
-                    <button type="button" onclick="toggleBotDrawer(false)" style="background:transparent; border:none; color:#94a3b8; cursor:pointer; font-size:15px;">✕</button>
+                    <button type="button" onclick="toggleBotDrawer(false)" style="background:transparent; border:none; color:#64748b; cursor:pointer; font-size:15px;">✕</button>
                 </div>
                 <div id="botLiveContextBox" class="bot-context-box">جاري مراقبة النافذة الحالية...</div>
                 <div style="display:flex; gap:6px; margin-bottom:8px; flex-wrap:wrap;">
@@ -1484,8 +1484,8 @@
                 </div>
                 <div id="botMiniChat" class="bot-mini-chat"></div>
                 <div style="display:flex; gap:6px;">
-                    <input type="text" id="botMiniInput" placeholder="اسأل الروبوت عما تفعله..." style="flex:1; padding:8px; background:var(--bg-dark); color:#fff; border:1px solid var(--border); border-radius:7px; font-size:12px;" onkeypress="if(event.key==='Enter') sendBotMiniPrompt()">
-                    <button type="button" onclick="sendBotMiniPrompt()" style="background:var(--accent); color:#0f172a; border:none; padding:8px 11px; border-radius:7px; cursor:pointer; font-size:12px; font-weight:bold;">إرسال</button>
+                    <input type="text" id="botMiniInput" placeholder="اسأل الروبوت عما تفعله..." style="flex:1; padding:8px; background:var(--bg-dark); color:#0f172a; border:1px solid var(--border); border-radius:7px; font-size:12px;" onkeypress="if(event.key==='Enter') sendBotMiniPrompt()">
+                    <button type="button" onclick="sendBotMiniPrompt()" style="background:var(--accent); color:#ffffff; border:none; padding:8px 11px; border-radius:7px; cursor:pointer; font-size:12px; font-weight:bold;">إرسال</button>
                 </div>
             </div>
 
@@ -1508,8 +1508,8 @@
     <!-- نافذة الجسر الخارجي والربط المجاني بالـ ID والدعوات -->
     <div id="externalBridgeModal" class="modal-overlay hidden" onclick="if(event.target === this) closeExternalBridgeModal()">
         <div class="modal-box" onclick="event.stopPropagation()">
-            <h3 style="color:#a78bfa; margin-bottom:10px;">🌐 جسر دعوة وربط الأشخاص الحقيقيين (مجاني)</h3>
-            <p style="font-size:12px; color:#94a3b8; margin-bottom:12px; line-height:1.6;">
+            <h3 style="color:#7a50f7; margin-bottom:10px;">🌐 جسر دعوة وربط الأشخاص الحقيقيين (مجاني)</h3>
+            <p style="font-size:12px; color:#64748b; margin-bottom:12px; line-height:1.6;">
                 انسخ رابط الدعوة المباشر، أو اربط قاعدة بيانات <strong>Firebase Realtime Database</strong> المجانية (خطة Spark المجانية) لتفعيل البحث الحقيقي عن الـ `ID`، مزامنة المشاريع، وإرسال الدعوات الفورية.
             </p>
             <div class="input-group">
@@ -1528,18 +1528,18 @@
                     <input type="password" id="firebaseTokenInput" placeholder="Firebase Auth ID Token" style="flex:1; min-width:150px; font-family:monospace; font-size:12px;">
                     <button type="button" onclick="connectFreeRealtimeDb()" style="background:#10b981; color:#fff; border:none; padding:9px 14px; border-radius:8px; cursor:pointer; font-size:12px; font-weight:bold; white-space:nowrap;">تفعيل الربط</button>
                 </div>
-                <div id="freeDbStatusText" style="font-size:11px; color:#94a3b8; margin-top:5px;">الحالة: محلي + مزامنة التبويبات (`BroadcastChannel`)</div>
+                <div id="freeDbStatusText" style="font-size:11px; color:#64748b; margin-top:5px;">الحالة: محلي + مزامنة التبويبات (`BroadcastChannel`)</div>
             </div>
             <div class="input-group" style="border-top:1px solid var(--border); padding-top:12px; margin-top:12px;">
                 <label>🖼️ خادم رفع الصور الفوري (يعمل تلقائياً عند فتح المنصة من الخادم)</label>
                 <div style="display:flex; gap:8px; flex-wrap:wrap;">
                     <input type="url" id="imageServerUrlInput" placeholder="اتركه فارغاً للاستخدام التلقائي أو أدخل https://..." dir="ltr" style="flex:1; min-width:180px; font-family:monospace; font-size:12px;">
-                    <button type="button" onclick="saveAndTestImageServerUrl()" style="background:#0284c7; color:#fff; border:none; padding:9px 14px; border-radius:8px; cursor:pointer; font-size:12px; font-weight:bold; white-space:nowrap;">حفظ وفحص الخادم</button>
+                    <button type="button" onclick="saveAndTestImageServerUrl()" style="background:#1d4ed8; color:#fff; border:none; padding:9px 14px; border-radius:8px; cursor:pointer; font-size:12px; font-weight:bold; white-space:nowrap;">حفظ وفحص الخادم</button>
                 </div>
-                <div id="imageServerStatusBadge" style="font-size:11px; color:#94a3b8; margin-top:5px;">جاهز للرفع الفوري في المحادثات، المشاريع، الملاحظات، والاختبارات</div>
+                <div id="imageServerStatusBadge" style="font-size:11px; color:#64748b; margin-top:5px;">جاهز للرفع الفوري في المحادثات، المشاريع، الملاحظات، والاختبارات</div>
             </div>
             <div style="display:flex; justify-content:flex-end; margin-top:14px;">
-                <button type="button" onclick="closeExternalBridgeModal()" style="background:#475569; color:#fff; border:none; padding:9px 16px; border-radius:8px; cursor:pointer; font-weight:bold;">إغلاق</button>
+                <button type="button" onclick="closeExternalBridgeModal()" style="background:#cbd5e1; color:#0f172a; border:none; padding:9px 16px; border-radius:8px; cursor:pointer; font-weight:bold;">إغلاق</button>
             </div>
         </div>
     </div>
@@ -1547,7 +1547,7 @@
     <!-- نافذة الخصوصية والأمان -->
     <div id="privacySecurityModal" class="modal-overlay hidden" onclick="if(event.target === this) closePrivacySecurityModal()">
         <div class="modal-box" onclick="event.stopPropagation()">
-            <h3 style="color:#38bdf8; margin-bottom:12px;">🛡️ إعدادات الخصوصية والأمان</h3>
+            <h3 style="color:#2563eb; margin-bottom:12px;">🛡️ إعدادات الخصوصية والأمان</h3>
 
             <div class="input-group">
                 <label>⏱️ القفل التلقائي عند عدم النشاط</label>
@@ -1570,12 +1570,12 @@
                     <input type="password" id="quickPinInput" placeholder="مثال: 1234" style="flex:1;">
                     <button type="button" onclick="saveQuickPin()" style="background:var(--primary); color:#fff; border:none; padding:9px 14px; border-radius:8px; cursor:pointer; font-size:12px; font-weight:bold;">حفظ الرمز</button>
                 </div>
-                <div id="quickPinStatusText" style="font-size:11px; color:#94a3b8; margin-top:5px;">الحالة: غير مفعّل</div>
+                <div id="quickPinStatusText" style="font-size:11px; color:#64748b; margin-top:5px;">الحالة: غير مفعّل</div>
             </div>
 
             <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px;">
                 <button type="button" onclick="lockScreenNow()" style="flex:1; background:#f59e0b; color:#0f172a; border:none; padding:9px 12px; border-radius:8px; cursor:pointer; font-size:12px; font-weight:bold;">🔒 قفل الشاشة الآن</button>
-                <button type="button" onclick="togglePrivacyMask()" style="flex:1; background:#0284c7; color:#fff; border:none; padding:9px 12px; border-radius:8px; cursor:pointer; font-size:12px; font-weight:bold;">🙈 إخفاء/إظهار المحتوى</button>
+                <button type="button" onclick="togglePrivacyMask()" style="flex:1; background:#1d4ed8; color:#fff; border:none; padding:9px 12px; border-radius:8px; cursor:pointer; font-size:12px; font-weight:bold;">🙈 إخفاء/إظهار المحتوى</button>
             </div>
 
             <div class="privacy-policy-box">
@@ -1586,7 +1586,7 @@
 
             <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
                 <button type="button" onclick="clearAllLocalPlatformData()" style="background:#ef4444; color:#fff; border:none; padding:9px 14px; border-radius:8px; cursor:pointer; font-size:12px; font-weight:bold;">🗑️ مسح جميع البيانات المحلية</button>
-                <button type="button" onclick="closePrivacySecurityModal()" style="background:#475569; color:#fff; border:none; padding:9px 16px; border-radius:8px; cursor:pointer; font-weight:bold;">إغلاق</button>
+                <button type="button" onclick="closePrivacySecurityModal()" style="background:#cbd5e1; color:#0f172a; border:none; padding:9px 16px; border-radius:8px; cursor:pointer; font-weight:bold;">إغلاق</button>
             </div>
         </div>
     </div>
@@ -1594,15 +1594,15 @@
     <!-- نافذة النسخ الاحتياطي -->
     <div id="backupModal" class="modal-overlay hidden" onclick="if(event.target === this) closeBackupModal()">
         <div class="modal-box" onclick="event.stopPropagation()">
-            <h3 style="color:#34d399; margin-bottom:10px;">💾 النسخ الاحتياطي واستعادة البيانات</h3>
-            <p style="font-size:13px; color:#94a3b8; margin-bottom:14px;">احفظ نسخة كاملة من بياناتك في ملف JSON أو استعدها بضغطة زر.</p>
+            <h3 style="color:#1d845f; margin-bottom:10px;">💾 النسخ الاحتياطي واستعادة البيانات</h3>
+            <p style="font-size:13px; color:#64748b; margin-bottom:14px;">احفظ نسخة كاملة من بياناتك في ملف JSON أو استعدها بضغطة زر.</p>
             <div style="display:flex; gap:10px; flex-wrap:wrap; margin-bottom:16px;">
                 <button type="button" onclick="exportFullBackupJson()" style="flex:1; background:#10b981; color:#fff; border:none; padding:10px 14px; border-radius:8px; cursor:pointer; font-size:13px; font-weight:bold;">📥 تحميل نسخة (.json)</button>
                 <button type="button" onclick="triggerRestoreBackupFile()" style="flex:1; background:var(--primary); color:#fff; border:none; padding:10px 14px; border-radius:8px; cursor:pointer; font-size:13px; font-weight:bold;">📤 استعادة (.json)</button>
                 <input type="file" id="restoreBackupFileInput" accept=".json,application/json" class="hidden" onchange="handleRestoreBackupFile(event)">
             </div>
             <div style="display:flex; justify-content:flex-end;">
-                <button type="button" onclick="closeBackupModal()" style="background:#475569; color:#fff; border:none; padding:9px 16px; border-radius:8px; cursor:pointer; font-weight:bold;">إغلاق</button>
+                <button type="button" onclick="closeBackupModal()" style="background:#cbd5e1; color:#0f172a; border:none; padding:9px 16px; border-radius:8px; cursor:pointer; font-weight:bold;">إغلاق</button>
             </div>
         </div>
     </div>
@@ -1610,8 +1610,8 @@
     <!-- نافذة دليل الطالب -->
     <div id="studentGuideModal" class="modal-overlay hidden" onclick="if(event.target === this) closeGuideModal()">
         <div class="modal-box" onclick="event.stopPropagation()">
-            <h3 style="color:#fbbf24; margin-bottom:12px;">🧭 دليل الطالب السريع</h3>
-            <div style="font-size:13px; color:#e2e8f0; line-height:1.8; margin-bottom:16px;">
+            <h3 style="color:#8e6703; margin-bottom:12px;">🧭 دليل الطالب السريع</h3>
+            <div style="font-size:13px; color:#0f172a; line-height:1.8; margin-bottom:16px;">
                 <p><strong>1. البحث بالـ ID والدعوات:</strong> استخدم زر <strong>➕ إضافة / دعوة بالـ ID</strong> للبحث عن مستخدم مسجل وإرسال دعوة حية أو إضافته محلياً.</p>
                 <p><strong>2. مكتبات الذكاء الاصطناعي:</strong> جرّب تدريب النماذج في قسم AI عبر Brain.js وTensorFlow.js.</p>
                 <p><strong>3. القفل التلقائي:</strong> اضبط القفل التلقائي من إعدادات الخصوصية والأمان.</p>
@@ -1657,7 +1657,7 @@
                 </select>
             </div>
             <div style="display:flex; gap:10px; justify-content:flex-end; margin-top:15px;">
-                <button type="button" onclick="closeCreateBattleRoomModal()" style="background:#475569; color:#fff; border:none; padding:10px 18px; border-radius:8px; cursor:pointer; font-weight:bold;">إلغاء</button>
+                <button type="button" onclick="closeCreateBattleRoomModal()" style="background:#cbd5e1; color:#0f172a; border:none; padding:10px 18px; border-radius:8px; cursor:pointer; font-weight:bold;">إلغاء</button>
                 <button type="button" onclick="submitCreateBattleRoom()" style="background:#8b5cf6; color:#fff; border:none; padding:10px 20px; border-radius:8px; cursor:pointer; font-weight:bold;">إنشاء الغرفة ✅</button>
             </div>
         </div>
@@ -1667,7 +1667,7 @@
     <div id="addCompetitorModal" class="modal-overlay hidden" onclick="if(event.target === this) closeAddCompetitorModal()">
         <div class="modal-box" onclick="event.stopPropagation()">
             <h3 style="color:var(--accent); margin-bottom:10px;">➕ إضافة متنافس إلى المعركة</h3>
-            <p id="competitorCapacityHint" style="font-size:12px; color:#94a3b8; margin-bottom:14px;">الوضع الحالي: 1 vs 1</p>
+            <p id="competitorCapacityHint" style="font-size:12px; color:#64748b; margin-bottom:14px;">الوضع الحالي: 1 vs 1</p>
             <div class="input-group">
                 <label>اسم المتنافس أو الـ ID (مثال: سمير أو #7312)</label>
                 <input type="text" id="competitorNameOrIdInput" placeholder="اكتب الاسم أو الـ ID..." onkeypress="if(event.key==='Enter') submitAddCompetitor()">
@@ -1680,7 +1680,7 @@
                 </select>
             </div>
             <div style="display:flex; gap:10px; justify-content:flex-end; margin-top:15px;">
-                <button type="button" onclick="closeAddCompetitorModal()" style="background:#475569; color:#fff; border:none; padding:10px 18px; border-radius:8px; cursor:pointer; font-weight:bold;">إلغاء</button>
+                <button type="button" onclick="closeAddCompetitorModal()" style="background:#cbd5e1; color:#0f172a; border:none; padding:10px 18px; border-radius:8px; cursor:pointer; font-weight:bold;">إلغاء</button>
                 <button type="button" onclick="submitAddCompetitor()" style="background:var(--primary); color:#fff; border:none; padding:10px 20px; border-radius:8px; cursor:pointer; font-weight:bold;">إضافة المتنافس ✅</button>
             </div>
         </div>
@@ -1702,16 +1702,16 @@
                 <label>الـ ID أو اسم المستخدم (مثال: #2045)</label>
                 <div style="display:flex; gap:8px;">
                     <input type="text" id="friendNameOrIdInput" placeholder="مثال: #2045 أو كريم" style="flex:1;" onkeypress="if(event.key==='Enter') lookupRegisteredUserById()">
-                    <button type="button" onclick="lookupRegisteredUserById()" style="background:#0284c7; color:#fff; border:none; padding:0 12px; border-radius:8px; cursor:pointer; font-size:12px; font-weight:bold; white-space:nowrap;">🔍 بحث ID</button>
+                    <button type="button" onclick="lookupRegisteredUserById()" style="background:#1d4ed8; color:#fff; border:none; padding:0 12px; border-radius:8px; cursor:pointer; font-size:12px; font-weight:bold; white-space:nowrap;">🔍 بحث ID</button>
                 </div>
-                <div id="lookupUserResultBox" style="font-size:12px; color:#94a3b8; margin-top:6px;"></div>
+                <div id="lookupUserResultBox" style="font-size:12px; color:#64748b; margin-top:6px;"></div>
             </div>
             <div class="input-group">
                 <label>المادة أو الحالة الحالية (اختياري)</label>
                 <input type="text" id="friendTopicInput" placeholder="مثال: يذاكر خوارزميات">
             </div>
             <div style="display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap; margin-top:15px;">
-                <button type="button" onclick="closeAddFriendModal()" style="background:#475569; color:#fff; border:none; padding:9px 14px; border-radius:8px; cursor:pointer; font-weight:bold;">إلغاء</button>
+                <button type="button" onclick="closeAddFriendModal()" style="background:#cbd5e1; color:#0f172a; border:none; padding:9px 14px; border-radius:8px; cursor:pointer; font-weight:bold;">إلغاء</button>
                 <button type="button" onclick="sendLiveInviteFromFriendModal()" style="background:#8b5cf6; color:#fff; border:none; padding:9px 14px; border-radius:8px; cursor:pointer; font-weight:bold;">📩 إرسال دعوة حية</button>
                 <button type="button" onclick="submitAddFriend()" style="background:var(--primary); color:#fff; border:none; padding:9px 16px; border-radius:8px; cursor:pointer; font-weight:bold;">إضافة إلى الغرفة ✅</button>
             </div>
@@ -1766,7 +1766,7 @@
                 <input type="url" id="shareProjLink" placeholder="https://github.com/..." dir="ltr">
             </div>
             <div style="display:flex; gap:10px; justify-content:flex-end; margin-top:15px;">
-                <button type="button" onclick="closeShareModal()" style="background:#475569; color:#fff; border:none; padding:10px 18px; border-radius:8px; cursor:pointer; font-weight:bold;">إلغاء</button>
+                <button type="button" onclick="closeShareModal()" style="background:#cbd5e1; color:#0f172a; border:none; padding:10px 18px; border-radius:8px; cursor:pointer; font-weight:bold;">إلغاء</button>
                 <button type="button" id="shareProjSubmitBtn" onclick="submitSharedProject()" style="background:#10b981; color:#fff; border:none; padding:10px 20px; border-radius:8px; cursor:pointer; font-weight:bold;">نشر الآن ✅</button>
             </div>
         </div>

@@ -41,8 +41,8 @@
         row.className = 'chat-msg ' + (isUser ? 'user' : 'ai');
         row.style.cssText = 'margin:8px 0; padding:10px 12px; border-radius:10px; font-size:13px; line-height:1.7; '
             + (isUser
-                ? 'background:rgba(37,99,235,0.22); color:#dbeafe;'
-                : 'background:rgba(15,23,42,0.92); color:#e2e8f0; border:1px solid rgba(148,163,184,0.25);');
+                ? 'background:rgba(37,99,235,0.22); color:#0f172a;'
+                : 'background:rgba(248, 250, 252, 0.92); color:#0f172a; border:1px solid rgba(100, 116, 139, 0.4);');
 
         const label = document.createElement('strong');
         label.style.color = isUser ? '#38bdf8' : '#34d399';

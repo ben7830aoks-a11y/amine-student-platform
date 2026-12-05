@@ -64,7 +64,7 @@ function renderAiMemoryDrawer() {
     if (!container) return;
 
     if (!aiCustomFacts.length) {
-        container.innerHTML = '<div style="color:#94a3b8; padding:6px;">لم تقم بتعليمي معلومات مخصصة بعد. يمكنك إعطائي أي معلومة وسأحفظها وأستخدمها في ردودي.</div>';
+        container.innerHTML = '<div style="color:#64748b; padding:6px;">لم تقم بتعليمي معلومات مخصصة بعد. يمكنك إعطائي أي معلومة وسأحفظها وأستخدمها في ردودي.</div>';
         return;
     }
 
@@ -72,8 +72,8 @@ function renderAiMemoryDrawer() {
         const safeText = escapeHtml(item.text || "");
         return `
             <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; background:var(--card-bg); border:1px solid var(--border); border-radius:7px; padding:6px 10px; margin-bottom:6px;">
-                <span style="color:#e2e8f0; line-height:1.4;">• ${safeText}</span>
-                <button type="button" onclick="deleteCustomAiFact(${idx})" style="background:transparent; border:none; color:#f87171; cursor:pointer; font-size:12px;" title="حذف">✕</button>
+                <span style="color:#0f172a; line-height:1.4;">• ${safeText}</span>
+                <button type="button" onclick="deleteCustomAiFact(${idx})" style="background:transparent; border:none; color:#e30b0b; cursor:pointer; font-size:12px;" title="حذف">✕</button>
             </div>
         `;
     }).join("");
@@ -148,7 +148,7 @@ function renderAiWelcomeMessage() {
     if (!box) return;
     const name = (currentUser && currentUser.username) ? currentUser.username : "أيها الطالب";
     const factsPreview = aiCustomFacts.length
-        ? `<br><span style="color:#c4b5fd; font-size:12px;">🧠 أتذكر ${aiCustomFacts.length} معلومة أضفتها سابقاً.</span>`
+        ? `<br><span style="color:#7552fa; font-size:12px;">🧠 أتذكر ${aiCustomFacts.length} معلومة أضفتها سابقاً.</span>`
         : "";
     box.innerHTML = `
         <div class="chat-msg ai">
@@ -222,7 +222,7 @@ function sendTextToActiveNote(plainText, suggestedTitle) {
     const editor = document.getElementById("wordRichEditor");
     if (editor) {
         const safeParagraphs = clean.split(/\n+/).map(line => `<p>${escapeHtml(line)}</p>`).join("");
-        const block = `<div style="margin:10px 0; padding:10px; border-right:3px solid #38bdf8; background:#f8fafc; color:#0f172a;"><strong>${escapeHtml(suggestedTitle || "إضافة من المساعد الذكي")}:</strong>${safeParagraphs}</div>`;
+        const block = `<div style="margin:10px 0; padding:10px; border-right:3px solid #2563eb; background:#f8fafc; color:#0f172a;"><strong>${escapeHtml(suggestedTitle || "إضافة من المساعد الذكي")}:</strong>${safeParagraphs}</div>`;
         editor.innerHTML = (editor.innerHTML || "") + block;
         if (typeof updateCurrentNoteContent === "function") {
             updateCurrentNoteContent();
@@ -232,7 +232,7 @@ function sendTextToActiveNote(plainText, suggestedTitle) {
 }
 
 async function runQuickAiNoteTask(promptText, noteTitle, fallbackFn) {
-    const thinking = appendAiMessage("ai", '<span style="color:#94a3b8;">⏳ جاري التحليل بالذكاء الاصطناعي...</span>');
+    const thinking = appendAiMessage("ai", '<span style="color:#64748b;">⏳ جاري التحليل بالذكاء الاصطناعي...</span>');
     try {
         if (window.Platform && window.Platform.askAi) {
             const reply = await window.Platform.askAi(promptText, {
@@ -376,7 +376,7 @@ function buildLocalKnowledgeReply(prompt, scientificContext = "") {
 
     const lines = [];
     if (directMath !== null) {
-        lines.push(`ناتج العملية <strong>${escapeHtml(q)}</strong> هو: <strong style="color:#34d399; font-size:16px;">${escapeHtml(String(directMath))}</strong>.`);
+        lines.push(`ناتج العملية <strong>${escapeHtml(q)}</strong> هو: <strong style="color:#1d845f; font-size:16px;">${escapeHtml(String(directMath))}</strong>.`);
     }
     if (matchedFacts.length) {
         lines.push(`استناداً إلى ما علّمتني إياه سابقاً: <strong>${escapeHtml(matchedFacts[0].text)}</strong>.`);
@@ -392,7 +392,7 @@ function buildLocalKnowledgeReply(prompt, scientificContext = "") {
     }
 
     if (aiCustomFacts.length > 0 && !matchedFacts.length) {
-        lines.push(`<span style="font-size:11px; color:#94a3b8;">(لدي ${aiCustomFacts.length} معلومة محفوظة في ذاكرتي؛ افتح "ذاكرة AI" لعرضها أو إدارتها).</span>`);
+        lines.push(`<span style="font-size:11px; color:#64748b;">(لدي ${aiCustomFacts.length} معلومة محفوظة في ذاكرتي؛ افتح "ذاكرة AI" لعرضها أو إدارتها).</span>`);
     }
 
     return lines.join("<br><br>");
@@ -417,7 +417,7 @@ async function sendAiMessage() {
         return;
     }
 
-    const thinkingEl = appendAiMessage("ai", '<span style="color:#94a3b8;">⏳ جاري التحليل والبحث في المصادر العلمية...</span>');
+    const thinkingEl = appendAiMessage("ai", '<span style="color:#64748b;">⏳ جاري التحليل والبحث في المصادر العلمية...</span>');
 
     let scientificContext = "";
     if (typeof window.buildScientificAiContext === "function") {
@@ -545,13 +545,13 @@ function updateAiLabLibrariesBadge() {
 
     if (hasBrain && hasTf) {
         badge.textContent = "Brain.js + TensorFlow.js جاهزان";
-        badge.style.color = "#34d399";
+        badge.style.color = "#1d845f";
     } else if (hasBrain || hasTf) {
         badge.textContent = hasBrain ? "Brain.js جاهز (جاري تحميل TF)" : "TensorFlow.js جاهز (جاري تحميل Brain)";
-        badge.style.color = "#38bdf8";
+        badge.style.color = "#2563eb";
     } else {
         badge.textContent = "بانتظار تحميل المكتبات عند التشغيل";
-        badge.style.color = "#fbbf24";
+        badge.style.color = "#8e6703";
     }
 }
 

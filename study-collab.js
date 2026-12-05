@@ -166,7 +166,7 @@
                     <button type="button" class="wb-btn" data-tool="eraser" title="ممحاة">🧽 محو</button>
                 </div>
                 <div class="wb-tool-group">
-                    <button type="button" class="wb-swatch active" data-color="#38bdf8" style="background:#38bdf8;" title="أزرق سماوي"></button>
+                    <button type="button" class="wb-swatch active" data-color="#38bdf8" style="background:#2563eb;" title="أزرق سماوي"></button>
                     <button type="button" class="wb-swatch" data-color="#f87171" style="background:#f87171;" title="أحمر"></button>
                     <button type="button" class="wb-swatch" data-color="#34d399" style="background:#34d399;" title="أخضر"></button>
                     <button type="button" class="wb-swatch" data-color="#facc15" style="background:#facc15;" title="أصفر"></button>

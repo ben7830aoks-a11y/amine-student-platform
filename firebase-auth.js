@@ -171,14 +171,14 @@
         if (!box) {
             box = document.createElement('div');
             box.id = 'uidBox';
-            box.style.cssText = 'margin-top:8px; font-size:11px; color:#94a3b8; word-break:break-all;';
+            box.style.cssText = 'margin-top:8px; font-size:11px; color:#64748b; word-break:break-all;';
             const code = document.createElement('code');
             code.id = 'uidBoxCode';
-            code.style.cssText = 'color:#fbbf24; user-select:all;';
+            code.style.cssText = 'color:#8e6703; user-select:all;';
             const btn = document.createElement('button');
             btn.type = 'button';
             btn.textContent = '📋 نسخ UID';
-            btn.style.cssText = 'margin-inline-start:6px; font-size:11px; padding:2px 8px; border-radius:6px; border:1px solid var(--border); background:transparent; color:#e2e8f0; cursor:pointer;';
+            btn.style.cssText = 'margin-inline-start:6px; font-size:11px; padding:2px 8px; border-radius:6px; border:1px solid var(--border); background:transparent; color:#0f172a; cursor:pointer;';
             btn.onclick = async () => {
                 const v = document.getElementById('uidBoxCode')?.textContent || '';
                 try { await navigator.clipboard.writeText(v); toast('تم نسخ UID ✅'); }

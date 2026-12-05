@@ -675,7 +675,7 @@
                 const qEl = document.createElement('div');
                 qEl.textContent = `جولة ${m.round}: ${m.q}`;
                 const aEl = document.createElement('div');
-                aEl.style.color = '#34d399';
+                aEl.style.color = '#1d845f';
                 aEl.textContent = `✅ الإجابة الصحيحة: ${(m.options || [])[m.correctIdx] || ''}`;
                 item.append(qEl, aEl);
                 sumEl.appendChild(item);
@@ -683,7 +683,7 @@
         } else if (matchLogs.length) {
             const perf = document.createElement('div');
             perf.className = 'ar2-mistake-item';
-            perf.style.color = '#34d399';
+            perf.style.color = '#1d845f';
             perf.textContent = '🌟 أداء ممتاز! أجبت عن جميع أسئلتك بشكل صحيح.';
             sumEl.appendChild(perf);
         }

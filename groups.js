@@ -109,16 +109,16 @@
         if (activeGid && activeMeta) {
             const isOwner = activeMeta.createdBy === me();
             info.innerHTML = `
-                <div style="font-weight:800; font-size:14px; color:#fff; display:flex; align-items:center; gap:6px;">
+                <div style="font-weight:800; font-size:14px; color:#0f172a; display:flex; align-items:center; gap:6px;">
                     <span>👥 ${escapeHtml(activeMeta.name || 'غروب')}</span>
-                    ${isOwner ? '<span style="font-size:11px; background:rgba(56,189,248,0.2); color:#38bdf8; padding:2px 6px; border-radius:6px;">مشرف</span>' : ''}
+                    ${isOwner ? '<span style="font-size:11px; background:rgba(37, 99, 235, 0.2); color:#0f172a; padding:2px 6px; border-radius:6px;">مشرف</span>' : ''}
                 </div>
-                <div style="font-size:11px; color:#94a3b8;">مجموعة مذاكرة مشتركة</div>
+                <div style="font-size:11px; color:#64748b;">مجموعة مذاكرة مشتركة</div>
             `;
         } else {
             info.innerHTML = `
-                <div style="font-weight:800; font-size:14px; color:#fff;">اختر غروباً أو أنشئ واحداً</div>
-                <div style="font-size:11px; color:#94a3b8;">انقر على أي غروب لفتح الدردشة الجماعية</div>
+                <div style="font-weight:800; font-size:14px; color:#0f172a;">اختر غروباً أو أنشئ واحداً</div>
+                <div style="font-size:11px; color:#64748b;">انقر على أي غروب لفتح الدردشة الجماعية</div>
             `;
         }
         leftBox.appendChild(info);
@@ -359,7 +359,7 @@
             box.innerHTML = `
                 <div class="pm-empty-messenger">
                     <div style="font-size:32px; margin-bottom:6px;">👥</div>
-                    <div style="font-weight:700; font-size:13px; color:#f8fafc;">لست عضواً في أي غروب بعد</div>
+                    <div style="font-weight:700; font-size:13px; color:#0f172a;">لست عضواً في أي غروب بعد</div>
                     <div style="font-size:11px; color:var(--c-muted);">أنشئ غروباً من النموذج بالأعلى أو اطلب دعوة من زملائك</div>
                 </div>
             `;
@@ -373,7 +373,7 @@
             const unread = unreadGroups[gid] || 0;
 
             b.innerHTML = `
-                <div class="pm-friend-avatar" style="border-color:#10b981; color:#10b981;">
+                <div class="pm-friend-avatar" style="border-color:#10b981; color:#0f172a;">
                     <span>👥</span>
                 </div>
                 <div class="pm-friend-info">

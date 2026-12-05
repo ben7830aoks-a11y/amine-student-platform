@@ -291,7 +291,7 @@ async function lookupRegisteredUserById() {
     );
     if (localMatch) {
         if (box) {
-            box.innerHTML = `<span style="color:#34d399;">✅ وُجد: <strong>${escapeHtml(localMatch.username)}</strong> (${escapeHtml(localMatch.id)})</span>`;
+            box.innerHTML = `<span style="color:#1d845f;">✅ وُجد: <strong>${escapeHtml(localMatch.username)}</strong> (${escapeHtml(localMatch.id)})</span>`;
         }
         return localMatch;
     }
@@ -302,20 +302,20 @@ async function lookupRegisteredUserById() {
             const data = await res.json();
             if (data && data.id) {
                 if (box) {
-                    box.innerHTML = `<span style="color:#34d399;">✅ مستخدم مسجل: <strong>${escapeHtml(data.username)}</strong> (${escapeHtml(data.id)})</span>`;
+                    box.innerHTML = `<span style="color:#1d845f;">✅ مستخدم مسجل: <strong>${escapeHtml(data.username)}</strong> (${escapeHtml(data.id)})</span>`;
                 }
                 return data;
             }
         } catch (e) {
             if (box) {
-                box.innerHTML = `<span style="color:#fbbf24;">تعذر البحث عن الـ ID الآن؛ تحقق من الاتصال أو الصلاحيات.</span>`;
+                box.innerHTML = `<span style="color:#8e6703;">تعذر البحث عن الـ ID الآن؛ تحقق من الاتصال أو الصلاحيات.</span>`;
             }
             return null;
         }
     }
 
     if (box) {
-        box.innerHTML = `<span style="color:#fbbf24;">ℹ️ لم يُعثر على حساب بهذا الـ ID؛ يمكنك إضافته يدوياً.</span>`;
+        box.innerHTML = `<span style="color:#8e6703;">ℹ️ لم يُعثر على حساب بهذا الـ ID؛ يمكنك إضافته يدوياً.</span>`;
     }
     return null;
 }
@@ -632,18 +632,18 @@ async function refreshImageServerStatusUi() {
     }
     if (!badge || !window.ImageServer || typeof window.ImageServer.checkHealth !== 'function') return;
     badge.textContent = '⏳ جاري التحقق من خادم رفع الصور...';
-    badge.style.color = '#94a3b8';
+    badge.style.color = '#64748b';
     const health = await window.ImageServer.checkHealth();
     if (health && health.ok) {
         const count = Number(health.count ?? health.storedImages ?? 0);
         badge.textContent = `✅ خادم الصور الفوري متصل ويعمل (${count} صورة محفوظة)`;
-        badge.style.color = '#34d399';
+        badge.style.color = '#1d845f';
     } else if (health && health.reason === 'static-host') {
         badge.textContent = '⚠️ هذه الاستضافة ثابتة — أدخل رابط خادم المنصة أعلاه لتفعيل الرفع الفوري';
-        badge.style.color = '#fbbf24';
+        badge.style.color = '#8e6703';
     } else {
         badge.textContent = '⚠️ تعذر الوصول إلى خادم الصور حالياً';
-        badge.style.color = '#f87171';
+        badge.style.color = '#e30b0b';
     }
 }
 

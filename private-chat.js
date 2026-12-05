@@ -112,16 +112,16 @@
         if (activeFriend) {
             const isOnline = !!onlineMap[activeFriend.uid];
             info.innerHTML = `
-                <div style="font-weight:800; font-size:14px; color:#fff; display:flex; align-items:center; gap:6px;">
+                <div style="font-weight:800; font-size:14px; color:#0f172a; display:flex; align-items:center; gap:6px;">
                     <span>💬 ${escapeHtml(activeFriend.name)}</span>
                     <span class="pm-online-dot ${isOnline ? 'on' : ''}" title="${isOnline ? 'متصل الآن' : 'غير متصل'}"></span>
                 </div>
-                <div style="font-size:11px; color:#94a3b8;">${isOnline ? '🟢 متصل الآن' : '⚪ غير متصل'}</div>
+                <div style="font-size:11px; color:#64748b;">${isOnline ? '🟢 متصل الآن' : '⚪ غير متصل'}</div>
             `;
         } else {
             info.innerHTML = `
-                <div style="font-weight:800; font-size:14px; color:#fff;">اختر صديقاً لبدء المحادثة</div>
-                <div style="font-size:11px; color:#94a3b8;">انقر على أي صديق لفتح المحادثة</div>
+                <div style="font-weight:800; font-size:14px; color:#0f172a;">اختر صديقاً لبدء المحادثة</div>
+                <div style="font-size:11px; color:#64748b;">انقر على أي صديق لفتح المحادثة</div>
             `;
         }
         leftBox.appendChild(info);
@@ -366,7 +366,7 @@
             list.innerHTML = `
                 <div class="pm-empty-messenger">
                     <div style="font-size:36px; margin-bottom:8px;">👥</div>
-                    <div style="font-weight:700; font-size:14px; margin-bottom:4px; color:#f8fafc;">لا توجد محادثات أو أصدقاء بعد</div>
+                    <div style="font-weight:700; font-size:14px; margin-bottom:4px; color:#0f172a;">لا توجد محادثات أو أصدقاء بعد</div>
                     <div style="font-size:12px; color:var(--c-muted);">أضف صديقاً برقم الـ ID من الحقل بالأعلى للبدء في المراسلة الفورية!</div>
                 </div>
             `;

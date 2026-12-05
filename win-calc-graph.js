@@ -60,7 +60,7 @@
             if (mathChartInstance) mathChartInstance.destroy();
             mathChartInstance = new Chart(ctx, {
                 type: 'line',
-                data: { labels, datasets: [{ label: `f(x) = ${exprInput}`, data: dataPoints, borderColor: selectedGender === 'female' ? '#f472b6' : '#38bdf8', backgroundColor: selectedGender === 'female' ? 'rgba(244,114,182,0.1)' : 'rgba(56,189,248,0.1)', borderWidth: 3, pointRadius: 1, tension: 0.25 }] },
-                options: { responsive: true, maintainAspectRatio: false, scales: { x: { ticks: { color: '#94a3b8' }, grid: { color: '#334155' } }, y: { ticks: { color: '#94a3b8' }, grid: { color: '#334155' } } }, plugins: { legend: { labels: { color: '#f8fafc', font: { size: 14 } } } } }
+                data: { labels, datasets: [{ label: `f(x) = ${exprInput}`, data: dataPoints, borderColor: selectedGender === 'female' ? '#db2777' : '#2563eb', backgroundColor: selectedGender === 'female' ? 'rgba(244,114,182,0.1)' : 'rgba(37,99,235,0.1)', borderWidth: 3, pointRadius: 1, tension: 0.25 }] },
+                options: { responsive: true, maintainAspectRatio: false, scales: { x: { ticks: { color: '#475569' }, grid: { color: '#e2e8f0' } }, y: { ticks: { color: '#475569' }, grid: { color: '#e2e8f0' } } }, plugins: { legend: { labels: { color: '#0f172a', font: { size: 14 } } } } }
             });
         }

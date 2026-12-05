@@ -46,7 +46,7 @@
         if (!box) return;
         const div = document.createElement('div');
         div.style.cssText = 'padding:7px 10px; margin-bottom:6px; border-radius:8px; font-size:12px; line-height:1.6; '
-            + (isUser ? 'background:rgba(37,99,235,0.22); color:#dbeafe;' : 'background:rgba(15,23,42,0.92); color:#e2e8f0; border:1px solid rgba(148,163,184,0.25);');
+            + (isUser ? 'background:rgba(37,99,235,0.22); color:#0f172a;' : 'background:rgba(248, 250, 252, 0.92); color:#0f172a; border:1px solid rgba(100, 116, 139, 0.4);');
         const label = document.createElement('strong');
         label.style.color = isUser ? '#38bdf8' : '#34d399';
         label.textContent = sender + ': ';
@@ -124,7 +124,7 @@
             const b = document.createElement('button');
             b.type = 'button';
             b.textContent = item.label;
-            b.style.cssText = 'font-size:11px; padding:5px 8px; border-radius:7px; border:1px solid var(--accent); background:transparent; color:#e2e8f0; cursor:pointer;';
+            b.style.cssText = 'font-size:11px; padding:5px 8px; border-radius:7px; border:1px solid var(--accent); background:transparent; color:#0f172a; cursor:pointer;';
             b.onclick = () => ask(item.q);
             wrap.appendChild(b);
         });
