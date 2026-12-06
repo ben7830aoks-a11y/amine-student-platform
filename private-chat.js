@@ -1,28 +1,34 @@
 /* ==========================================================================
    private-chat.js
-   Private one-to-one chat between two friends:
-   - Inline "Add Friend by Student ID" right in the sidebar
-   - Live online status dot from publicProfiles/{uid}/online
-   - Live typing indicator via VoiceComms (/ws)
-   - Voice notes (mic), shared note cards, timestamps, and AI chat summary
+   Friends & Conversations Hub + Dedicated 1-on-1 Direct Chat View:
+   - Clean Friends/Chats main list with live online dots & unread badges
+   - Prominent "إنشاء غروب" inline multi-friend selector flow -> opens group room
+   - Dedicated 1-on-1 Direct Chat view with clear "رجوع" button & tucked tools
    ========================================================================== */
 (function () {
     const MAX_LEN = 500;
     const READ_STORE_KEY = 'ssp_pm_read_v1';
     let friends = [];
+    let groupsMap = {};
+    let groupInvites = [];
     let onlineMap = {};
     let unreadMap = {};
     let watchedLastMsg = {};
     let activeFriend = null;
     let activeConvId = null;
+    let activeFilter = 'all'; // 'all' | 'friends' | 'groups'
+    let listSearchQuery = '';
+    let selectedGroupFriendUids = new Set();
     let msgRef = null;
     let friendsRef = null;
+    let myGroupsListenDone = false;
     let typingCtrl = null;
     let uiEnhanced = false;
     let pendingReply = null;
 
     const $ = (id) => document.getElementById(id);
     const me = () => (window.getCurrentUid ? window.getCurrentUid() : '');
+    const meName = () => (window.currentUser && window.currentUser.username) || 'طالب';
     const db = () => (typeof firebase !== 'undefined' && firebase.apps.length ? firebase.database() : null);
     const toast = (msg, err) => { if (typeof showToast === 'function') showToast(msg, !!err); };
 
@@ -49,6 +55,22 @@
         try {
             return new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
         } catch (_) { return ''; }
+    }
+
+    function escapeHtml(str) {
+        return String(str || '').replace(/[&<>"']/g, (s) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[s]));
+    }
+
+    function getAvailableFriends() {
+        const list = friends.slice();
+        if (typeof studyRoomFriends !== 'undefined' && Array.isArray(studyRoomFriends)) {
+            studyRoomFriends.forEach((sf) => {
+                if (sf && sf.uid && !list.some((x) => x.uid === sf.uid)) {
+                    list.push({ uid: sf.uid, name: sf.name || 'صديق' });
+                }
+            });
+        }
+        return list;
     }
 
     function clearPendingReply() {
@@ -85,55 +107,53 @@
         });
     }
 
-    function escapeHtml(str) {
-        return String(str || '').replace(/[&<>"']/g, (s) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[s]));
-    }
-
+    /* ---------- Direct Chat Room Header ---------- */
     function renderPmHeader() {
         const header = $('pmHeader');
         if (!header) return;
         header.innerHTML = '';
         header.classList.add('pm-header-bar');
 
-        const leftBox = document.createElement('div');
-        leftBox.style.cssText = 'display:flex; align-items:center; gap:10px; min-width:0;';
+        const startBox = document.createElement('div');
+        startBox.style.cssText = 'display:flex; align-items:center; gap:10px; min-width:0;';
 
         const backBtn = document.createElement('button');
         backBtn.id = 'pmBackBtn';
         backBtn.type = 'button';
-        backBtn.className = 'pm-back-btn';
+        backBtn.className = 'pm-back-text-btn';
         backBtn.title = 'العودة لقائمة المحادثات';
-        backBtn.innerHTML = '←';
+        backBtn.innerHTML = '<svg class="ds-svg-icon" viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg><span>رجوع</span>';
         backBtn.onclick = exitChatToFriendsList;
-        leftBox.appendChild(backBtn);
+        startBox.appendChild(backBtn);
 
         const info = document.createElement('div');
         info.className = 'pm-header-user-info';
         if (activeFriend) {
             const isOnline = !!onlineMap[activeFriend.uid];
             info.innerHTML = `
-                <div style="font-weight:800; font-size:14px; color:#0f172a; display:flex; align-items:center; gap:6px;">
-                    <span>💬 ${escapeHtml(activeFriend.name)}</span>
+                <div style="font-weight:700; font-size:15px; color:#0f172a; display:flex; align-items:center; gap:7px;">
+                    <span>${escapeHtml(activeFriend.name)}</span>
                     <span class="pm-online-dot ${isOnline ? 'on' : ''}" title="${isOnline ? 'متصل الآن' : 'غير متصل'}"></span>
                 </div>
-                <div style="font-size:11px; color:#64748b;">${isOnline ? '🟢 متصل الآن' : '⚪ غير متصل'}</div>
+                <div style="font-size:11.5px; color:#64748b;">${isOnline ? 'متصل الآن' : 'غير متصل'}</div>
             `;
         } else {
             info.innerHTML = `
-                <div style="font-weight:800; font-size:14px; color:#0f172a;">اختر صديقاً لبدء المحادثة</div>
-                <div style="font-size:11px; color:#64748b;">انقر على أي صديق لفتح المحادثة</div>
+                <div style="font-weight:700; font-size:14px; color:#0f172a;">محادثة خاصة</div>
+                <div style="font-size:11.5px; color:#64748b;">اختر صديقاً من القائمة</div>
             `;
         }
-        leftBox.appendChild(info);
+        startBox.appendChild(info);
 
         const acts = document.createElement('div');
-        acts.style.cssText = 'display:flex; gap:6px; flex-wrap:wrap; align-items:center;';
+        acts.className = 'pm-room-header-tools';
 
         const callBtn = document.createElement('button');
         callBtn.id = 'pmVoiceCallBtn';
         callBtn.type = 'button';
-        callBtn.className = 'vc-btn vc-btn-ok' + (activeFriend ? '' : ' hidden');
-        callBtn.textContent = '📞 اتصال';
+        callBtn.className = 'pm-room-tool-btn' + (activeFriend ? '' : ' hidden');
+        callBtn.title = 'مكالمة صوتية';
+        callBtn.innerHTML = '<svg class="ds-svg-icon" viewBox="0 0 24 24"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg><span>اتصال</span>';
         callBtn.onclick = () => {
             if (!activeFriend) { toast('اختر صديقاً أولاً', true); return; }
             if (window.DmCallManager) {
@@ -141,20 +161,35 @@
             }
         };
 
+        const searchToggle = document.createElement('button');
+        searchToggle.type = 'button';
+        searchToggle.className = 'pm-room-tool-btn' + (activeFriend ? '' : ' hidden');
+        searchToggle.title = 'بحث في الرسائل';
+        searchToggle.innerHTML = '<svg class="ds-svg-icon" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>';
+        searchToggle.onclick = () => {
+            const inp = $('pmMsgSearchInput');
+            if (!inp) return;
+            const willShow = inp.classList.contains('hidden');
+            inp.classList.toggle('hidden', !willShow);
+            searchToggle.classList.toggle('is-active', willShow);
+            if (willShow) inp.focus();
+            else { inp.value = ''; applyMessageSearchFilter(); }
+        };
+
         const aiBtn = document.createElement('button');
         aiBtn.id = 'pmAiSummaryBtn';
         aiBtn.type = 'button';
-        aiBtn.className = 'vc-btn vc-btn-ai';
-        aiBtn.textContent = '✨ تلخيص بالـ AI';
+        aiBtn.className = 'pm-room-tool-btn' + (activeFriend ? '' : ' hidden');
+        aiBtn.title = 'تلخيص المحادثة بالذكاء الاصطناعي';
+        aiBtn.innerHTML = '<svg class="ds-svg-icon" viewBox="0 0 24 24"><path d="M12 3l1.9 5.8L20 10.7l-5.2 3.7L16.7 20 12 16.5 7.3 20l1.9-5.6L4 10.7l6.1-1.9z"/></svg><span>ملخص AI</span>';
         aiBtn.onclick = () => {
             if (window.VoiceComms && window.VoiceComms.summarizeVisibleChat) {
                 const who = activeFriend ? activeFriend.name : 'المحادثة الخاصة';
                 window.VoiceComms.summarizeVisibleChat(who, 'pmMessages', 'pmAiSummaryBox');
             }
         };
-        acts.append(callBtn, aiBtn);
-
-        header.append(leftBox, acts);
+        acts.append(callBtn, searchToggle, aiBtn);
+        header.append(startBox, acts);
     }
 
     function exitChatToFriendsList() {
@@ -170,6 +205,9 @@
             wrap.classList.add('view-list');
         }
         $('section-messages')?.classList.remove('chat-open');
+        const searchInp = $('pmMsgSearchInput');
+        if (searchInp) { searchInp.classList.add('hidden'); searchInp.value = ''; }
+        $('pmAiSummaryBox')?.classList.add('hidden');
         renderPmHeader();
         const input = $('pmInput');
         const sendBtn = $('pmSend');
@@ -179,6 +217,156 @@
     }
     window.exitChatToFriendsList = exitChatToFriendsList;
 
+    /* ---------- Inline Add Friend Drawer & Create Group Flow ---------- */
+    window.toggleInlineAddFriend = function (forceOpen) {
+        const drawer = $('pmAddFriendBoxWrap');
+        const btn = $('pmToggleAddFriendBtn');
+        if (!drawer) return;
+        const willOpen = typeof forceOpen === 'boolean' ? forceOpen : drawer.classList.contains('hidden');
+        drawer.classList.toggle('hidden', !willOpen);
+        if (btn) btn.classList.toggle('is-active', willOpen);
+        if (willOpen) {
+            setTimeout(() => $('pmAddFriendInput')?.focus(), 20);
+        }
+    };
+
+    function renderCreateGroupFriendsPicker() {
+        const listEl = $('pmCgFriendsPickList');
+        const countEl = $('pmCgSelectedCount');
+        const q = ($('pmCgFriendSearch')?.value || '').trim().toLowerCase();
+        if (!listEl) return;
+
+        const avail = getAvailableFriends();
+        const filtered = q
+            ? avail.filter((f) => String(f.name || '').toLowerCase().includes(q))
+            : avail;
+
+        listEl.innerHTML = '';
+        if (!filtered.length) {
+            listEl.innerHTML = `<div class="pm-empty-messenger" style="padding:18px;">${
+                avail.length
+                    ? 'لا يوجد أصدقاء مطابقون للبحث'
+                    : 'لا يوجد أصدقاء في قائمتك بعد — يمكنك إنشاء الغروب الآن ثم دعوة الأصدقاء لاحقاً.'
+            }</div>`;
+        } else {
+            filtered.forEach((f) => {
+                const checked = selectedGroupFriendUids.has(f.uid);
+                const isOnline = !!onlineMap[f.uid];
+                const initial = (f.name || 'ص').trim()[0].toUpperCase();
+                const row = document.createElement('label');
+                row.className = 'pm-cg-pick-row' + (checked ? ' is-selected' : '');
+                row.innerHTML = `
+                    <input type="checkbox" class="pm-cg-checkbox" ${checked ? 'checked' : ''}>
+                    <div class="pm-friend-avatar pm-avatar-sm">
+                        <span>${escapeHtml(initial)}</span>
+                        <span class="pm-avatar-dot ${isOnline ? 'on' : ''}"></span>
+                    </div>
+                    <div class="pm-friend-info">
+                        <span class="pm-friend-name">${escapeHtml(f.name)}</span>
+                        <span class="pm-friend-sub">${isOnline ? 'متصل الآن' : 'صديق'}</span>
+                    </div>
+                `;
+                const cb = row.querySelector('input');
+                cb.onchange = () => {
+                    if (cb.checked) selectedGroupFriendUids.add(f.uid);
+                    else selectedGroupFriendUids.delete(f.uid);
+                    row.classList.toggle('is-selected', cb.checked);
+                    if (countEl) countEl.textContent = `تم اختيار ${selectedGroupFriendUids.size}`;
+                };
+                listEl.appendChild(row);
+            });
+        }
+        if (countEl) countEl.textContent = `تم اختيار ${selectedGroupFriendUids.size}`;
+    }
+
+    window.openInlineCreateGroup = function () {
+        const listView = $('pmListMainView');
+        const cgView = $('pmCreateGroupView');
+        if (!listView || !cgView) return;
+        selectedGroupFriendUids.clear();
+        if ($('pmCgNameInput')) $('pmCgNameInput').value = '';
+        if ($('pmCgFriendSearch')) $('pmCgFriendSearch').value = '';
+        if ($('pmCgStatus')) $('pmCgStatus').textContent = '';
+
+        // Switch to Friends/Chats list view first if currently inside a chat
+        const wrap = document.querySelector('#section-messages .pm-wrap');
+        if (wrap) {
+            wrap.classList.remove('view-chat');
+            wrap.classList.add('view-list');
+        }
+        $('section-messages')?.classList.remove('chat-open');
+
+        listView.classList.add('hidden');
+        cgView.classList.remove('hidden');
+        renderCreateGroupFriendsPicker();
+        setTimeout(() => $('pmCgNameInput')?.focus(), 30);
+    };
+
+    window.closeInlineCreateGroup = function () {
+        $('pmCreateGroupView')?.classList.add('hidden');
+        $('pmListMainView')?.classList.remove('hidden');
+    };
+
+    window.submitInlineCreateGroup = async function () {
+        const d = db();
+        const u = me();
+        const statusEl = $('pmCgStatus');
+        const submitBtn = $('pmCgSubmitBtn');
+        const name = String($('pmCgNameInput')?.value || '').trim().slice(0, 60);
+
+        if (!d || !u) {
+            if (statusEl) { statusEl.textContent = 'سجّل الدخول أولاً لإنشاء غروب'; statusEl.style.color = '#dc2626'; }
+            return;
+        }
+        if (!name) {
+            if (statusEl) { statusEl.textContent = 'اكتب اسم الغروب أولاً'; statusEl.style.color = '#dc2626'; }
+            $('pmCgNameInput')?.focus();
+            return;
+        }
+
+        if (submitBtn) submitBtn.disabled = true;
+        if (statusEl) { statusEl.textContent = 'جاري إنشاء الغروب وإرسال الدعوات...'; statusEl.style.color = 'var(--ds-accent)'; }
+
+        const gid = 'g_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6);
+        try {
+            await d.ref('conversations/' + gid).set({
+                type: 'group',
+                name,
+                createdBy: u,
+                createdAt: firebase.database.ServerValue.TIMESTAMP,
+                members: { [u]: true }
+            });
+            await d.ref('userGroups/' + u + '/' + gid).set({ name });
+
+            const invitedUids = Array.from(selectedGroupFriendUids);
+            await Promise.all(invitedUids.map((fUid) =>
+                d.ref('public/groupInvites/' + fUid + '/' + gid).set({
+                    fromUid: u,
+                    fromName: meName(),
+                    gname: name
+                }).catch(() => {})
+            ));
+
+            window.closeInlineCreateGroup();
+            toast(invitedUids.length
+                ? `تم إنشاء غروب «${name}» وإرسال ${invitedUids.length} دعوة`
+                : `تم إنشاء غروب «${name}»`);
+
+            if (typeof window.openGroupChatRoom === 'function') {
+                window.openGroupChatRoom(gid, { returnToMessages: true });
+            } else if (typeof window.openGroups === 'function') {
+                window.openGroups($('navSocial'));
+            }
+        } catch (err) {
+            if (statusEl) {
+                statusEl.textContent = 'تعذر إنشاء الغروب: ' + ((err && (err.code || err.message)) || 'خطأ');
+                statusEl.style.color = '#dc2626';
+            }
+        } finally {
+            if (submitBtn) submitBtn.disabled = false;
+        }
+    };
+
     function ensureEnhancedUi() {
         if (uiEnhanced) return;
         const aside = document.querySelector('#section-messages .pm-friends');
@@ -187,36 +375,54 @@
         if (!aside || !chatSec || !inputRow) return;
         uiEnhanced = true;
 
-        // 1) Add friend by ID box inside sidebar
-        if (!$('pmAddFriendInput')) {
+        // 1) Mount collapsible Add Friend by ID inside drawer
+        const drawer = $('pmAddFriendBoxWrap');
+        if (drawer && !$('pmAddFriendInput')) {
             const box = document.createElement('div');
             box.className = 'pm-add-friend-box';
             const inp = document.createElement('input');
             inp.id = 'pmAddFriendInput';
             inp.className = 'pm-input';
-            inp.placeholder = 'أضف صديق بـ ID (6 أرقام)';
+            inp.placeholder = 'أضف صديق برقم الـ ID (مثال: 2045)';
             inp.maxLength = 12;
             const addBtn = document.createElement('button');
             addBtn.type = 'button';
-            addBtn.className = 'word-tool-btn';
-            addBtn.textContent = '➕';
-            addBtn.title = 'إضافة صديق بالـ ID';
+            addBtn.className = 'pm-primary-action-btn';
+            addBtn.textContent = 'إضافة';
             const doAdd = () => addFriendById(inp.value);
             addBtn.onclick = doAdd;
             inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); doAdd(); } });
             box.append(inp, addBtn);
-            const listEl = $('pmFriendList');
-            aside.insertBefore(box, listEl);
+            drawer.appendChild(box);
         }
 
-        // 2) Voice Call + AI Summary buttons in header + Search + Summary box
+        // Wire search and filter tabs
+        $('pmListSearchInput')?.addEventListener('input', (e) => {
+            listSearchQuery = String(e.target.value || '').trim().toLowerCase();
+            renderFriends();
+        });
+        document.querySelectorAll('#section-messages .pm-filter-tab').forEach((tab) => {
+            tab.onclick = () => {
+                activeFilter = tab.dataset.filter || 'all';
+                document.querySelectorAll('#section-messages .pm-filter-tab').forEach((t) => {
+                    t.classList.toggle('active', t === tab);
+                });
+                renderFriends();
+            };
+        });
+        $('pmCgFriendSearch')?.addEventListener('input', renderCreateGroupFriendsPicker);
+        $('pmCgNameInput')?.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') { e.preventDefault(); window.submitInlineCreateGroup(); }
+        });
+
+        // 2) Direct Chat Header + hidden Search & AI Summary boxes
         renderPmHeader();
         if (!$('pmMsgSearchInput')) {
             const searchInp = document.createElement('input');
             searchInp.id = 'pmMsgSearchInput';
             searchInp.type = 'text';
-            searchInp.className = 'vc-chat-search';
-            searchInp.placeholder = '🔍 ابحث داخل المحادثة...';
+            searchInp.className = 'vc-chat-search hidden';
+            searchInp.placeholder = 'ابحث داخل المحادثة...';
             searchInp.oninput = applyMessageSearchFilter;
             chatSec.insertBefore(searchInp, $('pmMessages'));
 
@@ -302,7 +508,8 @@
             });
             const inp = $('pmAddFriendInput');
             if (inp) inp.value = '';
-            toast('تمت إضافة ' + name + ' إلى أصدقائك ✅');
+            window.toggleInlineAddFriend(false);
+            toast('تمت إضافة ' + name + ' إلى أصدقائك');
         } catch (err) {
             toast('تعذر إضافة الصديق: ' + ((err && err.code) || 'خطأ'), true);
         }
@@ -331,30 +538,95 @@
         }, () => {});
     }
 
-    // ---- friends list (from friends/{uid}) ----
+    // ---- friends & groups sync ----
     function listenFriends() {
         const d = db();
         const u = me();
-        if (!d || !u || friendsRef) return;
-        friendsRef = d.ref('friends/' + u);
-        friendsRef.on('value', (snap) => {
-            friends = [];
-            snap.forEach((child) => {
-                const v = child.val() || {};
-                if (child.key && child.key !== u) {
-                    const fUid = child.key;
-                    friends.push({ uid: fUid, name: v.name || v.id || 'صديق' });
-                    if (onlineMap[fUid] === undefined) {
-                        onlineMap[fUid] = false;
-                        d.ref('publicProfiles/' + fUid + '/online').on('value', (s) => {
-                            onlineMap[fUid] = s.val() === true;
-                            renderFriends();
-                        });
+        if (!d || !u) return;
+
+        if (!friendsRef) {
+            friendsRef = d.ref('friends/' + u);
+            friendsRef.on('value', (snap) => {
+                friends = [];
+                snap.forEach((child) => {
+                    const v = child.val() || {};
+                    if (child.key && child.key !== u) {
+                        const fUid = child.key;
+                        friends.push({ uid: fUid, name: v.name || v.id || 'صديق' });
+                        if (onlineMap[fUid] === undefined) {
+                            onlineMap[fUid] = false;
+                            d.ref('publicProfiles/' + fUid + '/online').on('value', (s) => {
+                                onlineMap[fUid] = s.val() === true;
+                                renderFriends();
+                            });
+                        }
+                        watchFriendUnread(fUid);
                     }
-                    watchFriendUnread(fUid);
+                });
+                renderFriends();
+                if (!$('pmCreateGroupView')?.classList.contains('hidden')) {
+                    renderCreateGroupFriendsPicker();
                 }
             });
-            renderFriends();
+        }
+
+        if (!myGroupsListenDone) {
+            myGroupsListenDone = true;
+            d.ref('userGroups/' + u).on('value', (snap) => {
+                groupsMap = {};
+                snap.forEach((c) => {
+                    groupsMap[c.key] = c.val() || {};
+                });
+                renderFriends();
+            });
+            d.ref('public/groupInvites/' + u).on('value', (snap) => {
+                groupInvites = [];
+                snap.forEach((c) => {
+                    groupInvites.push(Object.assign({ gid: c.key }, c.val() || {}));
+                });
+                renderInlineGroupInvites();
+            });
+        }
+    }
+
+    function renderInlineGroupInvites() {
+        const box = $('pmGroupInvitesInline');
+        const d = db();
+        const u = me();
+        if (!box) return;
+        if (!groupInvites.length) {
+            box.classList.add('hidden');
+            box.innerHTML = '';
+            return;
+        }
+        box.classList.remove('hidden');
+        box.innerHTML = '<div style="font-size:12px; font-weight:700; color:var(--ds-muted); margin-bottom:6px;">دعوات غروبات واردة</div>';
+        groupInvites.forEach((inv) => {
+            const row = document.createElement('div');
+            row.className = 'pm-invite-row';
+            const txt = document.createElement('span');
+            txt.textContent = `${inv.fromName || 'طالب'} دعاك إلى «${inv.gname || 'غروب'}»`;
+            const acts = document.createElement('div');
+            acts.style.cssText = 'display:flex; gap:6px; flex-shrink:0;';
+            const ok = document.createElement('button');
+            ok.type = 'button';
+            ok.className = 'pm-primary-action-btn';
+            ok.style.padding = '5px 10px';
+            ok.textContent = 'قبول';
+            ok.onclick = () => {
+                if (typeof window.grpAcceptInvite === 'function') {
+                    window.grpAcceptInvite(inv.gid, inv);
+                }
+            };
+            const no = document.createElement('button');
+            no.type = 'button';
+            no.className = 'pm-secondary-action-btn';
+            no.style.padding = '5px 10px';
+            no.textContent = 'رفض';
+            no.onclick = () => d && u && d.ref('public/groupInvites/' + u + '/' + inv.gid).remove();
+            acts.append(ok, no);
+            row.append(txt, acts);
+            box.appendChild(row);
         });
     }
 
@@ -362,51 +634,109 @@
         const list = $('pmFriendList');
         if (!list) return;
         list.innerHTML = '';
-        if (!friends.length) {
+
+        const availFriends = getAvailableFriends().filter((f) =>
+            !listSearchQuery || String(f.name || '').toLowerCase().includes(listSearchQuery)
+        );
+        const groupEntries = Object.keys(groupsMap).map((gid) => ({
+            gid,
+            name: (groupsMap[gid] && groupsMap[gid].name) || 'غروب'
+        })).filter((g) => !listSearchQuery || g.name.toLowerCase().includes(listSearchQuery));
+
+        const showFriends = activeFilter === 'all' || activeFilter === 'friends';
+        const showGroups = activeFilter === 'all' || activeFilter === 'groups';
+
+        const renderedFriends = showFriends ? availFriends : [];
+        const renderedGroups = showGroups ? groupEntries : [];
+
+        if (!renderedFriends.length && !renderedGroups.length) {
             list.innerHTML = `
                 <div class="pm-empty-messenger">
-                    <div style="font-size:36px; margin-bottom:8px;">👥</div>
-                    <div style="font-weight:700; font-size:14px; margin-bottom:4px; color:#0f172a;">لا توجد محادثات أو أصدقاء بعد</div>
-                    <div style="font-size:12px; color:var(--c-muted);">أضف صديقاً برقم الـ ID من الحقل بالأعلى للبدء في المراسلة الفورية!</div>
+                    <div style="font-size:32px; margin-bottom:8px;">💬</div>
+                    <div style="font-weight:700; font-size:14px; margin-bottom:4px; color:#0f172a;">${
+                        listSearchQuery ? 'لا توجد نتائج مطابقة' : 'لا توجد محادثات أو أصدقاء بعد'
+                    }</div>
+                    <div style="font-size:12px; color:var(--c-muted);">أضف صديقاً عبر زر «إضافة صديق» أو أنشئ غروباً جديداً للمذاكرة.</div>
                 </div>
             `;
             return;
         }
-        friends.forEach((f) => {
-            const b = document.createElement('button');
-            b.type = 'button';
-            b.className = 'pm-friend' + (activeFriend && activeFriend.uid === f.uid ? ' active' : '');
-            
-            const isOnline = !!onlineMap[f.uid];
-            const unread = unreadMap[f.uid] || 0;
-            const initial = (f.name || 'ص').trim()[0].toUpperCase();
 
-            b.innerHTML = `
-                <div class="pm-friend-avatar">
-                    <span>${escapeHtml(initial)}</span>
-                    <span class="pm-avatar-dot ${isOnline ? 'on' : ''}"></span>
-                </div>
-                <div class="pm-friend-info">
-                    <span class="pm-friend-name">${escapeHtml(f.name)}</span>
-                    <span class="pm-friend-sub">${isOnline ? '🟢 متصل الآن · انقر للمحادثة' : 'انقر لفتح المحادثة'}</span>
-                </div>
-                ${unread > 0 ? `<span class="pm-unread-badge">${unread > 9 ? '9+' : unread}</span>` : ''}
-            `;
-            b.onclick = () => openChat(f);
-            list.appendChild(b);
-        });
+        if (renderedFriends.length) {
+            if (activeFilter === 'all' && renderedGroups.length) {
+                const lbl = document.createElement('div');
+                lbl.className = 'pm-section-divider-label';
+                lbl.textContent = 'الأصدقاء والمحادثات المباشرة';
+                list.appendChild(lbl);
+            }
+            renderedFriends.forEach((f) => {
+                const b = document.createElement('button');
+                b.type = 'button';
+                b.className = 'pm-friend' + (activeFriend && activeFriend.uid === f.uid ? ' active' : '');
+
+                const isOnline = !!onlineMap[f.uid];
+                const unread = unreadMap[f.uid] || 0;
+                const initial = (f.name || 'ص').trim()[0].toUpperCase();
+
+                b.innerHTML = `
+                    <div class="pm-friend-avatar">
+                        <span>${escapeHtml(initial)}</span>
+                        <span class="pm-avatar-dot ${isOnline ? 'on' : ''}"></span>
+                    </div>
+                    <div class="pm-friend-info">
+                        <span class="pm-friend-name">${escapeHtml(f.name)}</span>
+                        <span class="pm-friend-sub">${isOnline ? 'متصل الآن · انقر لفتح المحادثة' : 'انقر لفتح المحادثة'}</span>
+                    </div>
+                    ${unread > 0 ? `<span class="pm-unread-badge">${unread > 9 ? '9+' : unread}</span>` : '<span class="pm-row-chevron">‹</span>'}
+                `;
+                b.onclick = () => openChat(f);
+                list.appendChild(b);
+            });
+        }
+
+        if (renderedGroups.length) {
+            if (activeFilter === 'all' && renderedFriends.length) {
+                const lbl = document.createElement('div');
+                lbl.className = 'pm-section-divider-label';
+                lbl.textContent = 'الغروبات';
+                list.appendChild(lbl);
+            }
+            renderedGroups.forEach((g) => {
+                const b = document.createElement('button');
+                b.type = 'button';
+                b.className = 'pm-friend pm-group-item';
+                b.innerHTML = `
+                    <div class="pm-friend-avatar pm-group-avatar">
+                        <svg class="ds-svg-icon" style="width:18px;height:18px;" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                    </div>
+                    <div class="pm-friend-info">
+                        <span class="pm-friend-name">${escapeHtml(g.name)}</span>
+                        <span class="pm-friend-sub">غروب دراسي · انقر لفتح الغرفة</span>
+                    </div>
+                    <span class="pm-row-chevron">‹</span>
+                `;
+                b.onclick = () => {
+                    if (typeof window.openGroupChatRoom === 'function') {
+                        window.openGroupChatRoom(g.gid, { returnToMessages: true });
+                    } else if (typeof window.openGroups === 'function') {
+                        window.openGroups($('navSocial'));
+                    }
+                };
+                list.appendChild(b);
+            });
+        }
     }
 
-    // ---- open a conversation with a friend ----
+    // ---- open a 1-on-1 conversation with a friend ----
     async function openChat(friend) {
         const d = db();
         if (!d || !me()) { toast('سجّل الدخول أولاً', true); return; }
+        window.closeInlineCreateGroup();
         activeFriend = friend;
         activeConvId = convIdWith(friend.uid);
         clearPendingReply();
         markConvRead(activeConvId);
 
-        // تبديل العرض إلى نمط المحادثة الموسعة (إخفاء قائمة الأصدقاء وإعطاء المحادثة 100% من الشاشة)
         const wrap = document.querySelector('#section-messages .pm-wrap');
         if (wrap) {
             wrap.classList.remove('view-list');
@@ -433,6 +763,7 @@
             });
         } catch (_) { /* already exists */ }
         listenMessages();
+        setTimeout(() => $('pmInput')?.focus(), 40);
     }
 
     function listenMessages() {
@@ -519,6 +850,7 @@
         document.body.classList.add('in-messenger-view');
         document.getElementById('appScreen')?.classList.add('in-messenger-view');
         ensureEnhancedUi();
+        window.closeInlineCreateGroup();
         const wrap = document.querySelector('#section-messages .pm-wrap');
         if (wrap && !activeFriend) {
             wrap.classList.remove('view-chat');

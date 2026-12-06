@@ -1,16 +1,17 @@
 /* ==========================================================================
-   groups.js  (group chats)
-   - Creator = admin. Creates conversations/{gid} with type 'group'.
-   - Invites: admin writes public/groupInvites/{uid}/{gid}. Nobody joins without it.
-   - Accept: the invitee writes members/{self}, then removes the invite.
-   - Enhanced with real member names, live typing indicators, voice notes,
-     note sharing, timestamps, and AI discussion summaries.
+   groups.js  (Group Chats — Dedicated Groups List & Focused Group Chat View)
+   - Separate Groups List View and Focused Group Chat Room View
+   - Clear "رجوع" button returning to Friends/Chats or Groups list
+   - Group Members / Invite Admin drawer, Search, Whiteboard & AI summary
+     cleanly tucked into header toggles (hidden until opened)
+   - Preserves #grpHeaderTitle fix so RTDB updates never wipe header buttons
    ========================================================================== */
 (function () {
     const MAX_LEN = 500;
     const GRP_READ_KEY = 'ssp_grp_read_v1';
     let friends = [];
     let activeGid = null;
+    let returnToMessagesOnExit = false;
     let groupRef = null, msgRef = null, invRef = null, myGroupsRef = null;
     let myGroups = {};
     let unreadGroups = {};
@@ -28,7 +29,7 @@
     const db = () => (typeof firebase !== 'undefined' && firebase.apps.length ? firebase.database() : null);
     const ts = () => firebase.database.ServerValue.TIMESTAMP;
     const errText = (err) => (err && (err.code || err.message)) || 'خطأ';
-    const gmsg = (msg, err) => { const el = $('grpStatus'); if (el) { el.textContent = msg || ''; el.style.color = err ? '#f87171' : '#34d399'; } };
+    const gmsg = (msg, err) => { const el = $('grpStatus'); if (el) { el.textContent = msg || ''; el.style.color = err ? '#dc2626' : '#059669'; } };
 
     function getReadMap() {
         try { return JSON.parse(localStorage.getItem(GRP_READ_KEY) || '{}') || {}; } catch (_) { return {}; }
@@ -86,6 +87,23 @@
         return String(str || '').replace(/[&<>"']/g, (s) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[s]));
     }
 
+    function updateGroupHeaderMeta() {
+        const titleEl = $('grpHeaderTitle');
+        const subEl = $('grpHeaderSub');
+        if (!titleEl) return;
+        if (activeGid && activeMeta) {
+            const isOwner = activeMeta.createdBy === me();
+            const count = activeMeta.members ? Object.keys(activeMeta.members).length : 1;
+            titleEl.textContent = activeMeta.name || 'غروب';
+            if (subEl) {
+                subEl.textContent = `${count} أعضاء${isOwner ? ' · أنت المشرف' : ''}`;
+            }
+        } else {
+            titleEl.textContent = 'غروبات المذاكرة';
+            if (subEl) subEl.textContent = 'اختر غروباً للدخول';
+        }
+    }
+
     function renderGrpHeader() {
         const header = $('grpHeader');
         if (!header) return;
@@ -98,39 +116,47 @@
         const backBtn = document.createElement('button');
         backBtn.id = 'grpBackBtn';
         backBtn.type = 'button';
-        backBtn.className = 'pm-back-btn';
-        backBtn.title = 'العودة لقائمة الغروبات';
-        backBtn.innerHTML = '←';
+        backBtn.className = 'pm-back-text-btn';
+        backBtn.title = 'العودة لقائمة المحادثات';
+        backBtn.innerHTML = '<svg class="ds-svg-icon" viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg><span>رجوع</span>';
         backBtn.onclick = exitGroupToGroupsList;
         leftBox.appendChild(backBtn);
 
         const info = document.createElement('div');
         info.className = 'pm-header-user-info';
-        if (activeGid && activeMeta) {
-            const isOwner = activeMeta.createdBy === me();
-            info.innerHTML = `
-                <div style="font-weight:800; font-size:14px; color:#0f172a; display:flex; align-items:center; gap:6px;">
-                    <span>👥 ${escapeHtml(activeMeta.name || 'غروب')}</span>
-                    ${isOwner ? '<span style="font-size:11px; background:rgba(37, 99, 235, 0.2); color:#0f172a; padding:2px 6px; border-radius:6px;">مشرف</span>' : ''}
-                </div>
-                <div style="font-size:11px; color:#64748b;">مجموعة مذاكرة مشتركة</div>
-            `;
-        } else {
-            info.innerHTML = `
-                <div style="font-weight:800; font-size:14px; color:#0f172a;">اختر غروباً أو أنشئ واحداً</div>
-                <div style="font-size:11px; color:#64748b;">انقر على أي غروب لفتح الدردشة الجماعية</div>
-            `;
-        }
+        info.innerHTML = `
+            <div id="grpHeaderTitle" style="font-weight:700; font-size:15px; color:#0f172a;"></div>
+            <div id="grpHeaderSub" style="font-size:11.5px; color:#64748b;"></div>
+        `;
         leftBox.appendChild(info);
 
         const acts = document.createElement('div');
-        acts.style.cssText = 'display:flex; gap:6px; flex-wrap:wrap; align-items:center;';
+        acts.className = 'pm-room-header-tools';
+
+        const membersBtn = document.createElement('button');
+        membersBtn.id = 'grpMembersToggleBtn';
+        membersBtn.type = 'button';
+        membersBtn.className = 'pm-room-tool-btn' + (activeGid ? '' : ' hidden');
+        membersBtn.title = 'الأعضاء ودعوة أصدقاء';
+        membersBtn.innerHTML = '<svg class="ds-svg-icon" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg><span>الأعضاء</span>';
+        membersBtn.onclick = () => {
+            const box = $('grpAdminBox');
+            if (!box) return;
+            const willShow = box.classList.contains('hidden');
+            box.classList.toggle('hidden', !willShow);
+            membersBtn.classList.toggle('is-active', willShow);
+            const inviteRow = box.querySelector('.pm-admin-invite-row');
+            if (inviteRow && activeMeta) {
+                inviteRow.classList.toggle('hidden', activeMeta.createdBy !== me());
+            }
+        };
 
         const wbBtn = document.createElement('button');
         wbBtn.id = 'grpWbToggleBtn';
         wbBtn.type = 'button';
-        wbBtn.className = 'vc-btn vc-btn-ghost' + (activeGid ? '' : ' hidden');
-        wbBtn.textContent = '🎨 سبورة';
+        wbBtn.className = 'pm-room-tool-btn' + (activeGid ? '' : ' hidden');
+        wbBtn.title = 'السبورة التفاعلية';
+        wbBtn.innerHTML = '<svg class="ds-svg-icon" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8M12 18v3"/></svg><span>سبورة</span>';
         wbBtn.onclick = () => {
             const wbMount = $('grpWhiteboardMount');
             if (!grpWbInst && window.StudyWhiteboard && wbMount) {
@@ -138,25 +164,44 @@
             }
             if (!grpWbInst) return;
             const open = grpWbInst.toggle();
-            wbBtn.textContent = open ? '🎨 إخفاء' : '🎨 سبورة';
-            wbBtn.className = 'vc-btn ' + (open ? 'vc-btn-primary' : 'vc-btn-ghost');
+            wbBtn.classList.toggle('is-active', open);
+        };
+
+        const searchBtn = document.createElement('button');
+        searchBtn.type = 'button';
+        searchBtn.className = 'pm-room-tool-btn' + (activeGid ? '' : ' hidden');
+        searchBtn.title = 'بحث في الرسائل';
+        searchBtn.innerHTML = '<svg class="ds-svg-icon" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>';
+        searchBtn.onclick = () => {
+            const inp = $('grpMsgSearchInput');
+            if (!inp) return;
+            const willShow = inp.classList.contains('hidden');
+            inp.classList.toggle('hidden', !willShow);
+            searchBtn.classList.toggle('is-active', willShow);
+            if (willShow) inp.focus();
+            else { inp.value = ''; applyGrpSearchFilter(); }
         };
 
         const aiBtn = document.createElement('button');
         aiBtn.type = 'button';
-        aiBtn.className = 'vc-btn vc-btn-ai';
-        aiBtn.textContent = '✨ تلخيص بالـ AI';
+        aiBtn.className = 'pm-room-tool-btn' + (activeGid ? '' : ' hidden');
+        aiBtn.title = 'تلخيص النقاش بالذكاء الاصطناعي';
+        aiBtn.innerHTML = '<svg class="ds-svg-icon" viewBox="0 0 24 24"><path d="M12 3l1.9 5.8L20 10.7l-5.2 3.7L16.7 20 12 16.5 7.3 20l1.9-5.6L4 10.7l6.1-1.9z"/></svg><span>ملخص AI</span>';
         aiBtn.onclick = () => {
             if (window.VoiceComms && window.VoiceComms.summarizeVisibleChat) {
                 const gname = (activeMeta && activeMeta.name) || 'الغروب';
                 window.VoiceComms.summarizeVisibleChat(gname, 'grpMessages', 'grpAiSummaryBox');
             }
         };
-        acts.append(wbBtn, aiBtn);
+
+        acts.append(membersBtn, wbBtn, searchBtn, aiBtn);
         header.append(leftBox, acts);
+        updateGroupHeaderMeta();
     }
 
     function exitGroupToGroupsList() {
+        const shouldReturnToMessages = returnToMessagesOnExit;
+        returnToMessagesOnExit = false;
         activeGid = null;
         activeMeta = null;
         if (msgRef) { msgRef.off(); msgRef = null; }
@@ -167,15 +212,35 @@
             wrap.classList.add('view-list');
         }
         $('section-groups')?.classList.remove('chat-open');
+        $('grpAdminBox')?.classList.add('hidden');
+        const searchInp = $('grpMsgSearchInput');
+        if (searchInp) { searchInp.classList.add('hidden'); searchInp.value = ''; }
+        $('grpAiSummaryBox')?.classList.add('hidden');
         renderGrpHeader();
         const input = $('grpInput');
         const sendBtn = $('grpSend');
         if (input) { input.disabled = true; input.value = ''; }
         if (sendBtn) sendBtn.disabled = true;
-        $('grpAdminBox')?.classList.add('hidden');
         renderGroupList();
+
+        if (shouldReturnToMessages && typeof window.openPrivateMessages === 'function') {
+            window.openPrivateMessages($('navSocial'));
+        }
     }
     window.exitGroupToGroupsList = exitGroupToGroupsList;
+
+    window.openCreateGroupFromGroups = function () {
+        if (typeof window.openPrivateMessages === 'function' && typeof window.openInlineCreateGroup === 'function') {
+            window.openPrivateMessages($('navSocial'));
+            window.openInlineCreateGroup();
+        } else {
+            const drawer = $('grpQuickCreateDrawer');
+            if (drawer) {
+                drawer.classList.toggle('hidden');
+                if (!drawer.classList.contains('hidden')) $('grpName')?.focus();
+            }
+        }
+    };
 
     function ensureEnhancedUi() {
         if (uiEnhanced) return;
@@ -199,8 +264,8 @@
         const searchInp = document.createElement('input');
         searchInp.id = 'grpMsgSearchInput';
         searchInp.type = 'text';
-        searchInp.className = 'vc-chat-search';
-        searchInp.placeholder = '🔍 ابحث في رسائل الغروب...';
+        searchInp.className = 'vc-chat-search hidden';
+        searchInp.placeholder = 'ابحث في رسائل الغروب...';
         searchInp.oninput = applyGrpSearchFilter;
         chatSec.insertBefore(searchInp, $('grpMessages'));
 
@@ -275,7 +340,6 @@
         return uid.slice(0, 8) + '…';
     }
 
-    // ---- friends (for choosing who to invite) ----
     function listenFriends() {
         const d = db(); const u = me();
         if (!d || !u || listenFriends.done) return;
@@ -316,7 +380,6 @@
         }, () => {});
     }
 
-    // ---- my groups (member of) and invites ----
     function listenMyGroups() {
         const d = db(); const u = me();
         if (!d || !u || myGroupsRef) return;
@@ -331,23 +394,37 @@
         });
         invRef = d.ref('public/groupInvites/' + u);
         invRef.on('value', (snap) => {
-            const box = $('grpInvites'); if (!box) return;
+            const box = $('grpInvites');
+            const sec = $('grpInvitesSection');
+            if (!box) return;
             box.innerHTML = '';
             let any = false;
             snap.forEach((c) => {
                 any = true;
                 const inv = c.val() || {};
-                const row = document.createElement('div'); row.className = 'pm-friend';
+                const row = document.createElement('div');
+                row.className = 'pm-invite-row';
                 const span = document.createElement('span');
                 span.textContent = `${inv.fromName || 'مشرف'} دعاك إلى «${inv.gname || 'غروب'}»`;
-                const ok = document.createElement('button'); ok.type = 'button'; ok.className = 'word-tool-btn'; ok.textContent = 'قبول';
+                const acts = document.createElement('div');
+                acts.style.cssText = 'display:flex; gap:6px; flex-shrink:0;';
+                const ok = document.createElement('button');
+                ok.type = 'button';
+                ok.className = 'pm-primary-action-btn';
+                ok.style.padding = '5px 10px';
+                ok.textContent = 'قبول';
                 ok.onclick = () => acceptGroupInvite(c.key, inv);
-                const no = document.createElement('button'); no.type = 'button'; no.className = 'word-tool-btn'; no.textContent = 'رفض';
+                const no = document.createElement('button');
+                no.type = 'button';
+                no.className = 'pm-secondary-action-btn';
+                no.style.padding = '5px 10px';
+                no.textContent = 'رفض';
                 no.onclick = () => d.ref('public/groupInvites/' + u + '/' + c.key).remove().catch((e) => gmsg('تعذر الرفض: ' + errText(e), true));
-                row.append(span, ok, no);
+                acts.append(ok, no);
+                row.append(span, acts);
                 box.appendChild(row);
             });
-            if (!any) box.innerHTML = '<span class="pm-empty">لا توجد دعوات غروب</span>';
+            if (sec) sec.classList.toggle('hidden', !any);
         });
     }
 
@@ -360,7 +437,7 @@
                 <div class="pm-empty-messenger">
                     <div style="font-size:32px; margin-bottom:6px;">👥</div>
                     <div style="font-weight:700; font-size:13px; color:#0f172a;">لست عضواً في أي غروب بعد</div>
-                    <div style="font-size:11px; color:var(--c-muted);">أنشئ غروباً من النموذج بالأعلى أو اطلب دعوة من زملائك</div>
+                    <div style="font-size:11.5px; color:var(--c-muted);">اضغط على «إنشاء غروب» بالأعلى لاختيار أصدقائك وبدء المحادثة</div>
                 </div>
             `;
             return;
@@ -373,14 +450,14 @@
             const unread = unreadGroups[gid] || 0;
 
             b.innerHTML = `
-                <div class="pm-friend-avatar" style="border-color:#10b981; color:#0f172a;">
-                    <span>👥</span>
+                <div class="pm-friend-avatar pm-group-avatar">
+                    <svg class="ds-svg-icon" style="width:18px;height:18px;" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
                 </div>
                 <div class="pm-friend-info">
                     <span class="pm-friend-name">${escapeHtml(gname)}</span>
                     <span class="pm-friend-sub">مجموعة مذاكرة · انقر للدخول</span>
                 </div>
-                ${unread > 0 ? `<span class="pm-unread-badge">${unread > 9 ? '9+' : unread}</span>` : ''}
+                ${unread > 0 ? `<span class="pm-unread-badge">${unread > 9 ? '9+' : unread}</span>` : '<span class="pm-row-chevron">‹</span>'}
             `;
             b.onclick = () => openGroup(gid);
             box.appendChild(b);
@@ -400,8 +477,9 @@
                 members: { [u]: true }
             });
             await d.ref('userGroups/' + u + '/' + gid).set({ name });
-            $('grpName').value = '';
-            gmsg('تم إنشاء الغروب ✅ ادعُ أعضاءك منه');
+            if ($('grpName')) $('grpName').value = '';
+            $('grpQuickCreateDrawer')?.classList.add('hidden');
+            gmsg('تم إنشاء الغروب');
             openGroup(gid);
         } catch (err) { gmsg('تعذر إنشاء الغروب: ' + errText(err), true); }
     };
@@ -417,7 +495,7 @@
             await d.ref('public/groupInvites/' + uid + '/' + activeGid).set({
                 fromUid: me(), fromName: meName(), gname: activeMeta.name || 'غروب'
             });
-            gmsg('تم إرسال الدعوة ✅');
+            gmsg('تم إرسال الدعوة بنجاح');
         } catch (err) { gmsg('تعذر إرسال الدعوة: ' + errText(err), true); }
     };
 
@@ -428,8 +506,8 @@
             await d.ref('conversations/' + gid + '/members/' + u).set(true);
             await d.ref('userGroups/' + u + '/' + gid).set({ name: inv.gname || 'غروب' });
             await d.ref('public/groupInvites/' + u + '/' + gid).remove();
-            gmsg('انضممت إلى الغروب ✅');
-            openGroup(gid);
+            gmsg('انضممت إلى الغروب');
+            window.openGroupChatRoom(gid, { returnToMessages: true });
         } catch (err) { gmsg('تعذر الانضمام: ' + errText(err), true); }
     }
 
@@ -443,16 +521,16 @@
         if (msgRef) msgRef.off();
         if (groupRef) groupRef.off();
 
-        // تبديل العرض إلى شاشة الدردشة الجماعية الموسعة
         const wrap = document.querySelector('#section-groups .pm-wrap');
         if (wrap) {
             wrap.classList.remove('view-list');
             wrap.classList.add('view-chat');
         }
         $('section-groups')?.classList.add('chat-open');
+        // Keep admin/members drawer tucked until user toggles it
+        $('grpAdminBox')?.classList.add('hidden');
 
         renderGrpHeader();
-        $('grpWbToggleBtn')?.classList.remove('hidden');
         if (window.VoiceComms) {
             window.VoiceComms.joinRoom(gid);
             if (typingCtrl) typingCtrl.registerRoom(gid);
@@ -461,14 +539,19 @@
 
         groupRef = d.ref('conversations/' + gid);
         groupRef.on('value', (snap) => {
-            const titleEl = $('grpHeaderTitle') || $('grpHeader');
-            if (!snap.exists()) { if (titleEl) titleEl.textContent = 'الغروب غير متاح'; return; }
-            activeMeta = snap.val() || {};
-            if (titleEl) {
-                titleEl.textContent = '👥 ' + (activeMeta.name || 'غروب') + (activeMeta.createdBy === u ? ' · أنت المشرف' : '');
+            if (!snap.exists()) {
+                const titleEl = $('grpHeaderTitle');
+                if (titleEl) titleEl.textContent = 'الغروب غير متاح';
+                return;
             }
-            $('grpInput').disabled = false; $('grpSend').disabled = false;
-            $('grpAdminBox').classList.toggle('hidden', activeMeta.createdBy !== u);
+            activeMeta = snap.val() || {};
+            updateGroupHeaderMeta();
+            $('grpInput').disabled = false;
+            $('grpSend').disabled = false;
+            const inviteRow = $('grpAdminBox')?.querySelector('.pm-admin-invite-row');
+            if (inviteRow) {
+                inviteRow.classList.toggle('hidden', activeMeta.createdBy !== u);
+            }
             drawMembers();
             renderGroupList();
         }, (err) => gmsg('تعذر فتح الغروب: ' + errText(err), true));
@@ -521,6 +604,7 @@
             applyGrpSearchFilter();
             box.scrollTop = box.scrollHeight;
         }, (err) => gmsg('تعذر تحميل الرسائل: ' + errText(err), true));
+        setTimeout(() => $('grpInput')?.focus(), 40);
     }
 
     async function drawMembers() {
@@ -528,13 +612,18 @@
         box.innerHTML = '';
         const members = activeMeta.members || {};
         for (const uid of Object.keys(members)) {
-            const row = document.createElement('div'); row.className = 'pm-friend';
+            const row = document.createElement('div');
+            row.className = 'pm-member-row';
             const span = document.createElement('span');
             const label = await resolveProfileName(uid);
             span.textContent = (uid === activeMeta.createdBy ? '👑 ' : '👤 ') + label;
             row.appendChild(span);
             if (activeMeta.createdBy === me() && uid !== me()) {
-                const del = document.createElement('button'); del.type = 'button'; del.className = 'word-tool-btn'; del.textContent = 'إخراج';
+                const del = document.createElement('button');
+                del.type = 'button';
+                del.className = 'pm-secondary-action-btn';
+                del.style.padding = '3px 8px';
+                del.textContent = 'إخراج';
                 del.onclick = () => db().ref('conversations/' + activeGid + '/members/' + uid).remove().catch((e) => gmsg('تعذر الإخراج: ' + errText(e), true));
                 row.appendChild(del);
             }
@@ -577,6 +666,12 @@
     }
 
     window.grpAcceptInvite = acceptGroupInvite;
+
+    window.openGroupChatRoom = function (gid, opts) {
+        returnToMessagesOnExit = !!(opts && opts.returnToMessages);
+        window.openGroups($('navSocial'));
+        if (gid) openGroup(gid);
+    };
 
     window.openGroups = function (btnEl) {
         if (typeof showMainSection === 'function') showMainSection('groups', btnEl || $('navGroups'));

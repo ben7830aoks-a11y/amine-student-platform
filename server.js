@@ -9,7 +9,9 @@ const { GoogleGenAI } = require('@google/genai');
 
 const app = express();
 const server = http.createServer(app);
-const PORT = Number(process.env.PORT) || 3000;
+const PORT = (process.env.PORT && process.env.PORT !== process.env.NGINX_PORT)
+  ? Number(process.env.PORT)
+  : (Number(process.env.DEFAULT_APP_PORT) || 3000);
 const HOST = '0.0.0.0';
 
 app.use(express.json({ limit: '10mb' }));

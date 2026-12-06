@@ -499,6 +499,7 @@
     function initStudyRoomEnhancements() {
         const studySection = $('section-studyRoom');
         if (!studySection || $('studyVoiceBar')) return;
+        const voiceDrawer = $('studyVoiceDrawer');
         const pomoCard = $('studyPomodoroCard');
         const bar = document.createElement('div');
         bar.id = 'studyVoiceBar';
@@ -519,7 +520,9 @@
             <div id="studyVoicePeersList" class="vc-peers-list"></div>
             <div id="studyAiSummaryBox" class="vc-ai-summary hidden"></div>
         `;
-        if (pomoCard && pomoCard.parentNode) {
+        if (voiceDrawer) {
+            voiceDrawer.appendChild(bar);
+        } else if (pomoCard && pomoCard.parentNode) {
             pomoCard.parentNode.insertBefore(bar, pomoCard.nextSibling);
         } else {
             const card = studySection.querySelector('.card');

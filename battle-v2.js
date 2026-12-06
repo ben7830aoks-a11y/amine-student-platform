@@ -1,63 +1,145 @@
 /* ==========================================================================
-   battle-v2.js  (Enhanced Real-Time Battle Arena)
-   Model (all in public/battles/{code}):
-   - host owns the room: hostUid, status, round, rounds, roundSec, domain, question, roundEndsAt
-   - each player writes only players/{uid} and answers/{round}/{uid}
-   - supports customizable domain/rounds/timer, AI note-based quiz generation,
-     join by room code, team switching, speed bonus & streaks, 50/50 & AI hint
-     lifelines, live /ws arena chat & reactions, and post-match summary & mistakes review.
+   battle-v2.js  (Enhanced Real-Time & AI Battle Arena)
+   Clean 3-State Flow:
+   1. Lobby & Setup (Topics, Custom AI Topic, Difficulty, 1v1 / Teams / Sudden Death)
+   2. Active Battle Arena (HUD, Speed Bonus, Streak Multipliers, 50/50, +5s, AI Hint, AI Explanation)
+   3. Post-Match Summary & Mistake Review (Accuracy, Max Streak, Save to Smart Notebook, Play Again)
    ========================================================================== */
 (function () {
     const BASE_POINTS = 10;
-    const MAX_SPEED_BONUS = 5;
+    const MAX_SPEED_BONUS = 6;
+    const MISTAKES_STORAGE_KEY = 'ssp_arena_mistakes_v1';
 
     let roomCode = null;
     let roomRef = null;
     let invitesRef = null;
+    let friendsRef = null;
+    let friendsList = [];
+    let invitedInRoom = new Set();
     let lastRoom = null;
+    let localMode = false;
     let hostTimer = null;
     let tickTimer = null;
+    let botTimer = null;
+    let autoAdvanceTimer = null;
+
     let answeredRound = 0;
     let selectedIdxForRound = {};
     let myStreak = 0;
+    let myMaxStreak = 0;
+    let myEliminated = false;
+
     let used5050 = false;
+    let usedExtraTime = false;
     let usedHint = false;
     let hidden5050Round = {};
-    let matchLogs = []; // { round, q, chosenIdx, correctIdx, options, correct }
-    let customAiDeck = [];
+    let extraTimeRoundMs = {};
+    let explanationCache = {};
+    let explanationOpenedRound = 0;
+
+    let matchLogs = []; // { round, q, options, chosenIdx, correctIdx, correct, timedOut, explanation }
+    let generatedDeck = [];
     let usedQuestionTexts = new Set();
     let arenaWsBound = false;
     let hostAdvanceLock = false;
+    let soundEnabled = true;
 
     const $ = (id) => document.getElementById(id);
-    const me = () => (window.getCurrentUid ? window.getCurrentUid() : '');
+    const me = () => (window.getCurrentUid ? window.getCurrentUid() : '') || 'local_player';
+    const realUid = () => (window.getCurrentUid ? window.getCurrentUid() : '');
     const meName = () => (window.currentUser && window.currentUser.username) || 'طالب';
     const meId = () => (window.currentUser && window.currentUser.id) || '';
     const db = () => (typeof firebase !== 'undefined' && firebase.apps.length ? firebase.database() : null);
-    const ts = () => firebase.database.ServerValue.TIMESTAMP;
+    const ts = () => (typeof firebase !== 'undefined' && firebase.database ? firebase.database.ServerValue.TIMESTAMP : Date.now());
     const errText = (err) => (err && (err.code || err.message)) || 'خطأ غير معروف';
     const isHost = () => !!lastRoom && lastRoom.hostUid === me();
     const toast = (msg, err) => { if (typeof showToast === 'function') showToast(msg, !!err); };
 
     const DOMAIN_LABELS = {
-        mixed: '🎯 مختلط',
-        programming: '💻 البرمجة',
-        math: '📐 الرياضيات',
-        science: '🧪 العلوم والفيزياء',
-        general: '🧠 ثقافة ومنطق',
-        ai_note: '✨ أسئلة AI من ملاحظتك'
+        mixed: 'مختلط',
+        programming: 'البرمجة',
+        math: 'الرياضيات',
+        science: 'العلوم والفيزياء',
+        general: 'ثقافة ومنطق',
+        ai_note: 'ملاحظتي (AI)',
+        custom_topic: 'موضوع مخصص'
+    };
+
+    const DIFFICULTY_LABELS = {
+        easy: 'سهل',
+        medium: 'متوسط',
+        hard: 'تحدّي'
     };
 
     function status(msg, isError) {
         const el = $('ar2Status');
         if (!el) return;
         el.textContent = msg || '';
-        el.style.color = isError ? '#f87171' : '#34d399';
+        el.style.color = isError ? '#dc2626' : '#059669';
+    }
+
+    function playTone(type) {
+        if (!soundEnabled) return;
+        try {
+            const Ctx = window.AudioContext || window.webkitAudioContext;
+            if (!Ctx) return;
+            const ctx = new Ctx();
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            const now = ctx.currentTime;
+            if (type === 'correct') {
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(523.25, now);
+                osc.frequency.exponentialRampToValueAtTime(783.99, now + 0.14);
+                gain.gain.setValueAtTime(0.08, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+                osc.start(now);
+                osc.stop(now + 0.23);
+            } else if (type === 'wrong') {
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(240, now);
+                osc.frequency.exponentialRampToValueAtTime(160, now + 0.18);
+                gain.gain.setValueAtTime(0.08, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+                osc.start(now);
+                osc.stop(now + 0.23);
+            } else if (type === 'win') {
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(523.25, now);
+                osc.frequency.setValueAtTime(659.25, now + 0.09);
+                osc.frequency.setValueAtTime(783.99, now + 0.18);
+                gain.gain.setValueAtTime(0.09, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.36);
+                osc.start(now);
+                osc.stop(now + 0.37);
+            }
+            setTimeout(() => { try { ctx.close(); } catch (_) {} }, 500);
+        } catch (_) {}
+    }
+
+    window.ar2ToggleSound = function () {
+        soundEnabled = !soundEnabled;
+        const btn = $('ar2SoundToggleBtn');
+        if (btn) btn.textContent = soundEnabled ? '🔊 الصوت' : '🔇 صامت';
+    };
+
+    window.ar2OnDomainChange = function () {
+        const domain = ($('ar2Domain') && $('ar2Domain').value) || 'mixed';
+        $('ar2CustomTopicWrap')?.classList.toggle('hidden', domain !== 'custom_topic');
+        if (domain === 'custom_topic') {
+            setTimeout(() => $('ar2CustomTopic')?.focus(), 30);
+        }
+    };
+
+    function getStreakMultiplier(streak) {
+        if (!streak || streak <= 1) return 1.0;
+        return Math.min(2.0, Number((1 + (streak - 1) * 0.2).toFixed(1)));
     }
 
     function getPoolForDomain(domain) {
         const bank = window.platformQuestionBank || {};
-        if (domain === 'ai_note' && customAiDeck.length) return customAiDeck;
         if (domain === 'programming') return [...(bank.programming || [])];
         if (domain === 'math') return [...(bank.math || [])];
         if (domain === 'science') return [...(bank.science || [])];
@@ -70,10 +152,16 @@
         ];
     }
 
-    function pickQuestion(domain) {
+    function pickFallbackQuestion(domain) {
         const all = getPoolForDomain(domain);
         if (!all.length) {
-            return { q: 'ما لغة تنسيق صفحات الويب؟', options: ['HTML', 'SQL', 'PNG', 'TCP'], answer: 0, domain: 'البرمجة' };
+            return {
+                q: 'ما لغة توصيف هيكل صفحات الويب؟',
+                options: ['HTML', 'SQL', 'PNG', 'TCP'],
+                answer: 0,
+                domain: DOMAIN_LABELS[domain] || 'عام',
+                explanation: 'لغة HTML هي اللغة الأساسية لبناء هيكلة عناصر صفحات الويب.'
+            };
         }
         let available = all.filter((item) => !usedQuestionTexts.has(item.q));
         if (!available.length) {
@@ -86,52 +174,186 @@
             q: q.q,
             options: Array.isArray(q.options) ? q.options.slice(0, 4) : [],
             answer: Number.isInteger(q.answer) ? q.answer : 0,
-            domain: q.domain || DOMAIN_LABELS[domain] || 'عام'
+            domain: q.domain || DOMAIN_LABELS[domain] || 'عام',
+            explanation: q.explanation || ''
         };
     }
 
-    async function prepareAiNoteQuestions(count) {
-        customAiDeck = [];
-        const editor = document.getElementById('wordRichEditor');
-        const noteText = (editor ? (editor.innerText || editor.textContent || '') : '').trim().slice(0, 4000);
-        if (!noteText || noteText.length < 30 || !window.Platform || !window.Platform.askAi) {
-            return false;
+    async function prepareBattleQuestions(count, domain, difficulty, customTopic) {
+        generatedDeck = [];
+        const wantAi = ($('ar2AiGenerateToggle') && $('ar2AiGenerateToggle').checked) || domain === 'ai_note' || domain === 'custom_topic';
+        if (!wantAi || !window.Platform || !window.Platform.askAi) return false;
+
+        let topicDesc = DOMAIN_LABELS[domain] || 'مختلط';
+        let sourceBlock = '';
+        if (domain === 'custom_topic') {
+            const ct = String(customTopic || ($('ar2CustomTopic') && $('ar2CustomTopic').value) || '').trim();
+            if (!ct) return false;
+            topicDesc = ct;
+        } else if (domain === 'ai_note') {
+            const editor = $('wordRichEditor');
+            const noteText = (editor ? (editor.innerText || editor.textContent || '') : '').trim().slice(0, 4000);
+            if (!noteText || noteText.length < 25) return false;
+            topicDesc = 'ملاحظات الطالب';
+            sourceBlock = `\n\nاعتماداً على هذا النص الدراسي:\n${noteText}`;
         }
+
+        const diffDesc = difficulty === 'easy'
+            ? 'سهل ومباشر ومناسب للمراجعة السريعة'
+            : (difficulty === 'hard' ? 'صعب وتحليلي يتطلب فهماً عميقاً' : 'متوسط التحدي ومتنوع');
+
+        status('⏳ جاري توليد أسئلة ذكية بالـ AI حسب التخصص ومستوى الصعوبة...');
         try {
-            status('⏳ جاري توليد أسئلة تنافسية بالـ AI من ملاحظتك...');
             const raw = await window.Platform.askAi(
-                `أنشئ ${Math.min(10, Math.max(3, count))} أسئلة اختيار من متعدد (4 خيارات لكل سؤال) باللغة العربية اعتماداً على هذا النص الدراسي. أعد النتيجة حصراً بصيغة JSON array صالحة بدون أي شرح هكذا: [{"q":"السؤال","options":["أ","ب","ج","د"],"answer":0}]\n\nالنص:\n${noteText}`,
-                { systemInstruction: 'أعد JSON array فقط بصيغة [{"q":"...","options":["...","...","...","..."],"answer":0}].' }
+                `أنشئ ${Math.min(10, Math.max(3, count))} أسئلة اختيار من متعدد (4 خيارات بالضبط لكل سؤال) باللغة العربية في موضوع: «${topicDesc}».
+مستوى الصعوبة المطلوب: ${diffDesc}.
+أعد النتيجة حصراً بصيغة JSON array صالحة بدون أي نص خارجي هكذا:
+[{"q":"نص السؤال","options":["خيار 1","خيار 2","خيار 3","خيار 4"],"answer":0,"explanation":"شرح موجز من جملتين لسبب صحة الإجابة"}]${sourceBlock}`,
+                {
+                    systemInstruction: 'أنت معلم خبير تصمم أسئلة مسابقات تعليمية دقيقة. أعد JSON array صالحة فقط باللغة العربية.'
+                }
             );
             const match = String(raw || '').match(/\[[\s\S]*\]/);
             const parsed = match ? JSON.parse(match[0]) : [];
             if (Array.isArray(parsed) && parsed.length) {
-                customAiDeck = parsed
+                generatedDeck = parsed
                     .filter((x) => x && typeof x.q === 'string' && Array.isArray(x.options) && x.options.length >= 2)
                     .map((x) => ({
-                        domain: 'ملاحظتي (AI)',
+                        domain: topicDesc,
                         q: x.q.trim(),
                         options: x.options.slice(0, 4).map(String),
-                        answer: Math.max(0, Math.min(3, Number(x.answer) || 0))
+                        answer: Math.max(0, Math.min(3, Number(x.answer) || 0)),
+                        explanation: typeof x.explanation === 'string' ? x.explanation.trim() : ''
                     }));
-                return customAiDeck.length > 0;
+                return generatedDeck.length > 0;
             }
         } catch (_) {}
         return false;
     }
 
-    function updateLobbyActionVisibility() {
-        const inRoom = !!roomCode;
-        $('ar2CopyCodeBtn')?.classList.toggle('hidden', !inRoom);
-        $('ar2SwitchTeamBtn')?.classList.toggle('hidden', !inRoom || (lastRoom && lastRoom.status !== 'waiting'));
-        $('ar2LeaveBtn')?.classList.toggle('hidden', !inRoom);
-        $('ar2LiveChatBox')?.classList.toggle('hidden', !inRoom);
+    function pickRoundQuestion(roundNum, domain) {
+        if (generatedDeck.length) {
+            const idx = (roundNum - 1);
+            if (generatedDeck[idx]) {
+                return generatedDeck[idx];
+            }
+        }
+        return pickFallbackQuestion(domain);
+    }
+
+    /* ---------- 3-State Screen Router (Lobby / Playing / Summary) ---------- */
+    function syncViewState() {
+        const lobbyView = $('ar2LobbyView');
+        const lobbyGrid = $('ar2LobbyGrid');
+        const waitingCard = $('ar2WaitingCard');
+        const gameView = $('ar2Game');
+        const sumView = $('ar2Summary');
+
+        const codeSpan = $('ar2RoomCode');
+        const copyBtn = $('ar2CopyCodeBtn');
+        const leaveBtn = $('ar2LeaveBtn');
+
+        const inRoom = !!roomCode && !!lastRoom;
+        const st = inRoom ? (lastRoom.status || 'waiting') : 'idle';
+
+        if (codeSpan) {
+            codeSpan.textContent = inRoom ? `غرفة ${roomCode}` : '';
+            codeSpan.classList.toggle('hidden', !inRoom);
+        }
+        copyBtn?.classList.toggle('hidden', !inRoom);
+        leaveBtn?.classList.toggle('hidden', !inRoom);
+
+        if (st === 'playing') {
+            lobbyView?.classList.add('hidden');
+            sumView?.classList.add('hidden');
+            gameView?.classList.remove('hidden');
+        } else if (st === 'finished') {
+            lobbyView?.classList.add('hidden');
+            gameView?.classList.add('hidden');
+            sumView?.classList.remove('hidden');
+        } else {
+            gameView?.classList.add('hidden');
+            sumView?.classList.add('hidden');
+            lobbyView?.classList.remove('hidden');
+            lobbyGrid?.classList.toggle('hidden', inRoom);
+            waitingCard?.classList.toggle('hidden', !inRoom);
+        }
+
         const startBtn = $('ar2StartBtn');
-        if (startBtn) {
-            startBtn.classList.toggle('hidden', inRoom && lastRoom && !isHost());
+        const addBotBtn = $('ar2AddBotBtn');
+        if (startBtn && inRoom && st === 'waiting') {
+            startBtn.classList.toggle('hidden', !isHost());
+        }
+        if (addBotBtn && inRoom && st === 'waiting') {
+            const players = lastRoom.players || {};
+            const hasBot = !!players.bot_ai;
+            const playerCount = Object.keys(players).length;
+            addBotBtn.classList.toggle('hidden', !isHost() || hasBot || playerCount > 1);
         }
     }
 
+    function clearAllTimers() {
+        clearInterval(hostTimer); hostTimer = null;
+        clearInterval(tickTimer); tickTimer = null;
+        clearTimeout(botTimer); botTimer = null;
+        clearTimeout(autoAdvanceTimer); autoAdvanceTimer = null;
+    }
+
+    function resetMatchClientState() {
+        answeredRound = 0;
+        selectedIdxForRound = {};
+        myStreak = 0;
+        myMaxStreak = 0;
+        myEliminated = false;
+        used5050 = false;
+        usedExtraTime = false;
+        usedHint = false;
+        hidden5050Round = {};
+        extraTimeRoundMs = {};
+        explanationCache = {};
+        explanationOpenedRound = 0;
+        matchLogs = [];
+        usedQuestionTexts.clear();
+        clearTimeout(botTimer); botTimer = null;
+        clearTimeout(autoAdvanceTimer); autoAdvanceTimer = null;
+
+        const hintBox = $('ar2HintBox');
+        if (hintBox) { hintBox.classList.add('hidden'); hintBox.textContent = ''; }
+        const fbWrap = $('ar2RoundFeedbackWrap');
+        if (fbWrap) fbWrap.classList.add('hidden');
+        const fb = $('ar2RoundFeedback');
+        if (fb) fb.textContent = '';
+        const expBox = $('ar2AiExplainBox');
+        if (expBox) { expBox.classList.add('hidden'); expBox.textContent = ''; }
+        $('ar2EliminatedBanner')?.classList.add('hidden');
+        $('ar2NextRoundBtn')?.classList.add('hidden');
+        updateLifelineButtons();
+    }
+
+    function updateLifelineButtons() {
+        const playing = !!lastRoom && lastRoom.status === 'playing';
+        const r = lastRoom ? lastRoom.round : 0;
+        const answeredThis = playing && answeredRound === r;
+        const locked = !playing || answeredThis || myEliminated;
+
+        const b50 = $('ar2Btn5050');
+        const bTime = $('ar2BtnExtraTime');
+        const bHint = $('ar2BtnHint');
+        if (b50) {
+            b50.disabled = used5050 || locked;
+            b50.textContent = used5050 ? '✂️ 50/50 (مستخدمة)' : '✂️ حذف إجابتين (50/50)';
+        }
+        if (bTime) {
+            bTime.disabled = usedExtraTime || locked;
+            bTime.textContent = usedExtraTime ? '⏱️ +5 ث (مستخدمة)' : '⏱️ +5 ثوانٍ';
+        }
+        if (bHint) {
+            bHint.disabled = usedHint || locked;
+            bHint.textContent = usedHint ? '💡 تلميح AI (مستخدم)' : '💡 تلميح AI';
+        }
+    }
+
+    /* ---------- WebSocket Arena Chat & Reactions ---------- */
     function bindArenaWs() {
         if (arenaWsBound || !window.VoiceComms || !window.VoiceComms.onArenaMessage) return;
         arenaWsBound = true;
@@ -157,53 +379,116 @@
     }
 
     function joinArenaWsRoom() {
-        if (!roomCode || !window.VoiceComms) return;
+        if (!roomCode || !window.VoiceComms || localMode) return;
         bindArenaWs();
         window.VoiceComms.joinRoom('arena:' + roomCode);
     }
 
-    function resetMatchClientState() {
-        answeredRound = 0;
-        selectedIdxForRound = {};
-        myStreak = 0;
-        used5050 = false;
-        usedHint = false;
-        hidden5050Round = {};
-        matchLogs = [];
-        usedQuestionTexts.clear();
-        const hintBox = $('ar2HintBox');
-        if (hintBox) { hintBox.classList.add('hidden'); hintBox.textContent = ''; }
-        const fb = $('ar2RoundFeedback');
-        if (fb) fb.textContent = '';
-        $('ar2Summary')?.classList.add('hidden');
-        updateLifelineButtons();
-    }
-
-    function updateLifelineButtons() {
-        const playing = !!lastRoom && lastRoom.status === 'playing';
-        const answeredThis = playing && answeredRound === lastRoom.round;
-        const b50 = $('ar2Btn5050');
-        const bHint = $('ar2BtnHint');
-        if (b50) {
-            b50.disabled = used5050 || !playing || answeredThis;
-            b50.textContent = used5050 ? '✂️ 50/50 (مستخدمة)' : '✂️ حذف إجابتين (50/50)';
+    window.ar2SendChat = function () {
+        const inp = $('ar2ChatInput');
+        if (!inp || !roomCode) return;
+        const text = inp.value.trim();
+        if (!text) return;
+        if (!window.VoiceComms || !window.VoiceComms.sendWs({ type: 'arena:chat', text })) {
+            toast('الدردشة الفورية متاحة عند الاتصال بخادم المنصة', true);
+            return;
         }
-        if (bHint) {
-            bHint.disabled = usedHint || !playing || answeredThis;
-            bHint.textContent = usedHint ? '💡 تلميح AI (مستخدم)' : '💡 تلميح ذكي AI';
-        }
-    }
+        inp.value = '';
+    };
 
-    // ---- create room (host) ----
-    window.ar2CreateRoom = async function () {
+    window.ar2SendReaction = function (emoji) {
+        if (!roomCode) return;
+        if (window.VoiceComms && !localMode) {
+            window.VoiceComms.sendWs({ type: 'arena:react', emoji });
+        }
+        toast(`${emoji}`);
+    };
+
+    /* ---------- Friends Quick-Invite Sync ---------- */
+    function listenFriendsForInvite() {
         const d = db();
-        if (!d || !me()) { status('سجّل الدخول أولاً', true); return; }
-        roomCode = 'R' + Math.floor(1000 + Math.random() * 9000);
+        const u = realUid();
+        if (!d || !u || friendsRef) return;
+        friendsRef = d.ref('friends/' + u);
+        friendsRef.on('value', (snap) => {
+            friendsList = [];
+            snap.forEach((c) => {
+                const v = c.val() || {};
+                if (c.key && c.key !== u) {
+                    friendsList.push({ uid: c.key, name: v.name || v.id || 'صديق' });
+                }
+            });
+            renderFriendsQuickInvite();
+        });
+    }
+
+    function renderFriendsQuickInvite() {
+        const box = $('ar2FriendsQuickInvite');
+        if (!box) return;
+        box.innerHTML = '';
+        if (!friendsList.length) {
+            box.innerHTML = '<span class="ar2-empty">لا يوجد أصدقاء مضافون بعد</span>';
+            return;
+        }
+        friendsList.forEach((f) => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'ar2-friend-invite-chip';
+            const alreadyInvited = invitedInRoom.has(f.uid) || !!(lastRoom && lastRoom.players && lastRoom.players[f.uid]);
+            btn.disabled = alreadyInvited;
+            btn.textContent = alreadyInvited ? `✓ ${f.name}` : `دعوة ${f.name}`;
+            btn.onclick = () => inviteFriendByUid(f.uid, f.name);
+            box.appendChild(btn);
+        });
+    }
+
+    async function inviteFriendByUid(targetUid, displayName) {
+        const d = db();
+        if (!d || !roomCode || localMode) { status('أنشئ غرفة أونلاين أولاً', true); return; }
+        try {
+            await d.ref('public/invites/' + targetUid).push().set({
+                fromUid: me(),
+                fromName: meName(),
+                roomCode,
+                roomName: 'معركة ' + meName(),
+                status: 'pending',
+                createdAt: ts()
+            });
+            invitedInRoom.add(targetUid);
+            renderFriendsQuickInvite();
+            status(`تم إرسال دعوة إلى ${displayName || 'صديقك'} ✅`);
+        } catch (err) {
+            status('تعذر إرسال الدعوة: ' + errText(err), true);
+        }
+    }
+
+    /* ---------- Room Creation, Join & Leaving ---------- */
+    function readLobbyConfig() {
+        const domain = ($('ar2Domain') && $('ar2Domain').value) || 'mixed';
+        const customTopic = String(($('ar2CustomTopic') && $('ar2CustomTopic').value) || '').trim();
+        const difficulty = ($('ar2Difficulty') && $('ar2Difficulty').value) || 'medium';
         const maxPlayers = parseInt(($('ar2Mode') && $('ar2Mode').value) || '2', 10) || 2;
+        const paceMode = ($('ar2PaceMode') && $('ar2PaceMode').value) || 'standard';
         const rounds = Math.max(1, Math.min(15, parseInt(($('ar2Rounds') && $('ar2Rounds').value) || '5', 10) || 5));
         const roundSec = Math.max(10, Math.min(60, parseInt(($('ar2RoundSec') && $('ar2RoundSec').value) || '20', 10) || 20));
-        const domain = ($('ar2Domain') && $('ar2Domain').value) || 'mixed';
+        return { domain, customTopic, difficulty, maxPlayers, paceMode, rounds, roundSec };
+    }
 
+    window.ar2CreateRoom = async function () {
+        const d = db();
+        if (!d || !realUid()) {
+            status('سجّل الدخول لإنشاء غرفة جماعية، أو اختر «تحدّي سريع ضد AI» للعب فوراً.', true);
+            return;
+        }
+        const cfg = readLobbyConfig();
+        if (cfg.domain === 'custom_topic' && !cfg.customTopic) {
+            status('اكتب اسم الموضوع المخصص أولاً', true);
+            $('ar2CustomTopic')?.focus();
+            return;
+        }
+        localMode = false;
+        invitedInRoom.clear();
+        roomCode = 'R' + Math.floor(1000 + Math.random() * 9000);
         resetMatchClientState();
         try {
             await d.ref('public/battles/' + roomCode).set({
@@ -211,27 +496,92 @@
                 hostName: meName(),
                 roomName: 'معركة ' + meName(),
                 status: 'waiting',
-                maxPlayers,
-                rounds,
-                roundSec,
-                domain,
+                maxPlayers: cfg.maxPlayers,
+                rounds: cfg.rounds,
+                roundSec: cfg.roundSec,
+                domain: cfg.domain,
+                customTopic: cfg.customTopic,
+                difficulty: cfg.difficulty,
+                paceMode: cfg.paceMode,
                 round: 0,
                 createdAt: ts()
             });
             await d.ref('public/battles/' + roomCode + '/players/' + me()).set({
                 name: meName(),
                 score: 0,
+                maxStreak: 0,
                 team: 'A',
                 streak: 0,
+                eliminated: false,
                 joinedAt: ts()
             });
-            $('ar2RoomCode').textContent = 'الغرفة: ' + roomCode;
             if ($('ar2ChatFeed')) $('ar2ChatFeed').innerHTML = '';
             listenRoom();
+            listenFriendsForInvite();
             joinArenaWsRoom();
-            status('تم إنشاء الغرفة ✅ شارك الكود أو أرسل الدعوات، ثم اضغط ابدأ المعركة');
+            status('تم إنشاء الغرفة ✅ شارك الكود أو ادعُ أصدقاءك، ثم اضغط ابدأ المعركة.');
         } catch (err) {
+            roomCode = null;
             status('تعذر إنشاء الغرفة: ' + errText(err), true);
+        }
+    };
+
+    window.ar2StartSoloVsAi = async function () {
+        const cfg = readLobbyConfig();
+        if (cfg.domain === 'custom_topic' && !cfg.customTopic) {
+            status('اكتب اسم الموضوع المخصص أولاً', true);
+            $('ar2CustomTopic')?.focus();
+            return;
+        }
+        clearAllTimers();
+        if (roomRef) { roomRef.off(); roomRef = null; }
+        localMode = true;
+        roomCode = 'SOLO-' + Math.floor(100 + Math.random() * 900);
+        resetMatchClientState();
+        lastRoom = {
+            hostUid: me(),
+            hostName: meName(),
+            roomName: 'تحدي سريع',
+            status: 'waiting',
+            maxPlayers: 2,
+            rounds: cfg.rounds,
+            roundSec: cfg.roundSec,
+            domain: cfg.domain,
+            customTopic: cfg.customTopic,
+            difficulty: cfg.difficulty,
+            paceMode: cfg.paceMode,
+            round: 0,
+            players: {
+                [me()]: { name: meName(), score: 0, maxStreak: 0, team: 'A', streak: 0, eliminated: false },
+                bot_ai: { name: 'منافس ذكي AI', score: 0, maxStreak: 0, team: 'B', streak: 0, eliminated: false, isBot: true }
+            },
+            answers: {}
+        };
+        await startMatchCommon(cfg);
+    };
+
+    window.ar2StartWithAiBot = async function () {
+        if (!lastRoom || !isHost()) return;
+        if (localMode) {
+            await window.ar2StartGame();
+            return;
+        }
+        const d = db();
+        if (!d || !roomCode) return;
+        try {
+            await d.ref('public/battles/' + roomCode + '/players/bot_ai').set({
+                name: 'منافس ذكي AI',
+                score: 0,
+                maxStreak: 0,
+                team: 'B',
+                streak: 0,
+                eliminated: false,
+                isBot: true,
+                joinedAt: ts()
+            });
+            await window.ar2StartGame();
+        } catch (err) {
+            status('تعذر إضافة المنافس الذكي: ' + errText(err), true);
         }
     };
 
@@ -247,23 +597,33 @@
 
     window.ar2LeaveRoom = function () {
         if (roomRef) { roomRef.off(); roomRef = null; }
-        clearInterval(hostTimer); hostTimer = null;
-        clearInterval(tickTimer); tickTimer = null;
+        clearAllTimers();
         roomCode = null;
         lastRoom = null;
+        localMode = false;
+        invitedInRoom.clear();
         resetMatchClientState();
-        $('ar2RoomCode').textContent = 'لا توجد غرفة بعد';
-        $('ar2Players').innerHTML = '<span class="ar2-empty">غادرت الغرفة</span>';
-        $('ar2Game')?.classList.add('hidden');
-        updateLobbyActionVisibility();
+        if ($('ar2Players')) $('ar2Players').innerHTML = '';
+        syncViewState();
         status('غادرت غرفة المعركة');
     };
 
+    window.ar2BackToLobby = function () {
+        window.ar2LeaveRoom();
+        status('');
+    };
+
     window.ar2SwitchTeam = async function () {
-        const d = db();
-        if (!d || !roomCode || !lastRoom || lastRoom.status !== 'waiting') return;
+        if (!lastRoom || lastRoom.status !== 'waiting') return;
         const myData = (lastRoom.players && lastRoom.players[me()]) || {};
         const nextTeam = myData.team === 'A' ? 'B' : 'A';
+        if (localMode) {
+            if (lastRoom.players && lastRoom.players[me()]) lastRoom.players[me()].team = nextTeam;
+            renderWaitingRoom();
+            return;
+        }
+        const d = db();
+        if (!d || !roomCode) return;
         try {
             await d.ref('public/battles/' + roomCode + '/players/' + me() + '/team').set(nextTeam);
             status('انتقلت إلى الفريق ' + nextTeam + ' 🔄');
@@ -275,7 +635,7 @@
     async function joinRoomByCodeInternal(code) {
         const d = db();
         const cleanCode = String(code || '').replace(/^#/, '').trim().toUpperCase();
-        if (!d || !me()) { status('سجّل الدخول أولاً', true); return false; }
+        if (!d || !realUid()) { status('سجّل الدخول أولاً للانضمام', true); return false; }
         if (!cleanCode) { status('أدخل كود الغرفة أولاً', true); return false; }
         try {
             const roomSnap = await d.ref('public/battles/' + cleanCode).get();
@@ -292,16 +652,20 @@
                 await d.ref('public/battles/' + cleanCode + '/players/' + me()).set({
                     name: meName(),
                     score: 0,
+                    maxStreak: 0,
                     team,
                     streak: 0,
+                    eliminated: false,
                     joinedAt: ts()
                 });
             }
+            localMode = false;
+            invitedInRoom.clear();
             roomCode = cleanCode;
             resetMatchClientState();
             if ($('ar2ChatFeed')) $('ar2ChatFeed').innerHTML = '';
-            $('ar2RoomCode').textContent = 'الغرفة: ' + roomCode;
             listenRoom();
+            listenFriendsForInvite();
             joinArenaWsRoom();
             return true;
         } catch (err) {
@@ -320,35 +684,25 @@
         }
     };
 
-    // ---- invite (host) ----
     window.ar2SendInvite = async function () {
         const d = db();
         const target = String(($('ar2Target') && $('ar2Target').value) || '').replace(/^#/, '').trim();
-        if (!roomCode) { status('أنشئ غرفة أولاً', true); return; }
+        if (!roomCode || localMode) { status('أنشئ غرفة أولاً', true); return; }
         if (!target) { status('أدخل ID الصديق', true); return; }
         if (target === meId()) { status('لا يمكنك دعوة نفسك', true); return; }
         try {
             const tUid = await window.resolveUidByStudentId(target);
             if (!tUid) { status('هذا ID غير مسجّل', true); return; }
-            await d.ref('public/invites/' + tUid).push().set({
-                fromUid: me(),
-                fromName: meName(),
-                roomCode,
-                roomName: 'معركة ' + meName(),
-                status: 'pending',
-                createdAt: ts()
-            });
-            status('تم إرسال الدعوة ✅');
-            $('ar2Target').value = '';
+            await inviteFriendByUid(tUid, 'صديق #' + target);
+            if ($('ar2Target')) $('ar2Target').value = '';
         } catch (err) {
             status('تعذر إرسال الدعوة: ' + errText(err), true);
         }
     };
 
-    // ---- incoming invites ----
     function listenInvites() {
         const d = db();
-        if (!d || !me() || invitesRef) return;
+        if (!d || !realUid() || invitesRef) return;
         invitesRef = d.ref('public/invites/' + me());
         invitesRef.on('value', (snap) => {
             const box = $('ar2Invites');
@@ -364,16 +718,18 @@
                 const label = document.createElement('span');
                 label.textContent = `${inv.fromName || 'صديق'} دعاك إلى ${inv.roomName || 'معركة'} (${inv.roomCode || ''})`;
                 const acts = document.createElement('div');
-                acts.style.cssText = 'display:flex;gap:6px;';
+                acts.style.cssText = 'display:flex;gap:6px;flex-shrink:0;';
                 const btn = document.createElement('button');
                 btn.type = 'button';
-                btn.className = 'word-tool-btn';
+                btn.className = 'ar2-btn-primary';
+                btn.style.padding = '6px 12px';
                 btn.textContent = 'قبول';
                 btn.onclick = () => acceptInvite(child.key, inv);
                 const noBtn = document.createElement('button');
                 noBtn.type = 'button';
-                noBtn.className = 'word-tool-btn';
-                noBtn.textContent = '✕';
+                noBtn.className = 'ar2-btn-ghost';
+                noBtn.style.padding = '6px 10px';
+                noBtn.textContent = 'رفض';
                 noBtn.onclick = () => d.ref('public/invites/' + me() + '/' + child.key).update({ status: 'declined' }).catch(() => {});
                 acts.append(btn, noBtn);
                 row.append(label, acts);
@@ -391,59 +747,199 @@
             status('انضممت إلى الغرفة ' + inv.roomCode + ' ✅');
         }
     }
+    window.ar2AcceptInvite = acceptInvite;
 
-    // ---- start or rematch (host) ----
+    /* ---------- Start / Rematch ---------- */
+    async function startMatchCommon(cfgOverride) {
+        if (!lastRoom) return;
+        const cfg = cfgOverride || {
+            domain: lastRoom.domain || 'mixed',
+            customTopic: lastRoom.customTopic || '',
+            difficulty: lastRoom.difficulty || 'medium',
+            maxPlayers: lastRoom.maxPlayers || 2,
+            paceMode: lastRoom.paceMode || 'standard',
+            rounds: lastRoom.rounds || 5,
+            roundSec: lastRoom.roundSec || 20
+        };
+
+        resetMatchClientState();
+
+        const startBtn = $('ar2StartBtn');
+        const soloBtn = $('ar2SoloBtn');
+        const botBtn = $('ar2AddBotBtn');
+        [startBtn, soloBtn, botBtn].forEach((b) => { if (b) b.disabled = true; });
+
+        try {
+            const okAi = await prepareBattleQuestions(cfg.rounds, cfg.domain, cfg.difficulty, cfg.customTopic);
+            if ((cfg.domain === 'ai_note' || cfg.domain === 'custom_topic') && !okAi) {
+                toast('تعذر توليد أسئلة مخصصة الآن — تم استخدام بنك الأسئلة المختلط', true);
+            }
+
+            const players = lastRoom.players || {};
+            if (localMode) {
+                Object.keys(players).forEach((uid) => {
+                    players[uid].score = 0;
+                    players[uid].streak = 0;
+                    players[uid].maxStreak = 0;
+                    players[uid].eliminated = false;
+                });
+                lastRoom.answers = {};
+                lastRoom.rounds = cfg.rounds;
+                lastRoom.roundSec = cfg.roundSec;
+                lastRoom.domain = cfg.domain;
+                lastRoom.customTopic = cfg.customTopic;
+                lastRoom.difficulty = cfg.difficulty;
+                lastRoom.paceMode = cfg.paceMode;
+                await beginRound(1);
+            } else {
+                const d = db();
+                for (const uid of Object.keys(players)) {
+                    await d.ref('public/battles/' + roomCode + '/players/' + uid).update({
+                        score: 0,
+                        streak: 0,
+                        maxStreak: 0,
+                        eliminated: false
+                    }).catch(() => {});
+                }
+                await d.ref('public/battles/' + roomCode + '/answers').remove().catch(() => {});
+                await d.ref('public/battles/' + roomCode).update({
+                    rounds: cfg.rounds,
+                    roundSec: cfg.roundSec,
+                    domain: cfg.domain,
+                    customTopic: cfg.customTopic,
+                    difficulty: cfg.difficulty,
+                    paceMode: cfg.paceMode
+                });
+                await beginRound(1);
+            }
+            status('بدأت المعركة ⚔️ بالتوفيق!');
+        } catch (err) {
+            status('تعذر بدء المعركة: ' + errText(err), true);
+        } finally {
+            [startBtn, soloBtn, botBtn].forEach((b) => { if (b) b.disabled = false; });
+        }
+    }
+
     window.ar2StartGame = async function () {
-        const d = db();
         if (!lastRoom || !isHost()) { status('المضيف فقط يبدأ المعركة', true); return; }
         const players = Object.keys(lastRoom.players || {});
         const teamA = players.filter((u) => lastRoom.players[u].team === 'A').length;
         const teamB = players.filter((u) => lastRoom.players[u].team === 'B').length;
-        if (teamA < 1 || teamB < 1) { status('كل فريق (A و B) يحتاج لاعباً واحداً على الأقل — استخدم زر تبديل الفريق أو ادعُ صديقاً', true); return; }
-
-        const rounds = Math.max(1, Math.min(15, parseInt(($('ar2Rounds') && $('ar2Rounds').value) || lastRoom.rounds || '5', 10) || 5));
-        const roundSec = Math.max(10, Math.min(60, parseInt(($('ar2RoundSec') && $('ar2RoundSec').value) || lastRoom.roundSec || '20', 10) || 20));
-        const domain = ($('ar2Domain') && $('ar2Domain').value) || lastRoom.domain || 'mixed';
-
-        resetMatchClientState();
-
-        // Reset scores if rematch
-        for (const uid of players) {
-            await d.ref('public/battles/' + roomCode + '/players/' + uid).update({ score: 0, streak: 0 }).catch(() => {});
-        }
-
-        if (domain === 'ai_note') {
-            const okAi = await prepareAiNoteQuestions(rounds);
-            if (!okAi) {
-                toast('ملاحظتك الحالية قصيرة — سيتم استخدام بنك الأسئلة المختلط', true);
+        if (teamA < 1 || teamB < 1) {
+            if (players.length === 1) {
+                await window.ar2StartWithAiBot();
+                return;
             }
+            status('كل فريق (A و B) يحتاج لاعباً واحداً على الأقل — استخدم تبديل الفريق', true);
+            return;
         }
+        await startMatchCommon();
+    };
 
-        try {
-            await d.ref('public/battles/' + roomCode).update({ rounds, roundSec, domain });
-            await startRound(d, 1, domain, roundSec);
-            status('بدأت المعركة ⚔️ بالتوفيق للفريقين!');
-        } catch (err) {
-            status('تعذر بدء المعركة: ' + errText(err), true);
+    window.ar2PlayAgain = async function () {
+        if (!lastRoom) {
+            window.ar2LeaveRoom();
+            return;
+        }
+        if (localMode || isHost()) {
+            await startMatchCommon();
+        } else {
+            status('بانتظار المضيف لبدء معركة جديدة...');
         }
     };
 
-    async function startRound(d, n, domainOverride, roundSecOverride) {
-        const domain = domainOverride || (lastRoom && lastRoom.domain) || 'mixed';
-        const roundSec = roundSecOverride || (lastRoom && lastRoom.roundSec) || 20;
-        const q = pickQuestion(domain);
-        await d.ref('public/battles/' + roomCode).update({
-            status: 'playing',
-            round: n,
-            question: q,
-            roundSec,
-            roundEndsAt: Date.now() + roundSec * 1000
-        });
+    async function beginRound(n) {
+        if (!lastRoom) return;
+        const domain = lastRoom.domain || 'mixed';
+        const roundSec = lastRoom.roundSec || 20;
+        const q = pickRoundQuestion(n, domain);
+        const endsAt = Date.now() + roundSec * 1000;
+
+        if (localMode) {
+            lastRoom.status = 'playing';
+            lastRoom.round = n;
+            lastRoom.question = q;
+            lastRoom.roundSec = roundSec;
+            lastRoom.roundEndsAt = endsAt;
+            onRoomStateUpdated(true);
+        } else {
+            const d = db();
+            await d.ref('public/battles/' + roomCode).update({
+                status: 'playing',
+                round: n,
+                question: q,
+                roundSec,
+                roundEndsAt: endsAt
+            });
+        }
     }
 
-    // ---- answering (every player, for themselves) ----
-    async function answer(idx) {
-        const d = db();
+    function scheduleBotAnswerIfNeeded() {
+        clearTimeout(botTimer);
+        if (!lastRoom || !isHost() || lastRoom.status !== 'playing') return;
+        const players = lastRoom.players || {};
+        const bot = players.bot_ai;
+        if (!bot || bot.eliminated) return;
+
+        const r = lastRoom.round;
+        const answers = (lastRoom.answers && lastRoom.answers[r]) || {};
+        if (answers.bot_ai) return;
+
+        const diff = lastRoom.difficulty || 'medium';
+        const accRate = diff === 'easy' ? 0.55 : (diff === 'hard' ? 0.86 : 0.72);
+        const delayMs = 2200 + Math.floor(Math.random() * 3200);
+
+        botTimer = setTimeout(async () => {
+            if (!lastRoom || lastRoom.status !== 'playing' || lastRoom.round !== r) return;
+            const q = lastRoom.question || {};
+            const correctIdx = Number.isInteger(q.answer) ? q.answer : 0;
+            const optsLen = (q.options || []).length || 4;
+            const botCorrect = Math.random() < accRate;
+            let chosen = correctIdx;
+            if (!botCorrect) {
+                const wrong = [];
+                for (let i = 0; i < optsLen; i++) if (i !== correctIdx) wrong.push(i);
+                chosen = wrong.length ? wrong[Math.floor(Math.random() * wrong.length)] : 0;
+            }
+            const leftMs = Math.max(0, (lastRoom.roundEndsAt || 0) - Date.now());
+            const totalMs = Math.max(1000, (lastRoom.roundSec || 20) * 1000);
+            const speedBonus = botCorrect ? Math.round((leftMs / totalMs) * MAX_SPEED_BONUS) : 0;
+            const prevStreak = Number(bot.streak) || 0;
+            const nextStreak = botCorrect ? prevStreak + 1 : 0;
+            const mult = getStreakMultiplier(nextStreak);
+            const earned = botCorrect ? Math.round((BASE_POINTS + speedBonus) * mult) : 0;
+            const botElim = !botCorrect && lastRoom.paceMode === 'sudden_death';
+
+            if (localMode) {
+                lastRoom.answers[r] = lastRoom.answers[r] || {};
+                lastRoom.answers[r].bot_ai = { idx: chosen, correct: botCorrect, earned };
+                bot.score = (Number(bot.score) || 0) + earned;
+                bot.streak = nextStreak;
+                bot.maxStreak = Math.max(Number(bot.maxStreak) || 0, nextStreak);
+                if (botElim) bot.eliminated = true;
+                onRoomStateUpdated(false);
+                checkAutoAdvanceLocal();
+            } else {
+                const d = db();
+                await d.ref(`public/battles/${roomCode}/answers/${r}/bot_ai`).set({ idx: chosen, correct: botCorrect, earned, at: ts() }).catch(() => {});
+                await d.ref(`public/battles/${roomCode}/players/bot_ai`).update({
+                    score: (Number(bot.score) || 0) + earned,
+                    streak: nextStreak,
+                    maxStreak: Math.max(Number(bot.maxStreak) || 0, nextStreak),
+                    eliminated: botElim
+                }).catch(() => {});
+            }
+        }, delayMs);
+    }
+
+    /* ---------- Answering & Timeout Recording ---------- */
+    function getEffectiveRoundEndsAt() {
+        if (!lastRoom) return 0;
+        const r = lastRoom.round || 0;
+        return (lastRoom.roundEndsAt || 0) + (extraTimeRoundMs[r] || 0);
+    }
+
+    async function recordPlayerOutcome(idx, timedOut) {
         if (!lastRoom || lastRoom.status !== 'playing') return;
         const r = lastRoom.round;
         if (answeredRound === r) return;
@@ -452,57 +948,113 @@
 
         const q = lastRoom.question || {};
         const correctIdx = Number.isInteger(q.answer) ? q.answer : 0;
-        const correct = idx === correctIdx;
-        const leftMs = Math.max(0, (lastRoom.roundEndsAt || 0) - Date.now());
-        const roundMs = Math.max(1000, ((lastRoom.roundSec || 20) * 1000));
-        const speedBonus = correct ? Math.round((leftMs / roundMs) * MAX_SPEED_BONUS) : 0;
+        const correct = !timedOut && idx === correctIdx;
 
-        if (correct) myStreak++;
-        else myStreak = 0;
+        const totalMs = Math.max(1000, ((lastRoom.roundSec || 20) * 1000) + (extraTimeRoundMs[r] || 0));
+        const leftMs = Math.max(0, getEffectiveRoundEndsAt() - Date.now());
+        const speedBonus = correct ? Math.round((leftMs / totalMs) * MAX_SPEED_BONUS) : 0;
 
-        const earned = correct ? (BASE_POINTS + speedBonus) : 0;
+        if (correct) {
+            myStreak += 1;
+            if (myStreak > myMaxStreak) myMaxStreak = myStreak;
+        } else {
+            myStreak = 0;
+            if (lastRoom.paceMode === 'sudden_death') {
+                myEliminated = true;
+            }
+        }
+
+        const mult = getStreakMultiplier(myStreak);
+        const earned = correct ? Math.round((BASE_POINTS + speedBonus) * mult) : 0;
+
+        matchLogs = matchLogs.filter((m) => m.round !== r);
         matchLogs.push({
             round: r,
             q: q.q || '',
             options: q.options || [],
             chosenIdx: idx,
             correctIdx,
-            correct
+            correct,
+            timedOut: !!timedOut,
+            explanation: q.explanation || ''
         });
 
-        try {
-            await d.ref('public/battles/' + roomCode + '/answers/' + r + '/' + me()).set({ idx, correct, earned, at: ts() });
-            const myPlayer = (lastRoom.players && lastRoom.players[me()]) || {};
-            const myScore = Number(myPlayer.score) || 0;
-            await d.ref('public/battles/' + roomCode + '/players/' + me()).update({
-                score: myScore + earned,
-                streak: myStreak
-            });
-            const fb = $('ar2RoundFeedback');
-            if (fb) {
-                fb.textContent = correct
-                    ? `✅ إجابة صحيحة! +${earned} نقطة (سرعة +${speedBonus} · سلسلة 🔥${myStreak})`
-                    : `❌ إجابة خاطئة — الصحيحة: ${(q.options || [])[correctIdx] || ''}`;
-                fb.style.color = correct ? '#34d399' : '#f87171';
+        playTone(correct ? 'correct' : 'wrong');
+
+        if (localMode) {
+            lastRoom.answers[r] = lastRoom.answers[r] || {};
+            lastRoom.answers[r][me()] = { idx, correct, earned };
+            const p = lastRoom.players[me()];
+            if (p) {
+                p.score = (Number(p.score) || 0) + earned;
+                p.streak = myStreak;
+                p.maxStreak = Math.max(Number(p.maxStreak) || 0, myMaxStreak);
+                p.eliminated = myEliminated;
             }
-            status(correct ? `إجابة صحيحة ✅ (+${earned})` : 'إجابة خاطئة ❌', !correct);
+            showRoundFeedback(correct, timedOut, earned, speedBonus, mult, q, correctIdx);
             drawGame();
-        } catch (err) {
-            answeredRound = 0;
-            status('تعذر تسجيل الإجابة: ' + errText(err), true);
+            checkAutoAdvanceLocal();
+        } else {
+            const d = db();
+            try {
+                await d.ref(`public/battles/${roomCode}/answers/${r}/${me()}`).set({ idx, correct, earned, at: ts() });
+                const myPlayer = (lastRoom.players && lastRoom.players[me()]) || {};
+                const myScore = Number(myPlayer.score) || 0;
+                await d.ref(`public/battles/${roomCode}/players/${me()}`).update({
+                    score: myScore + earned,
+                    streak: myStreak,
+                    maxStreak: Math.max(Number(myPlayer.maxStreak) || 0, myMaxStreak),
+                    eliminated: myEliminated
+                });
+                showRoundFeedback(correct, timedOut, earned, speedBonus, mult, q, correctIdx);
+                drawGame();
+            } catch (err) {
+                if (!timedOut) answeredRound = 0;
+                status('تعذر تسجيل الإجابة: ' + errText(err), true);
+            }
         }
     }
 
-    // ---- Lifelines ----
+    function showRoundFeedback(correct, timedOut, earned, speedBonus, mult, q, correctIdx) {
+        const wrap = $('ar2RoundFeedbackWrap');
+        const fb = $('ar2RoundFeedback');
+        const nextBtn = $('ar2NextRoundBtn');
+        if (!wrap || !fb) return;
+        wrap.classList.remove('hidden');
+
+        if (correct) {
+            const bonusParts = [`أساسي ${BASE_POINTS}`];
+            if (speedBonus > 0) bonusParts.push(`سرعة +${speedBonus}`);
+            if (mult > 1) bonusParts.push(`مضاعف ×${mult}`);
+            fb.textContent = `✅ إجابة صحيحة! +${earned} نقطة (${bonusParts.join(' · ')})`;
+            fb.style.color = '#059669';
+        } else if (timedOut) {
+            fb.textContent = `⏱ انتهى الوقت — الإجابة الصحيحة: ${(q.options || [])[correctIdx] || ''}`;
+            fb.style.color = '#d97706';
+        } else {
+            const elimTxt = myEliminated ? ' · 💀 تم إقصاؤك (الموت المفاجئ)' : '';
+            fb.textContent = `❌ إجابة خاطئة — الصحيحة: ${(q.options || [])[correctIdx] || ''}${elimTxt}`;
+            fb.style.color = '#dc2626';
+        }
+
+        if (nextBtn) {
+            const showNext = isHost() || localMode;
+            nextBtn.classList.toggle('hidden', !showNext);
+            nextBtn.textContent = (lastRoom && lastRoom.round >= (lastRoom.rounds || 5))
+                ? 'عرض ملخص المعركة ←'
+                : 'الجولة التالية ←';
+        }
+    }
+
+    /* ---------- Tactical Power-Ups ---------- */
     window.ar2Use5050 = function () {
-        if (used5050 || !lastRoom || lastRoom.status !== 'playing') return;
+        if (used5050 || !lastRoom || lastRoom.status !== 'playing' || myEliminated) return;
         const r = lastRoom.round;
         if (answeredRound === r) return;
         const q = lastRoom.question || {};
         const opts = q.options || [];
         const wrongIndices = opts.map((_, i) => i).filter((i) => i !== q.answer);
         if (wrongIndices.length < 2) return;
-        // Shuffle wrong indices and hide 2
         wrongIndices.sort(() => Math.random() - 0.5);
         hidden5050Round[r] = new Set(wrongIndices.slice(0, 2));
         used5050 = true;
@@ -510,13 +1062,32 @@
         toast('تم حذف خيارين خاطئين ✂️');
     };
 
-    window.ar2UseAiHint = async function () {
-        if (usedHint || !lastRoom || lastRoom.status !== 'playing') return;
-        const q = lastRoom.question || {};
-        if (!q.q || !window.Platform || !window.Platform.askAi) {
-            toast('خدمة التلميح غير متاحة الآن', true);
-            return;
+    window.ar2UseExtraTime = async function () {
+        if (usedExtraTime || !lastRoom || lastRoom.status !== 'playing' || myEliminated) return;
+        const r = lastRoom.round;
+        if (answeredRound === r) return;
+        usedExtraTime = true;
+        if (isHost() || localMode) {
+            const newEnd = (lastRoom.roundEndsAt || Date.now()) + 5000;
+            if (localMode) {
+                lastRoom.roundEndsAt = newEnd;
+            } else {
+                const d = db();
+                if (d && roomCode) {
+                    await d.ref('public/battles/' + roomCode).update({ roundEndsAt: newEnd }).catch(() => {});
+                }
+            }
+        } else {
+            extraTimeRoundMs[r] = (extraTimeRoundMs[r] || 0) + 5000;
         }
+        updateLifelineButtons();
+        toast('تمت إضافة +5 ثوانٍ للجولة الحالية ⏱️');
+    };
+
+    window.ar2UseAiHint = async function () {
+        if (usedHint || !lastRoom || lastRoom.status !== 'playing' || myEliminated) return;
+        const q = lastRoom.question || {};
+        if (!q.q) return;
         usedHint = true;
         updateLifelineButtons();
         const hintBox = $('ar2HintBox');
@@ -525,208 +1096,256 @@
             hintBox.textContent = '⏳ جاري تجهيز تلميح ذكي...';
         }
         try {
-            const hint = await window.Platform.askAi(
-                `أعطِ تلميحاً تعليمياً قصيراً جداً (جملة واحدة فقط) يساعد الطالب على استنتاج إجابة هذا السؤال دون أن تذكر الإجابة النهائية مباشرة:\n${q.q}`,
-                { systemInstruction: 'أعطِ تلميحاً من جملة واحدة دون كشف الإجابة.' }
-            );
-            if (hintBox) hintBox.textContent = '💡 تلميح: ' + String(hint || '').trim();
-        } catch (_) {
-            if (hintBox) hintBox.textContent = '💡 ركّز على التعريف العلمي الأساسي في السؤال.';
-        }
+            if (window.Platform && window.Platform.askAi) {
+                const hint = await window.Platform.askAi(
+                    `أعطِ تلميحاً تعليمياً قصيراً جداً (جملة واحدة فقط) يساعد الطالب على استنتاج إجابة هذا السؤال دون أن تذكر الإجابة النهائية مباشرة:\n${q.q}`,
+                    { systemInstruction: 'أعطِ تلميحاً تعليمياً من جملة واحدة بالعربية دون كشف الإجابة.' }
+                );
+                if (hintBox) hintBox.textContent = '💡 تلميح: ' + String(hint || '').trim();
+                return;
+            }
+        } catch (_) {}
+        if (hintBox) hintBox.textContent = '💡 ركّز على الكلمات المفتاحية والتعريف الأساسي في السؤال.';
     };
 
-    // ---- Arena live WS chat & reactions ----
-    window.ar2SendChat = function () {
-        const inp = $('ar2ChatInput');
-        if (!inp || !roomCode) return;
-        const text = inp.value.trim();
-        if (!text) return;
-        if (!window.VoiceComms || !window.VoiceComms.sendWs({ type: 'arena:chat', text })) {
-            toast('الدردشة الفورية متاحة عند الاتصال بخادم المنصة', true);
+    /* ---------- On-Demand AI Explanation ---------- */
+    async function fetchQuestionExplanation(qObj, chosenIdx) {
+        const correctIdx = Number.isInteger(qObj.answer) ? qObj.answer : 0;
+        const opts = qObj.options || [];
+        const correctText = opts[correctIdx] || '';
+        const chosenText = (chosenIdx >= 0 && opts[chosenIdx]) ? opts[chosenIdx] : 'لم يتم اختيار إجابة (انتهاء الوقت)';
+
+        if (window.Platform && window.Platform.askAi) {
+            try {
+                const reply = await window.Platform.askAi(
+                    `السؤال: ${qObj.q}
+الخيارات: ${opts.join(' | ')}
+إجابة الطالب: ${chosenText}
+الإجابة الصحيحة: ${correctText}
+
+اشرح للطالب بالعربية بوضوح وإيجاز (جملتين إلى 3 جمل) لماذا «${correctText}» هي الإجابة الصحيحة${chosenIdx >= 0 && chosenIdx !== correctIdx ? `، ولماذا «${chosenText}» غير دقيقة` : ''}.`,
+                    { systemInstruction: 'أنت معلم يشرح إجابة سؤال مسابقة للطالب بأسلوب مبسط وواضح في جملتين إلى ثلاث جمل.' }
+                );
+                const clean = String(reply || '').trim();
+                if (clean) return clean;
+            } catch (_) {}
+        }
+        return qObj.explanation || `الإجابة الصحيحة هي «${correctText}» لأنها تطابق المفهوم العلمي المطلوب في السؤال.`;
+    }
+
+    window.ar2ExplainCurrentQuestion = async function () {
+        if (!lastRoom) return;
+        const r = lastRoom.round;
+        const q = lastRoom.question || {};
+        const box = $('ar2AiExplainBox');
+        const btn = $('ar2ExplainBtn');
+        if (!box) return;
+
+        explanationOpenedRound = r;
+        clearTimeout(autoAdvanceTimer);
+        autoAdvanceTimer = null;
+
+        box.classList.remove('hidden');
+        if (explanationCache[r]) {
+            box.textContent = explanationCache[r];
             return;
         }
-        inp.value = '';
+        if (btn) btn.disabled = true;
+        box.textContent = '⏳ جاري إعداد الشرح بالذكاء الاصطناعي...';
+
+        const chosenIdx = selectedIdxForRound[r] !== undefined ? selectedIdxForRound[r] : -1;
+        const explanation = await fetchQuestionExplanation(q, chosenIdx);
+        explanationCache[r] = explanation;
+        const logEntry = matchLogs.find((m) => m.round === r);
+        if (logEntry) logEntry.explanation = explanation;
+
+        box.textContent = explanation;
+        if (btn) btn.disabled = false;
     };
 
-    window.ar2SendReaction = function (emoji) {
-        if (!roomCode || !window.VoiceComms) return;
-        window.VoiceComms.sendWs({ type: 'arena:react', emoji });
-    };
+    /* ---------- Round Advancement & Sudden Death Check ---------- */
+    function shouldFinishSuddenDeath(room) {
+        if (!room || room.paceMode !== 'sudden_death') return false;
+        const players = Object.values(room.players || {});
+        if (players.length < 2) return false;
+        const aliveA = players.some((p) => p && p.team === 'A' && !p.eliminated);
+        const aliveB = players.some((p) => p && p.team === 'B' && !p.eliminated);
+        return !(aliveA && aliveB);
+    }
 
-    // ---- host tick: advance round cleanly ----
-    async function hostTick() {
-        if (hostAdvanceLock || !lastRoom || !isHost() || lastRoom.status !== 'playing') return;
-        const d = db();
-        const now = Date.now();
-        const players = Object.keys(lastRoom.players || {});
-        let answered = 0;
+    async function advanceRoundOrFinish() {
+        if (hostAdvanceLock || !lastRoom || lastRoom.status !== 'playing') return;
+        hostAdvanceLock = true;
+        clearTimeout(autoAdvanceTimer);
+        autoAdvanceTimer = null;
         try {
-            const snap = await d.ref('public/battles/' + roomCode + '/answers/' + lastRoom.round).get();
-            answered = snap.exists() ? snap.numChildren() : 0;
-        } catch (_) {}
-        if ((players.length > 0 && answered >= players.length) || now >= (lastRoom.roundEndsAt || 0)) {
-            hostAdvanceLock = true;
-            try {
-                if (lastRoom.round >= (lastRoom.rounds || 5)) {
+            const finishNow = shouldFinishSuddenDeath(lastRoom) || lastRoom.round >= (lastRoom.rounds || 5);
+            if (localMode) {
+                if (finishNow) {
+                    lastRoom.status = 'finished';
+                    onRoomStateUpdated(false);
+                } else {
+                    await beginRound(lastRoom.round + 1);
+                }
+            } else {
+                const d = db();
+                if (finishNow) {
                     await d.ref('public/battles/' + roomCode).update({ status: 'finished' });
                 } else {
-                    await startRound(d, lastRoom.round + 1);
+                    await beginRound(lastRoom.round + 1);
                 }
-            } finally {
-                setTimeout(() => { hostAdvanceLock = false; }, 800);
             }
+        } finally {
+            setTimeout(() => { hostAdvanceLock = false; }, 600);
         }
     }
 
-    // ---- live room view ----
+    window.ar2AdvanceRoundNow = function () {
+        if (isHost() || localMode) {
+            advanceRoundOrFinish();
+        }
+    };
+
+    function checkAutoAdvanceLocal() {
+        if (!localMode || !lastRoom || lastRoom.status !== 'playing') return;
+        const r = lastRoom.round;
+        const activePlayers = Object.keys(lastRoom.players || {}).filter((uid) => !lastRoom.players[uid].eliminated);
+        const answers = (lastRoom.answers && lastRoom.answers[r]) || {};
+        const allAnswered = activePlayers.every((uid) => !!answers[uid]);
+        if (allAnswered && !autoAdvanceTimer && explanationOpenedRound !== r) {
+            autoAdvanceTimer = setTimeout(() => {
+                if (explanationOpenedRound !== r) advanceRoundOrFinish();
+            }, 3400);
+        }
+    }
+
+    async function hostTick() {
+        if (hostAdvanceLock || !lastRoom || !isHost() || lastRoom.status !== 'playing' || localMode) return;
+        const d = db();
+        const now = Date.now();
+        const r = lastRoom.round;
+        const activePlayers = Object.keys(lastRoom.players || {}).filter((uid) => !lastRoom.players[uid].eliminated);
+        let answered = 0;
+        try {
+            const snap = await d.ref(`public/battles/${roomCode}/answers/${r}`).get();
+            answered = snap.exists() ? snap.numChildren() : 0;
+        } catch (_) {}
+
+        const allDone = activePlayers.length > 0 && answered >= activePlayers.length;
+        const timeUp = now >= (lastRoom.roundEndsAt || 0);
+        if ((allDone || timeUp) && !autoAdvanceTimer && explanationOpenedRound !== r) {
+            autoAdvanceTimer = setTimeout(() => {
+                if (explanationOpenedRound !== r) advanceRoundOrFinish();
+            }, allDone ? 3000 : 1800);
+        }
+    }
+
+    /* ---------- Room Listener & Renderers ---------- */
+    function onRoomStateUpdated(isNewRound) {
+        if (!lastRoom) return;
+        if (isNewRound) {
+            const hintBox = $('ar2HintBox');
+            if (hintBox) { hintBox.classList.add('hidden'); hintBox.textContent = ''; }
+            const fbWrap = $('ar2RoundFeedbackWrap');
+            if (fbWrap) fbWrap.classList.add('hidden');
+            const fb = $('ar2RoundFeedback');
+            if (fb) fb.textContent = '';
+            const expBox = $('ar2AiExplainBox');
+            if (expBox) { expBox.classList.add('hidden'); expBox.textContent = ''; }
+            $('ar2NextRoundBtn')?.classList.add('hidden');
+            clearTimeout(autoAdvanceTimer);
+            autoAdvanceTimer = null;
+        }
+
+        syncViewState();
+        if (lastRoom.status === 'waiting') {
+            renderWaitingRoom();
+        } else if (lastRoom.status === 'playing') {
+            drawGame();
+            scheduleBotAnswerIfNeeded();
+        } else if (lastRoom.status === 'finished') {
+            playTone('win');
+            renderEndSummary();
+        }
+    }
+
     function listenRoom() {
         const d = db();
-        if (!d || !roomCode) return;
+        if (!d || !roomCode || localMode) return;
         if (roomRef) roomRef.off();
         roomRef = d.ref('public/battles/' + roomCode);
         roomRef.on('value', (snap) => {
             if (!snap.exists()) {
-                $('ar2Players').innerHTML = '<span class="ar2-empty">الغرفة غير موجودة</span>';
+                status('انتهت الغرفة أو لم تعد متاحة', true);
+                window.ar2LeaveRoom();
                 return;
             }
             const prevRound = lastRoom ? lastRoom.round : 0;
+            const prevStatus = lastRoom ? lastRoom.status : '';
             lastRoom = snap.val() || {};
-            if (lastRoom.round !== prevRound) {
-                const hintBox = $('ar2HintBox');
-                if (hintBox) { hintBox.classList.add('hidden'); hintBox.textContent = ''; }
-                const fb = $('ar2RoundFeedback');
-                if (fb) fb.textContent = '';
-            }
-            updateLobbyActionVisibility();
-            drawPlayers();
-            drawGame();
+            const isNewRound = (lastRoom.round !== prevRound) || (lastRoom.status === 'playing' && prevStatus !== 'playing');
+            onRoomStateUpdated(isNewRound);
             if (isHost() && !hostTimer) hostTimer = setInterval(hostTick, 1000);
         }, (err) => status('تعذر تحديث الغرفة: ' + errText(err), true));
     }
 
-    function drawPlayers() {
+    function renderWaitingRoom() {
+        if (!lastRoom) return;
+        const codeTxt = $('ar2WaitingCodeText');
+        if (codeTxt) codeTxt.textContent = roomCode || '';
+
+        const meta = $('ar2WaitingMeta');
+        if (meta) {
+            const domainLbl = lastRoom.domain === 'custom_topic' && lastRoom.customTopic
+                ? lastRoom.customTopic
+                : (DOMAIN_LABELS[lastRoom.domain] || 'مختلط');
+            const diffLbl = DIFFICULTY_LABELS[lastRoom.difficulty] || 'متوسط';
+            const paceLbl = lastRoom.paceMode === 'sudden_death' ? 'الموت المفاجئ' : 'قياسي';
+            meta.textContent = `${domainLbl} · ${diffLbl} · ${paceLbl} · ${lastRoom.rounds || 5} جولات (${lastRoom.roundSec || 20} ث)`;
+        }
+
         const box = $('ar2Players');
-        if (!box || !lastRoom) return;
-        box.innerHTML = '';
-        const players = lastRoom.players || {};
-        Object.keys(players)
-            .sort((a, b) => (Number(players[b].score) || 0) - (Number(players[a].score) || 0))
-            .forEach((uid) => {
-                const p = players[uid] || {};
-                const row = document.createElement('div');
-                row.className = 'ar2-item';
-                const left = document.createElement('span');
-                const streakTxt = (p.streak || 0) >= 2 ? ` · 🔥${p.streak}` : '';
-                left.textContent = `[فريق ${p.team || '-'}] ${p.name || 'لاعب'}${uid === lastRoom.hostUid ? ' 👑' : ''}${uid === me() ? ' (أنت)' : ''}${streakTxt}`;
-                const right = document.createElement('strong');
-                right.style.color = p.team === 'A' ? '#38bdf8' : '#f472b6';
-                right.textContent = `${p.score || 0} نقطة`;
-                row.append(left, right);
-                box.appendChild(row);
+        if (box) {
+            box.innerHTML = '';
+            const players = lastRoom.players || {};
+            ['A', 'B'].forEach((teamKey) => {
+                const col = document.createElement('div');
+                col.className = 'ar2-team-col';
+                const head = document.createElement('div');
+                head.className = 'ar2-team-col-head ' + (teamKey === 'A' ? 'team-a' : 'team-b');
+                head.textContent = teamKey === 'A' ? 'الفريق A (الأزرق)' : 'الفريق B (الوردي)';
+                col.appendChild(head);
+
+                const teamMembers = Object.keys(players)
+                    .filter((uid) => (players[uid].team || 'A') === teamKey)
+                    .map((uid) => Object.assign({ uid }, players[uid]));
+
+                if (!teamMembers.length) {
+                    const empty = document.createElement('div');
+                    empty.className = 'ar2-empty';
+                    empty.style.padding = '8px 4px';
+                    empty.textContent = 'بانتظار انضمام لاعب...';
+                    col.appendChild(empty);
+                } else {
+                    teamMembers.forEach((p) => {
+                        const row = document.createElement('div');
+                        row.className = 'ar2-item';
+                        const name = document.createElement('span');
+                        name.textContent = `${p.name || 'لاعب'}${p.uid === lastRoom.hostUid ? ' 👑' : ''}${p.uid === me() ? ' (أنت)' : ''}`;
+                        row.appendChild(name);
+                        col.appendChild(row);
+                    });
+                }
+                box.appendChild(col);
             });
-        const statusTxt = lastRoom.status === 'waiting'
-            ? 'بانتظار اللاعبين'
-            : lastRoom.status === 'playing'
-                ? `جولة ${lastRoom.round} / ${lastRoom.rounds || 5}`
-                : 'انتهت المعركة 🏆';
-        $('ar2RoomCode').textContent = `الغرفة: ${roomCode} · ${statusTxt}`;
-    }
-
-    function renderEndSummary(sums, players) {
-        const sumEl = $('ar2Summary');
-        if (!sumEl) return;
-        sumEl.classList.remove('hidden');
-        sumEl.innerHTML = '';
-
-        const winTxt = sums.A === sums.B
-            ? '🤝 تعادل مثير بين الفريقين!'
-            : (sums.A > sums.B ? '🏆 فاز الفريق A بالمعركة!' : '🏆 فاز الفريق B بالمعركة!');
-
-        const sortedPlayers = Object.keys(players)
-            .map((uid) => Object.assign({ uid }, players[uid]))
-            .sort((a, b) => (Number(b.score) || 0) - (Number(a.score) || 0));
-        const mvp = sortedPlayers[0];
-
-        const header = document.createElement('div');
-        header.className = 'ar2-summary-head';
-        const h3 = document.createElement('h3');
-        h3.textContent = winTxt;
-        const scoreLine = document.createElement('div');
-        scoreLine.className = 'ar2-scores';
-        scoreLine.textContent = `النتيجة النهائية — الفريق A: ${sums.A} | الفريق B: ${sums.B}`;
-        header.append(h3, scoreLine);
-        if (mvp) {
-            const mvpBadge = document.createElement('div');
-            mvpBadge.className = 'ar2-mvp-badge';
-            mvpBadge.textContent = `🌟 نجم المعركة (MVP): ${mvp.name || 'لاعب'} (${mvp.score || 0} نقطة)`;
-            header.appendChild(mvpBadge);
         }
-        sumEl.appendChild(header);
-
-        const mistakes = matchLogs.filter((m) => !m.correct);
-        if (mistakes.length) {
-            const mTitle = document.createElement('h4');
-            mTitle.className = 'ar2-sub-title';
-            mTitle.textContent = '📌 مراجعة الأسئلة التي أخطأت فيها:';
-            sumEl.appendChild(mTitle);
-            mistakes.forEach((m) => {
-                const item = document.createElement('div');
-                item.className = 'ar2-mistake-item';
-                const qEl = document.createElement('div');
-                qEl.textContent = `جولة ${m.round}: ${m.q}`;
-                const aEl = document.createElement('div');
-                aEl.style.color = '#1d845f';
-                aEl.textContent = `✅ الإجابة الصحيحة: ${(m.options || [])[m.correctIdx] || ''}`;
-                item.append(qEl, aEl);
-                sumEl.appendChild(item);
-            });
-        } else if (matchLogs.length) {
-            const perf = document.createElement('div');
-            perf.className = 'ar2-mistake-item';
-            perf.style.color = '#1d845f';
-            perf.textContent = '🌟 أداء ممتاز! أجبت عن جميع أسئلتك بشكل صحيح.';
-            sumEl.appendChild(perf);
-        }
-
-        const acts = document.createElement('div');
-        acts.className = 'ar2-row';
-        acts.style.marginTop = '12px';
-
-        const saveNoteBtn = document.createElement('button');
-        saveNoteBtn.type = 'button';
-        saveNoteBtn.className = 'word-tool-btn';
-        saveNoteBtn.textContent = '📝 حفظ الملخص في الملاحظات';
-        saveNoteBtn.onclick = () => {
-            const lines = [`⚔️ ملخص معركة (${roomCode}): ${winTxt} — A: ${sums.A} / B: ${sums.B}`];
-            matchLogs.forEach((m) => lines.push(`• ج${m.round}: ${m.q} -> الصحيح: ${(m.options || [])[m.correctIdx] || ''}`));
-            if (typeof sendTextToActiveNote === 'function') {
-                sendTextToActiveNote(lines.join('\n'), 'ملخص معركة ' + roomCode);
-            } else {
-                toast('افتح الملاحظات لحفظ الملخص');
-            }
-        };
-        acts.appendChild(saveNoteBtn);
-
-        if (isHost()) {
-            const rematchBtn = document.createElement('button');
-            rematchBtn.type = 'button';
-            rematchBtn.className = 'word-tool-btn';
-            rematchBtn.style.cssText = 'background:#10b981;color:#fff;border-color:#10b981;';
-            rematchBtn.textContent = '🔄 معركة جديدة (نفس الغرفة)';
-            rematchBtn.onclick = () => window.ar2StartGame();
-            acts.appendChild(rematchBtn);
-        }
-        sumEl.appendChild(acts);
+        renderFriendsQuickInvite();
     }
 
     function drawGame() {
         const g = $('ar2Game');
-        if (!g || !lastRoom) return;
-        if (lastRoom.status === 'waiting') {
-            g.classList.add('hidden');
-            $('ar2Summary')?.classList.add('hidden');
-            return;
-        }
+        if (!g || !lastRoom || lastRoom.status !== 'playing') return;
+
         const players = lastRoom.players || {};
         const sums = { A: 0, B: 0 };
         Object.keys(players).forEach((u) => {
@@ -734,44 +1353,59 @@
             if (t) sums[t] = (sums[t] || 0) + (Number(players[u].score) || 0);
         });
 
-        if (lastRoom.status === 'finished') {
-            g.classList.add('hidden');
-            renderEndSummary(sums, players);
-            return;
+        const scoresEl = $('ar2Scores');
+        if (scoresEl) {
+            scoresEl.innerHTML = `
+                <div class="ar2-score-side team-a">
+                    <span>الفريق A</span>
+                    <strong>${sums.A}</strong>
+                </div>
+                <div class="ar2-score-vs">VS</div>
+                <div class="ar2-score-side team-b">
+                    <span>الفريق B</span>
+                    <strong>${sums.B}</strong>
+                </div>
+            `;
         }
 
-        $('ar2Summary')?.classList.add('hidden');
-        g.classList.remove('hidden');
-
-        $('ar2Scores').textContent = `🔵 الفريق A: ${sums.A} نقطة  —  🔴 الفريق B: ${sums.B} نقطة`;
-        $('ar2RoundBadge').textContent = `الجولة ${lastRoom.round || 1} / ${lastRoom.rounds || 5}`;
         const q = lastRoom.question || {};
-        $('ar2DomainBadge').textContent = q.domain || DOMAIN_LABELS[lastRoom.domain] || 'عام';
-        $('ar2StreakBadge').textContent = `🔥 سلسلة: ${myStreak}`;
-        $('ar2Question').textContent = q.q || '';
+        const mult = getStreakMultiplier(myStreak);
+        if ($('ar2RoundBadge')) $('ar2RoundBadge').textContent = `الجولة ${lastRoom.round || 1} / ${lastRoom.rounds || 5}`;
+        if ($('ar2DomainBadge')) $('ar2DomainBadge').textContent = q.domain || DOMAIN_LABELS[lastRoom.domain] || 'مختلط';
+        if ($('ar2DifficultyBadge')) $('ar2DifficultyBadge').textContent = DIFFICULTY_LABELS[lastRoom.difficulty] || 'متوسط';
+        if ($('ar2StreakBadge')) $('ar2StreakBadge').textContent = `🔥 سلسلة: ${myStreak} (×${mult})`;
+        if ($('ar2Question')) $('ar2Question').textContent = q.q || '';
+
+        $('ar2EliminatedBanner')?.classList.toggle('hidden', !myEliminated);
 
         const opts = $('ar2Options');
-        opts.innerHTML = '';
-        const r = lastRoom.round;
-        const done = answeredRound === r;
-        const chosen = selectedIdxForRound[r];
-        const hiddenSet = hidden5050Round[r];
+        if (opts) {
+            opts.innerHTML = '';
+            const r = lastRoom.round;
+            const done = answeredRound === r;
+            const chosen = selectedIdxForRound[r];
+            const hiddenSet = hidden5050Round[r];
+            const letters = ['أ', 'ب', 'ج', 'د'];
 
-        (q.options || []).forEach((text, i) => {
-            const b = document.createElement('button');
-            b.type = 'button';
-            b.className = 'ar2-opt';
-            b.textContent = text;
-            const isEliminated = hiddenSet && hiddenSet.has(i);
-            b.disabled = done || lastRoom.status !== 'playing' || isEliminated;
-            if (isEliminated) b.style.opacity = '0.28';
-            if (done) {
-                if (i === q.answer) b.classList.add('right');
-                else if (i === chosen && i !== q.answer) b.classList.add('wrong');
-            }
-            b.onclick = () => answer(i);
-            opts.appendChild(b);
-        });
+            (q.options || []).forEach((text, i) => {
+                const b = document.createElement('button');
+                b.type = 'button';
+                b.className = 'ar2-opt';
+                const isEliminatedOpt = hiddenSet && hiddenSet.has(i);
+                b.disabled = done || myEliminated || lastRoom.status !== 'playing' || isEliminatedOpt;
+                if (isEliminatedOpt) b.style.opacity = '0.25';
+
+                b.innerHTML = `<span class="ar2-opt-key">${letters[i] || (i + 1)}</span><span class="ar2-opt-txt"></span>`;
+                b.querySelector('.ar2-opt-txt').textContent = text;
+
+                if (done) {
+                    if (i === q.answer) b.classList.add('right');
+                    else if (i === chosen && i !== q.answer) b.classList.add('wrong');
+                }
+                b.onclick = () => recordPlayerOutcome(i, false);
+                opts.appendChild(b);
+            });
+        }
 
         updateLifelineButtons();
 
@@ -784,16 +1418,258 @@
                     if (fillEl) fillEl.style.width = '0%';
                     return;
                 }
-                const totalMs = Math.max(1000, (lastRoom.roundSec || 20) * 1000);
-                const leftMs = Math.max(0, (lastRoom.roundEndsAt || 0) - Date.now());
+                const r = lastRoom.round;
+                const totalMs = Math.max(1000, ((lastRoom.roundSec || 20) * 1000) + (extraTimeRoundMs[r] || 0));
+                const leftMs = Math.max(0, getEffectiveRoundEndsAt() - Date.now());
                 const leftSec = Math.ceil(leftMs / 1000);
-                if (timerEl) timerEl.textContent = `⏱ ${leftSec} ث`;
-                if (fillEl) fillEl.style.width = `${Math.max(0, Math.min(100, (leftMs / totalMs) * 100))}%`;
-            }, 250);
+
+                if (timerEl) {
+                    timerEl.textContent = `⏱ ${leftSec} ث`;
+                    timerEl.classList.toggle('is-urgent', leftSec <= 5 && leftSec > 0);
+                }
+                if (fillEl) {
+                    const pct = Math.max(0, Math.min(100, (leftMs / totalMs) * 100));
+                    fillEl.style.width = `${pct}%`;
+                    fillEl.classList.toggle('is-urgent', leftSec <= 5);
+                }
+
+                // Auto-record timeout for player if timer hits 0 and they haven't answered
+                if (leftMs <= 0 && answeredRound !== r && !myEliminated) {
+                    recordPlayerOutcome(-1, true);
+                }
+            }, 200);
         }
     }
 
-    window.ar2AcceptInvite = acceptInvite;
+    /* ---------- Post-Match Summary & Mistake Review ---------- */
+    function saveMistakesLocally(mistakes, summaryLine) {
+        if (!mistakes.length) return;
+        try {
+            const existing = JSON.parse(localStorage.getItem(MISTAKES_STORAGE_KEY) || '[]');
+            const entry = {
+                roomCode,
+                date: new Date().toISOString(),
+                summary: summaryLine,
+                mistakes: mistakes.map((m) => ({
+                    q: m.q,
+                    correctAnswer: (m.options || [])[m.correctIdx] || '',
+                    explanation: m.explanation || ''
+                }))
+            };
+            existing.unshift(entry);
+            localStorage.setItem(MISTAKES_STORAGE_KEY, JSON.stringify(existing.slice(0, 20)));
+        } catch (_) {}
+    }
+
+    function renderEndSummary() {
+        const sumEl = $('ar2Summary');
+        if (!sumEl || !lastRoom) return;
+        sumEl.innerHTML = '';
+
+        const players = lastRoom.players || {};
+        const sums = { A: 0, B: 0 };
+        Object.keys(players).forEach((u) => {
+            const t = players[u].team;
+            if (t) sums[t] = (sums[t] || 0) + (Number(players[u].score) || 0);
+        });
+
+        const sortedPlayers = Object.keys(players)
+            .map((uid) => Object.assign({ uid }, players[uid]))
+            .sort((a, b) => (Number(b.score) || 0) - (Number(a.score) || 0));
+
+        const myPlayer = players[me()] || {};
+        const myScore = Number(myPlayer.score) || 0;
+        const myRankIdx = sortedPlayers.findIndex((p) => p.uid === me());
+        const myRank = myRankIdx >= 0 ? (myRankIdx + 1) : 1;
+
+        const totalAnswered = matchLogs.length;
+        const correctCount = matchLogs.filter((m) => m.correct).length;
+        const accuracy = totalAnswered ? Math.round((correctCount / totalAnswered) * 100) : 0;
+        const bestStreak = Math.max(myMaxStreak, Number(myPlayer.maxStreak) || 0);
+
+        const winTxt = sums.A === sums.B
+            ? '🤝 تعادل مثير بين الفريقين!'
+            : (sums.A > sums.B ? '🏆 فاز الفريق A بالمعركة!' : '🏆 فاز الفريق B بالمعركة!');
+        const mvp = sortedPlayers[0];
+
+        const card = document.createElement('div');
+        card.className = 'ar2-panel ar2-summary-card';
+
+        const head = document.createElement('div');
+        head.className = 'ar2-summary-head';
+        head.innerHTML = `
+            <h3>${winTxt}</h3>
+            <p class="ar2-summary-sub">النتيجة النهائية — الفريق A: ${sums.A} نقطة · الفريق B: ${sums.B} نقطة${mvp ? ` · نجم المعركة: ${escapeHtml(mvp.name || 'لاعب')}` : ''}</p>
+        `;
+        card.appendChild(head);
+
+        // 4 Clean Metric Cells
+        const kpiGrid = document.createElement('div');
+        kpiGrid.className = 'ar2-stats-grid';
+        kpiGrid.innerHTML = `
+            <div class="ar2-stat-box">
+                <span class="ar2-stat-label">نقاطك النهائية</span>
+                <strong class="ar2-stat-val">${myScore}</strong>
+            </div>
+            <div class="ar2-stat-box">
+                <span class="ar2-stat-label">الترتيب</span>
+                <strong class="ar2-stat-val">#${myRank} / ${sortedPlayers.length || 1}</strong>
+            </div>
+            <div class="ar2-stat-box">
+                <span class="ar2-stat-label">نسبة الدقة</span>
+                <strong class="ar2-stat-val">${accuracy}% (${correctCount}/${totalAnswered || 0})</strong>
+            </div>
+            <div class="ar2-stat-box">
+                <span class="ar2-stat-label">أعلى سلسلة</span>
+                <strong class="ar2-stat-val">🔥 ${bestStreak}</strong>
+            </div>
+        `;
+        card.appendChild(kpiGrid);
+
+        // Standings
+        const standWrap = document.createElement('div');
+        standWrap.className = 'ar2-standings-wrap';
+        const standTitle = document.createElement('h4');
+        standTitle.className = 'ar2-section-label';
+        standTitle.textContent = 'ترتيب اللاعبين';
+        standWrap.appendChild(standTitle);
+
+        sortedPlayers.forEach((p, idx) => {
+            const row = document.createElement('div');
+            row.className = 'ar2-item';
+            const left = document.createElement('span');
+            left.textContent = `${idx + 1}. ${p.name || 'لاعب'}${p.uid === me() ? ' (أنت)' : ''} · فريق ${p.team || '-'}${p.eliminated ? ' · مُقصى' : ''}`;
+            const right = document.createElement('strong');
+            right.textContent = `${p.score || 0} نقطة`;
+            row.append(left, right);
+            standWrap.appendChild(row);
+        });
+        card.appendChild(standWrap);
+
+        // Missed Questions Review
+        const mistakes = matchLogs.filter((m) => !m.correct);
+        const mSection = document.createElement('div');
+        mSection.className = 'ar2-mistakes-section';
+        const mTitle = document.createElement('h4');
+        mTitle.className = 'ar2-section-label';
+        mTitle.textContent = mistakes.length
+            ? `مراجعة الأخطاء (${mistakes.length})`
+            : 'تقييم الأداء';
+        mSection.appendChild(mTitle);
+
+        if (mistakes.length) {
+            mistakes.forEach((m) => {
+                const item = document.createElement('div');
+                item.className = 'ar2-mistake-item';
+
+                const qDiv = document.createElement('div');
+                qDiv.className = 'ar2-mistake-q';
+                qDiv.textContent = `جولة ${m.round}: ${m.q}`;
+
+                const yourTxt = m.timedOut
+                    ? 'انتهى الوقت دون إجابة'
+                    : ((m.options || [])[m.chosenIdx] || '—');
+                const rightTxt = (m.options || [])[m.correctIdx] || '';
+
+                const ansRow = document.createElement('div');
+                ansRow.className = 'ar2-mistake-answers';
+                ansRow.innerHTML = `
+                    <span class="ar2-ans-bad">إجابتك: ${escapeHtml(yourTxt)}</span>
+                    <span class="ar2-ans-good">الصحيح: ${escapeHtml(rightTxt)}</span>
+                `;
+
+                const expDiv = document.createElement('div');
+                expDiv.className = 'ar2-explain-box' + (m.explanation ? '' : ' hidden');
+                if (m.explanation) expDiv.textContent = m.explanation;
+
+                item.append(qDiv, ansRow);
+
+                if (!m.explanation) {
+                    const expBtn = document.createElement('button');
+                    expBtn.type = 'button';
+                    expBtn.className = 'ar2-btn-ghost';
+                    expBtn.style.marginTop = '6px';
+                    expBtn.textContent = '✨ شرح الإجابة بالـ AI';
+                    expBtn.onclick = async () => {
+                        expBtn.disabled = true;
+                        expBtn.textContent = '⏳ جاري الشرح...';
+                        const txt = await fetchQuestionExplanation({ q: m.q, options: m.options, answer: m.correctIdx }, m.chosenIdx);
+                        m.explanation = txt;
+                        expDiv.textContent = txt;
+                        expDiv.classList.remove('hidden');
+                        expBtn.remove();
+                    };
+                    item.appendChild(expBtn);
+                }
+                item.appendChild(expDiv);
+                mSection.appendChild(item);
+            });
+        } else {
+            const perf = document.createElement('div');
+            perf.className = 'ar2-mistake-item ar2-perfect-box';
+            perf.textContent = '🌟 أداء ممتاز! أجبت عن جميع الأسئلة بشكل صحيح دون أي أخطاء.';
+            mSection.appendChild(perf);
+        }
+        card.appendChild(mSection);
+
+        // Action Buttons
+        const acts = document.createElement('div');
+        acts.className = 'ar2-summary-actions';
+
+        const saveBtn = document.createElement('button');
+        saveBtn.id = 'ar2SaveMistakesBtn';
+        saveBtn.type = 'button';
+        saveBtn.className = 'ar2-btn-secondary';
+        saveBtn.textContent = mistakes.length ? '📝 حفظ الأخطاء للمراجعة' : '📝 حفظ الملخص في الملاحظات';
+        saveBtn.onclick = () => {
+            const headerLine = `⚔️ ملخص معركة (${roomCode}) — النقاط: ${myScore} · الدقة: ${accuracy}% · أعلى سلسلة: ${bestStreak}`;
+            const lines = [headerLine];
+            if (mistakes.length) {
+                lines.push('\n📌 الأخطاء للمراجعة:');
+                mistakes.forEach((m) => {
+                    lines.push(`• جولة ${m.round}: ${m.q}`);
+                    lines.push(`  - الصحيح: ${(m.options || [])[m.correctIdx] || ''}`);
+                    if (m.explanation) lines.push(`  - الشرح: ${m.explanation}`);
+                });
+                saveMistakesLocally(mistakes, headerLine);
+            } else {
+                matchLogs.forEach((m) => {
+                    lines.push(`• جولة ${m.round}: ${m.q} -> ${(m.options || [])[m.correctIdx] || ''}`);
+                });
+            }
+            if (typeof sendTextToActiveNote === 'function') {
+                sendTextToActiveNote(lines.join('\n'), mistakes.length ? ('مراجعة أخطاء المعركة ' + roomCode) : ('ملخص معركة ' + roomCode));
+            } else {
+                toast('تم حفظ الأخطاء للمراجعة محلياً ✅');
+            }
+        };
+        acts.appendChild(saveBtn);
+
+        if (isHost() || localMode) {
+            const rematchBtn = document.createElement('button');
+            rematchBtn.id = 'ar2PlayAgainBtn';
+            rematchBtn.type = 'button';
+            rematchBtn.className = 'ar2-btn-success';
+            rematchBtn.textContent = '🔄 إعادة المعركة';
+            rematchBtn.onclick = () => window.ar2PlayAgain();
+            acts.appendChild(rematchBtn);
+        }
+
+        const lobbyBtn = document.createElement('button');
+        lobbyBtn.id = 'ar2BackLobbyBtn';
+        lobbyBtn.type = 'button';
+        lobbyBtn.className = 'ar2-btn-ghost';
+        lobbyBtn.textContent = 'العودة للإعدادات';
+        lobbyBtn.onclick = () => window.ar2BackToLobby();
+        acts.appendChild(lobbyBtn);
+
+        card.appendChild(acts);
+        sumEl.appendChild(card);
+    }
+
+    function escapeHtml(str) {
+        return String(str || '').replace(/[&<>"']/g, (s) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[s]));
+    }
 
     window.openArenaV2 = function (btnEl) {
         if (typeof showMainSection === 'function') showMainSection('arena2', btnEl || $('navBattleArena'));
@@ -802,9 +1678,10 @@
             $('section-arena2')?.classList.remove('hidden');
         }
         listenInvites();
+        listenFriendsForInvite();
         bindArenaWs();
-        updateLobbyActionVisibility();
-        if (roomCode) {
+        syncViewState();
+        if (roomCode && !localMode) {
             listenRoom();
             joinArenaWsRoom();
         }
@@ -817,5 +1694,6 @@
         $('ar2JoinCode')?.addEventListener('keydown', (e) => {
             if (e.key === 'Enter') { e.preventDefault(); window.ar2JoinByCode(); }
         });
+        syncViewState();
     });
 })();

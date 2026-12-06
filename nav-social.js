@@ -1,13 +1,13 @@
 /* ==========================================================================
    nav-social.js
-   Provides the unified "المحادثات والمذاكرة" window (private messages,
-   groups, and study room) wired to #navSocial and .social-tabs styling.
+   Clean separation across Friends/Chats, Groups, and Study Room.
+   Hides top switcher tabs when inside an active 1-on-1 or Group chat room.
    ========================================================================== */
 (function () {
     const TABS = [
-        { key: 'messages', label: '💬 الرسائل الخاصة', open: (btn) => window.openPrivateMessages && window.openPrivateMessages(btn) },
-        { key: 'groups', label: '👥 الغروبات', open: (btn) => window.openGroups && window.openGroups(btn) },
-        { key: 'studyRoom', label: '📚 غرفة المذاكرة', open: (btn) => typeof showMainSection === 'function' && showMainSection('studyRoom', btn) }
+        { key: 'messages', label: 'المحادثات والأصدقاء', open: (btn) => window.openPrivateMessages && window.openPrivateMessages(btn) },
+        { key: 'groups', label: 'الغروبات', open: (btn) => window.openGroups && window.openGroups(btn) },
+        { key: 'studyRoom', label: 'غرفة المذاكرة', open: (btn) => typeof showMainSection === 'function' && showMainSection('studyRoom', btn) }
     ];
 
     let activeKey = 'messages';
@@ -36,10 +36,30 @@
         });
     }
 
+    function syncActiveTabForSection(key) {
+        if (TABS.some((t) => t.key === key)) {
+            activeKey = key;
+            ensureSocialTabs(document.getElementById('section-' + key));
+        }
+    }
+
     window.openSocialWindow = function openSocialWindow(btnEl) {
         const current = TABS.find((t) => t.key === activeKey) || TABS[0];
         activeKey = current.key;
         current.open(btnEl || document.getElementById('navSocial'));
         ensureSocialTabs(document.getElementById('section-' + activeKey));
     };
+
+    // Keep social-tabs synced when switching via direct functions (openGroups / openPrivateMessages)
+    document.addEventListener('DOMContentLoaded', () => {
+        ['messages', 'groups', 'studyRoom'].forEach((k) => {
+            const el = document.getElementById('section-' + k);
+            if (!el) return;
+            new MutationObserver(() => {
+                if (!el.classList.contains('hidden')) {
+                    syncActiveTabForSection(k);
+                }
+            }).observe(el, { attributes: true, attributeFilter: ['class'] });
+        });
+    });
 })();

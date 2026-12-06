@@ -31,6 +31,10 @@
     <link rel="stylesheet" href="app-hub-styles.css">
     <link rel="stylesheet" href="styles.css">
     <link rel="stylesheet" href="styles_1.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="design-system.css">
     <meta name="description" content="منصة مجانية للطلاب: غرف مذاكرة بالصوت، رسائل خاصة وغروبات، مساعد ذكي AI، دفتر ملاحظات ذكي، حاسبة علمية ومعارك تعليمية.">
     <meta name="keywords" content="منصة طلابية, مذاكرة, دفتر ملاحظات ذكي, آلة حاسبة علمية, رسوم بيانية, مساعد ذكي للطلاب, معارك أسئلة, غرفة مذاكرة, Plateforme étudiante, calculatrice scientifique, bloc-notes intelligent">
     <meta name="author" content="منصة الطالب الذكية">
@@ -153,9 +157,24 @@
 
     <!-- الواجهة الرئيسية -->
     <div id="appScreen" class="app-layout hidden">
+        <!-- شريط وضع التركيز الخالي من التشتيت -->
+        <div id="focusModeFloatingBar" class="focus-mode-floating-bar" role="region" aria-label="شريط وضع التركيز">
+            <span id="focusModeStatsText">الكلمات: 0</span>
+            <span class="doc-meta-sep">·</span>
+            <span id="focusModeSaveText">محفوظ تلقائياً</span>
+            <button type="button" class="doc-icon-btn" onclick="toggleFocusWritingMode(false)" title="الخروج من وضع التركيز (Esc)">
+                <svg class="ds-svg-icon" viewBox="0 0 24 24"><path d="M4 14h6v6M20 10h-6V4M14 10l7-7M10 14l-7 7"/></svg>
+                <span>إنهاء التركيز</span>
+            </button>
+        </div>
+
         <aside class="sidebar">
             <div class="sidebar-header">
                 <div style="font-size:28px;" id="navAvatar">👨‍🎓</div>
+                <h3 id="navUsername" class="sensitive-content" style="font-size:15px; margin-top:4px;">أمين</h3>
+                <span id="navUserIdentityId" style="font-size:11px; color:var(--accent); display:block; margin-top:3px;">ID: #1001</span>
+            </div>
+
             <div class="nav-group">
                 <button type="button" class="nav-btn nav-group-btn">🎓 التعلم</button>
                 <div class="nav-group-items hidden">
@@ -168,10 +187,10 @@
                 <button type="button" class="nav-btn nav-group-btn">👥 الاجتماعي</button>
                 <div class="nav-group-items hidden">
                     <button class="nav-btn nav-hidden" id="navMessages" onclick="openPrivateMessages(this)">💬 الرسائل الخاصة</button>
-                <button class="nav-btn nav-hidden" id="navGroups" onclick="openGroups(this)">👥 الغروبات</button>
-                <button class="nav-btn nav-hidden" id="navStudyRoom" onclick="showMainSection('studyRoom', this)">👥 غرفة المذاكرة</button>
-                <button class="nav-btn" id="navSocial" onclick="openSocialWindow(this)">💬 المحادثات والمذاكرة</button>
-                <button class="nav-btn" id="navSharing" onclick="showMainSection('sharing', this)">🤝 مشاركة مشاريع</button>
+                    <button class="nav-btn nav-hidden" id="navGroups" onclick="openGroups(this)">👥 الغروبات</button>
+                    <button class="nav-btn nav-hidden" id="navStudyRoom" onclick="showMainSection('studyRoom', this)">👥 غرفة المذاكرة</button>
+                    <button class="nav-btn" id="navSocial" onclick="openSocialWindow(this)">💬 المحادثات والمذاكرة</button>
+                    <button class="nav-btn" id="navSharing" onclick="showMainSection('sharing', this)">🤝 مشاركة مشاريع</button>
                 </div>
             </div>
             <div class="nav-group">
@@ -184,39 +203,45 @@
                 <button type="button" class="nav-btn nav-group-btn">⚙️ الحساب</button>
                 <div class="nav-group-items hidden">
                     <button class="nav-btn" id="navProfile" onclick="openProfileWindow(this)">👤 الملف الشخصي</button>
-                <button type="button" class="nav-btn" id="botVisibilityNavBtn" onclick="toggleBotVisibility()" style="color:var(--accent);">🤖 إخفاء/إظهار الروبوت</button>
-                <button type="button" class="nav-btn" onclick="lockScreenNow()" style="color:#8e6703;">🔒 قفل الشاشة</button>
-                <button type="button" class="nav-btn" onclick="openBackupModal()" style="color:#1d845f;">💾 نسخة احتياطية</button>
-                <button type="button" class="nav-btn" onclick="openGuideModal()" style="color:#8e6703;">🧭 دليل الطالب</button>
-                <button type="button" class="nav-btn" onclick="openPrivacySecurityModal()" style="color:#2563eb;">🛡️ الخصوصية والأمان</button>
-                <button class="nav-btn" id="btnLogout" onclick="logout()" style="color:#e21313; margin-top:auto;">🚪 خروج</button>
+                    <button type="button" class="nav-btn" id="botVisibilityNavBtn" onclick="toggleBotVisibility()" style="color:var(--accent);">🤖 إخفاء/إظهار الروبوت</button>
+                    <button type="button" class="nav-btn" onclick="lockScreenNow()" style="color:#8e6703;">🔒 قفل الشاشة</button>
+                    <button type="button" class="nav-btn" onclick="openBackupModal()" style="color:#1d845f;">💾 نسخة احتياطية</button>
+                    <button type="button" class="nav-btn" onclick="openGuideModal()" style="color:#8e6703;">🧭 دليل الطالب</button>
+                    <button type="button" class="nav-btn" onclick="openPrivacySecurityModal()" style="color:#2563eb;">🛡️ الخصوصية والأمان</button>
+                    <button class="nav-btn" id="btnLogout" onclick="logout()" style="color:#e21313; margin-top:auto;">🚪 خروج</button>
                 </div>
-            </div>
-                <h3 id="navUsername" class="sensitive-content" style="font-size:15px; margin-top:3px;">أمين</h3>
-                <span id="navUserIdentityId" style="font-size:11px; color:var(--accent); display:block; margin-top:4px;">ID: #1001</span>
             </div>
 
             <button type="button" class="install-pwa-btn" id="sidebarInstallPwaBtn" onclick="triggerPwaInstall()">📲 تثبيت التطبيق</button>
-
-            
-            
-            
-            
-            
-            
-            
-            
-
-            
-            
-            
-            
-            
-            
-            
         </aside>
 
         <main class="main-area">
+            <header id="workspaceTopBar" class="workspace-top-bar">
+                <div class="wtb-zone-start">
+                    <button type="button" id="toggleSidebarBtn" class="wtb-icon-btn" onclick="toggleMainSidebar()" aria-expanded="true" title="إخفاء/إظهار القائمة الجانبية">
+                        <svg class="ds-svg-icon" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
+                        <span class="wtb-btn-label">القائمة</span>
+                    </button>
+                    <span id="workspaceActiveTitle" class="wtb-title">بناء مشاريع</span>
+                </div>
+                <button type="button" id="workspaceCmdTrigger" class="wtb-cmd-trigger" onclick="openCommandPalette()" title="لوحة الأوامر والبحث السريع (Ctrl+K)">
+                    <span style="display:inline-flex;align-items:center;gap:6px;">
+                        <svg class="ds-svg-icon" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                        <span class="wtb-cmd-label">أوامر وبحث سريع...</span>
+                    </span>
+                    <kbd class="wtb-kbd">Ctrl+K</kbd>
+                </button>
+                <div class="wtb-zone-end">
+                    <button type="button" id="workspaceFocusBtn" class="wtb-icon-btn" onclick="toggleFocusWritingMode()" title="وضع التركيز للكتابة (Ctrl+Shift+F)">
+                        <svg class="ds-svg-icon" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/></svg>
+                        <span class="wtb-btn-label">وضع التركيز</span>
+                    </button>
+                    <button type="button" class="wtb-icon-btn" onclick="togglePrivacyMask()" title="إخفاء المحتوى الحساس">
+                        <svg class="ds-svg-icon" viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                    </button>
+                </div>
+            </header>
+
             <div id="incomingInviteBanner" class="incoming-invite-banner hidden">
                 <div id="incomingInviteText" style="font-size:13px; color:#0f172a; font-weight:bold;">📩 وصلتك دعوة انضمام</div>
                 <div style="display:flex; gap:8px;">
@@ -338,29 +363,31 @@
                     </div>
                 </div>
 
-                <!-- دفتر الملاحظات (محرر مستندات شبيه بـ Word) -->
+                <!-- دفتر الملاحظات (محرر مستندات نظيف وذكي) -->
                 <div id="subtab-notes" class="subtab-content hidden">
-                    <div class="card" style="padding:14px;">
-                        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
-                            <h3 id="noteCardTitle" style="margin:0;">📝 محرر المستندات والملاحظات (Word Studio)</h3>
-                            <span style="font-size:12px; color:#64748b;">💡 تحكم بأبعاد الصورة مباشرة من <strong>اليمين واليسار</strong> (20%–100%) — أو أضف معادلة <strong>∑ LaTeX</strong></span>
-                        </div>
+                    <div class="card">
                         <div class="notes-grid">
                             <div class="note-sidebar-panel">
-                                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-                                    <span style="font-size:13px; font-weight:bold; color:var(--accent);">📄 المستندات</span>
-                                    <button class="btn" onclick="createNewNote()" style="padding:4px 10px; font-size:12px; width:auto;">+ مستند</button>
+                                <div class="note-sidebar-head">
+                                    <span class="note-sidebar-title">المستندات</span>
+                                    <button type="button" class="note-new-btn" onclick="createNewNote()">
+                                        <svg class="ds-svg-icon" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+                                        <span>مستند جديد</span>
+                                    </button>
                                 </div>
-                                <input type="text" id="noteSearchInput" class="note-search-input" placeholder="🔍 ابحث في المستندات..." oninput="renderNotesSidebar()">
+                                <input type="text" id="noteSearchInput" class="note-search-input" placeholder="ابحث في المستندات..." oninput="renderNotesSidebar()">
                                 <div id="notesListContainer" class="sensitive-content" style="max-height:560px; overflow-y:auto;"></div>
                             </div>
 
                             <div class="word-workspace-shell">
-                                <div class="word-title-bar">
-                                    <div style="display:flex; align-items:center; gap:8px; flex:1; min-width:220px;">
-                                        <span style="font-size:16px;">📘</span>
-                                        <input type="text" id="activeNoteTitle" class="word-doc-title-input sensitive-content" placeholder="عنوان المستند..." oninput="updateCurrentNoteTitle(); notifyWatcherActivity('notes')">
-                                        <select id="activeNoteTag" class="word-tag-select" onchange="updateCurrentNoteTag()">
+                                <!-- شريط المستند البسيط -->
+                                <div class="doc-minimal-header">
+                                    <div class="doc-header-start">
+                                        <button type="button" id="toggleDocsDrawerBtn" class="doc-icon-btn is-active" onclick="toggleDocsSidebar()" aria-expanded="true" title="إخفاء/إظهار قائمة المستندات">
+                                            <svg class="ds-svg-icon" viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h16"/></svg>
+                                        </button>
+                                        <input type="text" id="activeNoteTitle" class="doc-title-input sensitive-content" placeholder="عنوان المستند..." oninput="updateCurrentNoteTitle(); notifyWatcherActivity('notes')">
+                                        <select id="activeNoteTag" class="doc-tag-select" onchange="updateCurrentNoteTag()">
                                             <option value="🧠 بحث معركة">🧠 بحث معركة</option>
                                             <option value="📚 درس">📚 درس</option>
                                             <option value="💻 كود">💻 كود</option>
@@ -368,18 +395,74 @@
                                             <option value="📌 عام">📌 عام</option>
                                         </select>
                                     </div>
-                                    <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-                                        <span id="wordAutoSaveIndicator" class="word-autosave-badge">✓ محفوظ تلقائياً</span>
-                                        <button type="button" id="notePinBtn" onclick="togglePinActiveNote()" class="word-tool-btn" style="background:rgba(15,23,42,0.55); border-color:rgba(255,255,255,0.35); color:#fff;" title="تثبيت المستند في أعلى القائمة">📌 تثبيت</button>
-                                        <button type="button" onclick="toggleNoteOutlineDrawer()" class="word-tool-btn" style="background:rgba(15,23,42,0.55); border-color:rgba(255,255,255,0.35); color:#fff;" title="فهرس العناوين والتنقل السريع">📑 الفهرس</button>
-                                        <button type="button" onclick="openNoteHistoryModal()" class="word-tool-btn" style="background:rgba(15,23,42,0.55); border-color:rgba(255,255,255,0.35); color:#fff;" title="سجل النسخ والاسترجاع">🕒 النسخ</button>
-                                        <button type="button" id="wordFullscreenBtn" onclick="toggleWordFullscreen()" class="word-tool-btn" style="background:rgba(15,23,42,0.55); border-color:rgba(255,255,255,0.4); color:#fff;" title="تكبير الورقة لتشمل كامل الشاشة">⛶ ملء الشاشة</button>
-                                        <button type="button" onclick="saveActiveNoteTitle()" class="word-tool-btn" style="background:rgba(255,255,255,0.16); border-color:rgba(255,255,255,0.35); color:#fff;">💾 حفظ</button>
-                                        <button type="button" onclick="openShareModal()" class="word-tool-btn" style="background:#10b981; border-color:#059669; color:#fff;">🚀 نشر</button>
+                                    <div class="doc-header-end">
+                                        <span id="wordAutoSaveIndicator" class="word-autosave-badge">محفوظ تلقائياً</span>
+                                        <span id="noteAiInlineStatus" class="doc-ai-status-inline"></span>
+                                        <button type="button" id="toggleRibbonBtn" class="doc-icon-btn is-active" onclick="toggleNoteRibbon()" title="إظهار أو إخفاء شريط التنسيق">
+                                            <svg class="ds-svg-icon" viewBox="0 0 24 24"><path d="M4 7V4h16v3M9 20h6M12 4v16"/></svg>
+                                            <span>التنسيق</span>
+                                        </button>
+                                        <button type="button" id="docFocusModeBtn" class="doc-icon-btn" onclick="toggleFocusWritingMode()" title="وضع التركيز (Ctrl+Shift+F)">
+                                            <svg class="ds-svg-icon" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/></svg>
+                                            <span>تركيز</span>
+                                        </button>
+                                        <div class="doc-more-wrap">
+                                            <button type="button" id="docMoreMenuBtn" class="doc-icon-btn" onclick="toggleDocMoreMenu()" title="المزيد من الأدوات">
+                                                <svg class="ds-svg-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg>
+                                                <span>المزيد</span>
+                                            </button>
+                                            <div id="docMoreMenu" class="doc-more-menu hidden">
+                                                <button type="button" id="notePinBtn" class="doc-more-item" onclick="togglePinActiveNote(); toggleDocMoreMenu(false);">
+                                                    <span class="doc-more-item-start">📌 تثبيت المستند</span>
+                                                </button>
+                                                <button type="button" class="doc-more-item" onclick="toggleNoteOutlineDrawer(); toggleDocMoreMenu(false);">
+                                                    <span class="doc-more-item-start">📑 فهرس العناوين</span>
+                                                </button>
+                                                <button type="button" class="doc-more-item" onclick="openNoteHistoryModal(); toggleDocMoreMenu(false);">
+                                                    <span class="doc-more-item-start">🕒 سجل النسخ</span>
+                                                </button>
+                                                <button type="button" class="doc-more-item" onclick="toggleNoteFindReplaceBar(); toggleDocMoreMenu(false);">
+                                                    <span class="doc-more-item-start">🔎 بحث واستبدال</span>
+                                                </button>
+                                                <button type="button" class="doc-more-item" onclick="toggleMathSymbolsStrip()">
+                                                    <span class="doc-more-item-start">∑ شريط الرموز الرياضية</span>
+                                                </button>
+                                                <button type="button" class="doc-more-item" onclick="toggleNotePdfPanel()">
+                                                    <span class="doc-more-item-start">📄 مرفقات وشرح PDF</span>
+                                                    <span id="docMorePdfCount" style="color:var(--ds-accent);font-size:11px;"></span>
+                                                </button>
+                                                <div class="doc-more-divider"></div>
+                                                <button type="button" class="doc-more-item" onclick="openNoteFlashcardsModal(); toggleDocMoreMenu(false);">
+                                                    <span class="doc-more-item-start">🃏 بطاقات مراجعة AI</span>
+                                                </button>
+                                                <button type="button" class="doc-more-item" onclick="speakActiveNoteWithTts(); toggleDocMoreMenu(false);">
+                                                    <span class="doc-more-item-start">🔊 قراءة صوتية للمستند</span>
+                                                </button>
+                                                <div class="doc-more-divider"></div>
+                                                <button type="button" class="doc-more-item" onclick="saveActiveNoteTitle(); toggleDocMoreMenu(false);">
+                                                    <span class="doc-more-item-start">💾 حفظ الآن</span>
+                                                </button>
+                                                <button type="button" class="doc-more-item" onclick="exportNoteAsPDF(); toggleDocMoreMenu(false);">
+                                                    <span class="doc-more-item-start">📥 تصدير PDF</span>
+                                                </button>
+                                                <button type="button" class="doc-more-item" onclick="exportNoteAsWordDoc(); toggleDocMoreMenu(false);">
+                                                    <span class="doc-more-item-start">📘 تصدير Word (.doc)</span>
+                                                </button>
+                                                <button type="button" class="doc-more-item" onclick="openShareModal(); toggleDocMoreMenu(false);">
+                                                    <span class="doc-more-item-start">🚀 نشر المشروع</span>
+                                                </button>
+                                                <button type="button" id="wordFullscreenBtn" class="doc-more-item" onclick="toggleWordFullscreen(); toggleDocMoreMenu(false);">
+                                                    <span class="doc-more-item-start">⛶ ملء الشاشة</span>
+                                                </button>
+                                            </div>
+                                        </div>
                                     </div>
                                 </div>
 
-                                <div class="top-symbols-strip" aria-label="شريط الرموز والأدوات في الأعلى">
+                                <div id="noteTranslateMenu" style="display:none;"></div>
+
+                                <!-- شريط الرموز الرياضية (مطوي افتراضياً لتقليل الفوضى) -->
+                                <div class="top-symbols-strip hidden" aria-label="شريط الرموز والأدوات الرياضية">
                                     <div class="top-symbols-group">
                                         <button type="button" class="word-tool-btn" onmousedown="event.preventDefault()" onclick="insertSymbolIntoNote('π')">π</button>
                                         <button type="button" class="word-tool-btn" onmousedown="event.preventDefault()" onclick="insertSymbolIntoNote('√')">√</button>
@@ -396,184 +479,170 @@
                                         <button type="button" class="word-tool-btn" onmousedown="event.preventDefault()" onclick="insertSymbolIntoNote('→')">→</button>
                                     </div>
                                     <div class="top-symbols-group">
-                                        <button type="button" class="word-tool-btn" onmousedown="event.preventDefault()" onclick="toggleNoteFindReplaceBar()">🔎 بحث واستبدال</button>
-                                        <button type="button" class="word-tool-btn" onmousedown="event.preventDefault()" onclick="organizeNoteTopLayout()">⬆️ ترتيب الرموز فوق</button>
+                                        <button type="button" class="word-tool-btn" onmousedown="event.preventDefault()" onclick="toggleMathSymbolsStrip(false)">✕ إغلاق</button>
                                     </div>
                                 </div>
 
-                                <div class="word-ribbon-tabs">
-                                    <div class="word-ribbon-tab-group">
-                                        <button type="button" class="word-ribbon-tab active" id="wordTabHomeBtn" onclick="switchWordRibbonTab('home')">الشريط الرئيسي</button>
-                                        <button type="button" class="word-ribbon-tab" id="wordTabInsertBtn" onclick="switchWordRibbonTab('insert')">إدراج</button>
-                                        <button type="button" class="word-ribbon-tab" id="wordTabLayoutBtn" onclick="switchWordRibbonTab('layout')">تخطيط وتصدير</button>
-                                        <button type="button" class="word-ribbon-tab" id="wordTabAiBtn" onclick="switchWordRibbonTab('ai')">✨ أدوات AI وبطاقات</button>
+                                <!-- لوحة التنسيق القابلة للطي (بدون أزرار AI الثابتة المزدحمة) -->
+                                <div id="docRibbonShell" class="doc-ribbon-shell">
+                                    <div class="word-ribbon-tabs">
+                                        <div class="word-ribbon-tab-group">
+                                            <button type="button" class="word-ribbon-tab active" id="wordTabHomeBtn" onclick="switchWordRibbonTab('home')">التنسيق الأساسي</button>
+                                            <button type="button" class="word-ribbon-tab" id="wordTabInsertBtn" onclick="switchWordRibbonTab('insert')">إدراج عناصر</button>
+                                            <button type="button" class="word-ribbon-tab" id="wordTabLayoutBtn" onclick="switchWordRibbonTab('layout')">تخطيط وتصدير</button>
+                                        </div>
+                                        <span style="font-size:11px; color:var(--ds-muted); padding-bottom:4px;">اكتب <code>/</code> للأوامر أو ظلّل النص لأدوات AI</span>
                                     </div>
-                                    <div style="position:relative; padding-bottom:4px;">
-                                        <button type="button" onmousedown="event.preventDefault()" onclick="toggleNoteTranslateMenu()" class="word-tool-btn" style="background:var(--primary); color:#fff; border-color:var(--accent);">🌐 ترجمة المحدد</button>
-                                        <div id="noteTranslateMenu" style="position:absolute; top:34px; left:0; background:#ffffff; border:1px solid var(--border); border-radius:6px; display:none; z-index:40; box-shadow:0 4px 12px rgba(15, 23, 42, 0.16); min-width:145px;">
-                                            <button type="button" onmousedown="event.preventDefault()" onclick="translateSelectedText('ar')" style="width:100%; background:transparent; border:none; color:#0f172a; padding:8px; text-align:right; cursor:pointer; border-bottom:1px solid var(--border);">إلى العربية (AR)</button>
-                                            <button type="button" onmousedown="event.preventDefault()" onclick="translateSelectedText('fr')" style="width:100%; background:transparent; border:none; color:#0f172a; padding:8px; text-align:right; cursor:pointer; border-bottom:1px solid var(--border);">إلى الفرنسية (FR)</button>
-                                            <button type="button" onmousedown="event.preventDefault()" onclick="translateSelectedText('en')" style="width:100%; background:transparent; border:none; color:#0f172a; padding:8px; text-align:right; cursor:pointer;">إلى الإنجليزية (EN)</button>
+
+                                    <div id="wordRibbon-home" class="word-ribbon-toolbar">
+                                        <div class="word-tool-group">
+                                            <button type="button" class="word-tool-btn" onmousedown="event.preventDefault()" onclick="execWordCmd('undo')" title="تراجع">↩</button>
+                                            <button type="button" class="word-tool-btn" onmousedown="event.preventDefault()" onclick="execWordCmd('redo')" title="إعادة">↪</button>
+                                        </div>
+                                        <div class="word-tool-group">
+                                            <select id="wordHeadingSelect" class="word-tool-select" onchange="applyWordBlockFormat(this.value)" title="نمط الفقرة">
+                                                <option value="P">نص عادي</option>
+                                                <option value="H1">عنوان رئيسي 1</option>
+                                                <option value="H2">عنوان فرعي 2</option>
+                                                <option value="H3">عنوان 3</option>
+                                                <option value="BLOCKQUOTE">اقتباس</option>
+                                            </select>
+                                            <select id="wordFontFamilySelect" class="word-tool-select" onchange="execWordCmd('fontName', this.value)" title="نوع الخط">
+                                                <option value="'IBM Plex Sans Arabic', 'Plus Jakarta Sans', sans-serif">IBM Plex Sans</option>
+                                                <option value="Tahoma, Arial, sans-serif">Tahoma</option>
+                                                <option value="'Times New Roman', Georgia, serif">Times New Roman</option>
+                                                <option value="'IBM Plex Mono', monospace">Monospace</option>
+                                            </select>
+                                            <select id="wordFontSizeSelect" class="word-tool-select" onchange="execWordCmd('fontSize', this.value)" title="حجم الخط">
+                                                <option value="2">صغير</option>
+                                                <option value="3" selected>عادي</option>
+                                                <option value="4">متوسط</option>
+                                                <option value="5">كبير</option>
+                                                <option value="6">كبير جداً</option>
+                                            </select>
+                                        </div>
+                                        <div class="word-tool-group">
+                                            <button type="button" class="word-tool-btn" onmousedown="event.preventDefault()" onclick="execWordCmd('bold')" title="عريض (Ctrl+B)"><strong>B</strong></button>
+                                            <button type="button" class="word-tool-btn" onmousedown="event.preventDefault()" onclick="execWordCmd('italic')" title="مائل (Ctrl+I)"><em>I</em></button>
+                                            <button type="button" class="word-tool-btn" onmousedown="event.preventDefault()" onclick="execWordCmd('underline')" title="تسطير (Ctrl+U)"><u>U</u></button>
+                                            <button type="button" class="word-tool-btn" onmousedown="event.preventDefault()" onclick="execWordCmd('strikeThrough')" title="يتوسطه خط"><s>S</s></button>
+                                        </div>
+                                        <div class="word-tool-group">
+                                            <label title="لون الخط" style="display:inline-flex;align-items:center;gap:2px;font-size:11px;color:#334155;cursor:pointer;">
+                                                <span>A</span>
+                                                <input type="color" class="word-color-picker" value="#0f172a" onchange="execWordCmd('foreColor', this.value)">
+                                            </label>
+                                            <label title="تظليل النص" style="display:inline-flex;align-items:center;gap:2px;font-size:11px;color:#334155;cursor:pointer;">
+                                                <span>تمييز</span>
+                                                <input type="color" class="word-color-picker" value="#fef08a" onchange="execWordCmd('hiliteColor', this.value)">
+                                            </label>
+                                            <button type="button" class="word-tool-btn" onmousedown="event.preventDefault()" onclick="execWordCmd('removeFormat')" title="مسح التنسيق">مسح</button>
+                                        </div>
+                                        <div class="word-tool-group">
+                                            <button type="button" class="word-tool-btn" onmousedown="event.preventDefault()" onclick="execWordCmd('justifyRight')" title="محاذاة لليمين">يمين</button>
+                                            <button type="button" class="word-tool-btn" onmousedown="event.preventDefault()" onclick="execWordCmd('justifyCenter')" title="توسيط">وسط</button>
+                                            <button type="button" class="word-tool-btn" onmousedown="event.preventDefault()" onclick="execWordCmd('justifyLeft')" title="محاذاة لليسار">يسار</button>
+                                        </div>
+                                        <div class="word-tool-group">
+                                            <button type="button" class="word-tool-btn" onmousedown="event.preventDefault()" onclick="execWordCmd('insertUnorderedList')" title="قائمة نقطية">• قائمة</button>
+                                            <button type="button" class="word-tool-btn" onmousedown="event.preventDefault()" onclick="execWordCmd('insertOrderedList')" title="قائمة مرقمة">1. ترقيم</button>
+                                        </div>
+                                    </div>
+
+                                    <div id="wordRibbon-insert" class="word-ribbon-toolbar hidden">
+                                        <div class="word-tool-group">
+                                            <input type="file" id="noteInsertImageInput" accept="image/*" multiple class="hidden" onchange="handleNoteImageFilesSelected(event)">
+                                            <button type="button" class="word-tool-btn" onmousedown="event.preventDefault()" onclick="triggerInsertImageIntoNote()">🖼️ صورة</button>
+                                            <button type="button" class="word-tool-btn" onclick="insertWordTable()">📊 جدول</button>
+                                            <button type="button" class="word-tool-btn" onclick="insertCodeSnippet()">💻 كود</button>
+                                            <button type="button" class="word-tool-btn" onclick="insertMathFormulaBlock()">∑ معادلة</button>
+                                            <button type="button" class="word-tool-btn" onclick="renderAllMathInNote()">✨ معاينة KaTeX</button>
+                                            <button type="button" class="word-tool-btn" onclick="insertWordHorizontalRule()">➖ فاصل</button>
+                                            <button type="button" class="word-tool-btn" onclick="insertWordChecklist()">☑️ مهام</button>
+                                            <button type="button" class="word-tool-btn" onclick="insertNoteCalloutBlock('info')">💡 معلومة</button>
+                                            <button type="button" class="word-tool-btn" onclick="insertNoteCalloutBlock('warn')">⚠️ تنبيه</button>
+                                            <button type="button" class="word-tool-btn" onclick="insertNoteToggleBlock()">▸ طي</button>
+                                            <button type="button" class="word-tool-btn" onclick="insertMarkdownIntoNote()">Markdown</button>
+                                            <button type="button" class="word-tool-btn" onclick="highlightCodeBlocksInNote()">تلوين الكود</button>
+                                            <button type="button" class="word-tool-btn" onclick="toggleQuillModernMode()">Quill</button>
+                                        </div>
+                                        <div id="quillModernContainer" class="hidden" style="margin:10px 16px; background:#fff; color:#0f172a; border-radius:8px; overflow:hidden;">
+                                            <div id="quillModernEditor" style="min-height:220px;"></div>
+                                        </div>
+                                        <div class="word-tool-group">
+                                            <button type="button" class="word-tool-btn" onclick="insertNoteTemplate('research')">📜 قالب بحث</button>
+                                            <button type="button" class="word-tool-btn" onclick="insertNoteTemplate('lesson')">📚 قالب درس</button>
+                                        </div>
+                                    </div>
+
+                                    <div id="wordRibbon-layout" class="word-ribbon-toolbar hidden">
+                                        <div class="word-tool-group">
+                                            <span style="font-size:11px;color:var(--ds-muted);">الورقة:</span>
+                                            <button type="button" id="paperBtnWhite" class="word-tool-btn" onclick="setNotePaperTheme('white')">أبيض</button>
+                                            <button type="button" id="paperBtnCream" class="word-tool-btn" onclick="setNotePaperTheme('cream')">كريمي</button>
+                                            <button type="button" id="paperBtnDark" class="word-tool-btn" onclick="setNotePaperTheme('dark')">ليلي</button>
+                                        </div>
+                                        <div class="word-tool-group">
+                                            <button type="button" class="word-tool-btn" onclick="setWordDocDirection('rtl')">عربي (RTL)</button>
+                                            <button type="button" class="word-tool-btn" onclick="setWordDocDirection('ltr')">أجنبي (LTR)</button>
+                                        </div>
+                                        <div class="word-tool-group">
+                                            <button type="button" class="word-tool-btn" onclick="copyActiveNoteContent()">نسخ</button>
+                                            <button type="button" class="word-tool-btn" onclick="exportNoteAsWordDoc()">Word (.doc)</button>
+                                            <button type="button" class="word-tool-btn" onclick="exportNoteAsFile()">نص (.txt)</button>
+                                            <button type="button" class="word-tool-btn" onclick="exportNoteAsPDF()">حفظ PDF</button>
+                                            <button type="button" class="word-tool-btn" onclick="saveNoteSnapshot(true)">لقطة نسخة</button>
                                         </div>
                                     </div>
                                 </div>
 
-                                <div id="wordRibbon-home" class="word-ribbon-toolbar">
-                                    <div class="word-tool-group">
-                                        <button type="button" class="word-tool-btn" onmousedown="event.preventDefault()" onclick="execWordCmd('undo')" title="تراجع">↩️</button>
-                                        <button type="button" class="word-tool-btn" onmousedown="event.preventDefault()" onclick="execWordCmd('redo')" title="إعادة">↪️</button>
+                                <div id="noteFindReplaceBar" class="note-find-bar hidden">
+                                    <input type="text" id="noteFindInput" placeholder="ابحث عن كلمة في المستند..." class="note-find-input">
+                                    <input type="text" id="noteReplaceInput" placeholder="استبدلها بـ..." class="note-find-input">
+                                    <button type="button" class="word-tool-btn" onclick="findInActiveNote()">🔎 بحث</button>
+                                    <button type="button" class="word-tool-btn" onclick="replaceAllInActiveNote()">🔄 استبدال الكل</button>
+                                    <button type="button" class="word-tool-btn" onclick="toggleNoteFindReplaceBar(false)">✕</button>
+                                </div>
+
+                                <div id="noteOutlineDrawer" class="note-outline-drawer hidden"></div>
+                                <div id="noteHistoryDrawer" class="note-outline-drawer hidden"></div>
+                                <div id="noteFlashcardsDrawer" class="note-outline-drawer hidden"></div>
+
+                                <div id="notePdfPanel" class="note-pdf-panel hidden">
+                                    <div class="note-pdf-head">
+                                        <strong>📄 ملفات PDF في هذه الملاحظة</strong>
+                                        <div class="note-pdf-head-actions">
+                                            <label class="note-pdf-upload">+ رفع PDF
+                                                <input type="file" id="notePdfInput" accept="application/pdf,.pdf" hidden>
+                                            </label>
+                                            <button type="button" class="word-tool-btn" onclick="toggleNotePdfPanel(false)" title="إغلاق لوحة PDF">✕</button>
+                                        </div>
                                     </div>
-                                    <div class="word-tool-group">
-                                        <select id="wordHeadingSelect" class="word-tool-select" onchange="applyWordBlockFormat(this.value)" title="نمط الفقرة">
-                                            <option value="P">نص عادي</option>
-                                            <option value="H1">عنوان رئيسي 1</option>
-                                            <option value="H2">عنوان فرعي 2</option>
-                                            <option value="H3">عنوان 3</option>
-                                            <option value="BLOCKQUOTE">اقتباس</option>
-                                        </select>
-                                        <select id="wordFontFamilySelect" class="word-tool-select" onchange="execWordCmd('fontName', this.value)" title="نوع الخط">
-                                            <option value="Tahoma, Arial, sans-serif">Tahoma</option>
-                                            <option value="'Cairo', 'Segoe UI', Tahoma, sans-serif">Segoe UI</option>
-                                            <option value="'Times New Roman', Georgia, serif">Times New Roman</option>
-                                            <option value="'Courier New', monospace">Courier New</option>
-                                        </select>
-                                        <select id="wordFontSizeSelect" class="word-tool-select" onchange="execWordCmd('fontSize', this.value)" title="حجم الخط">
-                                            <option value="2">صغير</option>
-                                            <option value="3" selected>عادي</option>
-                                            <option value="4">متوسط</option>
-                                            <option value="5">كبير</option>
-                                            <option value="6">كبير جداً</option>
-                                        </select>
+                                    <div id="notePdfList" class="note-pdf-list"></div>
+                                    <div id="notePdfActions" class="note-pdf-actions hidden">
+                                        <button type="button" class="word-tool-btn" onclick="explainNotePdf('explain')">📖 اشرح</button>
+                                        <button type="button" class="word-tool-btn" onclick="explainNotePdf('summary')">📝 لخّص</button>
+                                        <button type="button" class="word-tool-btn" onclick="explainNotePdf('method')">🧭 حلّل الخطوات</button>
+                                        <button type="button" class="word-tool-btn" onclick="explainNotePdf('review')">❓ أسئلة مراجعة</button>
+                                        <input type="text" id="notePdfQuestion" placeholder="أو اسأل سؤالاً محدداً عن الملف..." class="note-pdf-question">
+                                        <button type="button" class="word-tool-btn" onclick="explainNotePdf('custom')">💬 اسأل</button>
                                     </div>
-                                    <div class="word-tool-group">
-                                        <button type="button" class="word-tool-btn" onmousedown="event.preventDefault()" onclick="execWordCmd('bold')" title="عريض (Ctrl+B)"><strong>B</strong></button>
-                                        <button type="button" class="word-tool-btn" onmousedown="event.preventDefault()" onclick="execWordCmd('italic')" title="مائل (Ctrl+I)"><em>I</em></button>
-                                        <button type="button" class="word-tool-btn" onmousedown="event.preventDefault()" onclick="execWordCmd('underline')" title="تسطير (Ctrl+U)"><u>U</u></button>
-                                        <button type="button" class="word-tool-btn" onmousedown="event.preventDefault()" onclick="execWordCmd('strikeThrough')" title="يتوسطه خط"><s>S</s></button>
-                                    </div>
-                                    <div class="word-tool-group">
-                                        <label title="لون الخط" style="display:inline-flex;align-items:center;gap:2px;font-size:11px;color:#334155;cursor:pointer;">
-                                            <span>A</span>
-                                            <input type="color" class="word-color-picker" value="#1e293b" onchange="execWordCmd('foreColor', this.value)">
-                                        </label>
-                                        <label title="تظليل النص" style="display:inline-flex;align-items:center;gap:2px;font-size:11px;color:#334155;cursor:pointer;">
-                                            <span>🖍️</span>
-                                            <input type="color" class="word-color-picker" value="#fef08a" onchange="execWordCmd('hiliteColor', this.value)">
-                                        </label>
-                                        <button type="button" class="word-tool-btn" onmousedown="event.preventDefault()" onclick="execWordCmd('removeFormat')" title="مسح التنسيق">🧹</button>
-                                    </div>
-                                    <div class="word-tool-group">
-                                        <button type="button" class="word-tool-btn" onmousedown="event.preventDefault()" onclick="execWordCmd('justifyRight')" title="محاذاة لليمين">يمين</button>
-                                        <button type="button" class="word-tool-btn" onmousedown="event.preventDefault()" onclick="execWordCmd('justifyCenter')" title="توسيط">وسط</button>
-                                        <button type="button" class="word-tool-btn" onmousedown="event.preventDefault()" onclick="execWordCmd('justifyLeft')" title="محاذاة لليسار">يسار</button>
-                                    </div>
-                                    <div class="word-tool-group">
-                                        <button type="button" class="word-tool-btn" onmousedown="event.preventDefault()" onclick="execWordCmd('insertUnorderedList')" title="قائمة نقطية">• قائمة</button>
-                                        <button type="button" class="word-tool-btn" onmousedown="event.preventDefault()" onclick="execWordCmd('insertOrderedList')" title="قائمة مرقمة">1. ترقيم</button>
+                                    <div id="notePdfStatus" class="note-pdf-status"></div>
+                                    <div id="notePdfOutput" class="note-pdf-output hidden"></div>
+                                    <div id="notePdfOutputActions" class="note-pdf-actions hidden">
+                                        <button type="button" class="word-tool-btn" onclick="insertNotePdfOutputIntoNote()">📝 أضف الشرح إلى الملاحظة</button>
                                     </div>
                                 </div>
 
-                                <div id="wordRibbon-insert" class="word-ribbon-toolbar hidden">
-                                    <div class="word-tool-group">
-                                        <input type="file" id="noteInsertImageInput" accept="image/*" multiple class="hidden" onchange="handleNoteImageFilesSelected(event)">
-                                        <button type="button" class="word-tool-btn" onmousedown="event.preventDefault()" onclick="triggerInsertImageIntoNote()" title="إدراج صورة داخل الملاحظة">🖼️ إضافة صورة</button>
-                                        <button type="button" class="word-tool-btn" onclick="insertWordTable()">📊 جدول (3×3)</button>
-                                        <button type="button" class="word-tool-btn" onclick="insertCodeSnippet()">💻 مربع كود</button>
-                                        <button type="button" class="word-tool-btn" onclick="insertMathFormulaBlock()">∑ معادلة LaTeX</button>
-                                        <button type="button" class="word-tool-btn" onclick="renderAllMathInNote()">✨ معاينة المعادلات</button>
-                                         <button type="button" class="word-tool-btn" onclick="insertWordHorizontalRule()">➖ خط فاصل</button>
-                                         <button type="button" class="word-tool-btn" onclick="insertWordChecklist()">☑️ مربع مهام</button>
-                                         <button type="button" class="word-tool-btn" onclick="insertNoteCalloutBlock('info')">💡 مربع معلومة</button>
-                                         <button type="button" class="word-tool-btn" onclick="insertNoteCalloutBlock('warn')">⚠️ تنبيه امتحان</button>
-                                         <button type="button" class="word-tool-btn" onclick="insertNoteToggleBlock()">▸ قسم قابل للطي</button>
-                                         <button type="button" class="word-tool-btn" onclick="insertMarkdownIntoNote()">📝 تحويل Markdown</button>
-                                         <button type="button" class="word-tool-btn" onclick="highlightCodeBlocksInNote()">🎨 تلوين الأكواد</button>
-                                         <button type="button" class="word-tool-btn" onclick="toggleQuillModernMode()">✨ محرر Quill الحديث</button>
-                                     </div>
-                                     <div id="quillModernContainer" class="hidden" style="margin:10px 16px; background:#fff; color:#0f172a; border-radius:8px; overflow:hidden;">
-                                         <div id="quillModernEditor" style="min-height:220px;"></div>
-                                     </div>
-                                     <div class="word-tool-group">
-                                         <button type="button" class="word-tool-btn" onclick="insertNoteTemplate('research')">📜 قالب بحث جامعي</button>
-                                         <button type="button" class="word-tool-btn" onclick="insertNoteTemplate('lesson')">📚 قالب ملخص درس</button>
-                                     </div>
-                                 </div>
-
-                                 <div id="wordRibbon-layout" class="word-ribbon-toolbar hidden">
-                                     <div class="word-tool-group">
-                                         <span style="font-size:11px;color:#64748b;">لون الورقة:</span>
-                                         <button type="button" id="paperBtnWhite" class="word-tool-btn" onclick="setNotePaperTheme('white')">⬜ أبيض</button>
-                                         <button type="button" id="paperBtnCream" class="word-tool-btn" onclick="setNotePaperTheme('cream')">🟨 كريمي</button>
-                                         <button type="button" id="paperBtnDark" class="word-tool-btn" onclick="setNotePaperTheme('dark')">⬛ ليلي</button>
-                                     </div>
-                                     <div class="word-tool-group">
-                                         <button type="button" class="word-tool-btn" onclick="setWordDocDirection('rtl')">➡️ اتجاه عربي (RTL)</button>
-                                         <button type="button" class="word-tool-btn" onclick="setWordDocDirection('ltr')">⬅️ اتجاه أجنبي (LTR)</button>
-                                     </div>
-                                     <div class="word-tool-group">
-                                         <button type="button" class="word-tool-btn" onclick="copyActiveNoteContent()">📋 نسخ النص</button>
-                                         <button type="button" class="word-tool-btn" onclick="exportNoteAsWordDoc()" style="background:#2563eb;color:#fff;">📘 تصدير Word (.doc)</button>
-                                         <button type="button" class="word-tool-btn" onclick="exportNoteAsFile()">📥 نص (.txt)</button>
-                                         <button type="button" class="word-tool-btn" onclick="exportNoteAsPDF()" style="background:#e11d48;color:#fff;">📄 حفظ PDF</button>
-                                     </div>
-                                 </div>
-
-                                 <div id="wordRibbon-ai" class="word-ribbon-toolbar hidden">
-                                     <div class="word-tool-group">
-                                         <button type="button" class="word-tool-btn" onmousedown="event.preventDefault()" onclick="runNoteAiAssistant('improve')" style="background:rgba(139,92,246,0.22); border-color:#8b5cf6;">✨ تحسين وصياغة المحدد</button>
-                                         <button type="button" class="word-tool-btn" onmousedown="event.preventDefault()" onclick="runNoteAiAssistant('summarize')">📝 تلخيص في نقاط</button>
-                                         <button type="button" class="word-tool-btn" onmousedown="event.preventDefault()" onclick="runNoteAiAssistant('expand')">🪄 توسيع وشرح الفكرة</button>
-                                         <button type="button" class="word-tool-btn" onmousedown="event.preventDefault()" onclick="runNoteAiAssistant('quiz')">❓ أسئلة مراجعة للملاحظة</button>
-                                         <button type="button" class="word-tool-btn" onclick="openNoteFlashcardsModal()" style="background:rgba(16,185,129,0.2); border-color:#10b981;">🃏 بطاقات مراجعة تفاعلية</button>
-                                         <button type="button" class="word-tool-btn" onclick="speakActiveNoteWithTts()">🔊 قراءة صوتية</button>
-                                         <button type="button" class="word-tool-btn" onclick="saveNoteSnapshot(true)">📸 حفظ نسخة احتياطية</button>
-                                     </div>
-                                     <div id="noteAiInlineStatus" style="font-size:12px; color:#2563eb; padding:2px 6px;"></div>
-                                 </div>
-
-                                 <div id="noteFindReplaceBar" class="note-find-bar hidden">
-                                     <input type="text" id="noteFindInput" placeholder="ابحث عن كلمة في المستند..." class="note-find-input">
-                                     <input type="text" id="noteReplaceInput" placeholder="استبدلها بـ..." class="note-find-input">
-                                     <button type="button" class="word-tool-btn" onclick="findInActiveNote()">🔎 بحث</button>
-                                     <button type="button" class="word-tool-btn" onclick="replaceAllInActiveNote()">🔄 استبدال الكل</button>
-                                     <button type="button" class="word-tool-btn" onclick="toggleNoteFindReplaceBar(false)">✕</button>
-                                 </div>
-
-                                 <div id="noteOutlineDrawer" class="note-outline-drawer hidden"></div>
-                                 <div id="noteHistoryDrawer" class="note-outline-drawer hidden"></div>
-                                 <div id="noteFlashcardsDrawer" class="note-outline-drawer hidden"></div>
-
-                                 <div id="notePdfPanel" class="note-pdf-panel">
-                                     <div class="note-pdf-head">
-                                         <strong>📄 ملفات PDF في هذه الملاحظة</strong>
-                                         <label class="note-pdf-upload">+ رفع PDF
-                                             <input type="file" id="notePdfInput" accept="application/pdf,.pdf" hidden>
-                                         </label>
-                                     </div>
-                                     <div id="notePdfList" class="note-pdf-list"></div>
-                                     <div id="notePdfActions" class="note-pdf-actions hidden">
-                                         <button type="button" class="word-tool-btn" onclick="explainNotePdf('explain')">📖 اشرح</button>
-                                         <button type="button" class="word-tool-btn" onclick="explainNotePdf('summary')">📝 لخّص</button>
-                                         <button type="button" class="word-tool-btn" onclick="explainNotePdf('method')">🧭 حلّل الخطوات</button>
-                                         <button type="button" class="word-tool-btn" onclick="explainNotePdf('review')">❓ أسئلة مراجعة</button>
-                                         <input type="text" id="notePdfQuestion" placeholder="أو اسأل سؤالاً محدداً عن الملف..." class="note-pdf-question">
-                                         <button type="button" class="word-tool-btn" onclick="explainNotePdf('custom')">💬 اسأل</button>
-                                     </div>
-                                     <div id="notePdfStatus" class="note-pdf-status"></div>
-                                     <div id="notePdfOutput" class="note-pdf-output hidden"></div>
-                                     <div id="notePdfOutputActions" class="note-pdf-actions hidden">
-                                         <button type="button" class="word-tool-btn" onclick="insertNotePdfOutputIntoNote()">📝 أضف الشرح إلى الملاحظة</button>
-                                     </div>
-                                 </div>
-                                 <div class="word-desk-canvas">
-                                     <div id="notePageSheet" class="note-page-sheet">
-                                         <div class="word-page-header-meta">
-                                             <span id="wordDocHeaderTitle">مستند الطالب الذكي</span>
-                                             <span id="wordDocHeaderDate">صفحة A4</span>
-                                         </div>
-                                         <div id="wordRichEditor" class="word-editor-surface sensitive-content" contenteditable="true" data-placeholder="ابدأ الكتابة هنا كما في برنامج Word... استخدم الشريط العلوي لتنسيق العناوين والألوان والجداول والمعادلات الرياضية." oninput="updateCurrentNoteContent(); notifyWatcherActivity('notes')"></div>
-                                     </div>
-                                 </div>
+                                <div class="word-desk-canvas">
+                                    <div id="notePageSheet" class="note-page-sheet">
+                                        <div class="word-page-header-meta">
+                                            <span id="wordDocHeaderTitle">مستند الطالب الذكي</span>
+                                            <span id="wordDocHeaderDate">صفحة A4</span>
+                                        </div>
+                                        <div id="wordRichEditor" class="word-editor-surface sensitive-content" contenteditable="true" data-placeholder="ابدأ الكتابة هنا... اكتب / لفتح قائمة الأوامر السريعة، أو ظلّل أي نص لظهور شريط الذكاء الاصطناعي والتنسيق." oninput="updateCurrentNoteContent(); notifyWatcherActivity('notes')"></div>
+                                    </div>
+                                </div>
 
                                 <div class="word-status-bar">
                                     <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
@@ -977,11 +1046,64 @@
                 <div class="pm-wrap view-list">
                     <aside class="pm-friends">
                         <div class="pm-friends-header">
-                            <h3 class="pm-title" style="margin-bottom:0;">💬 المحادثات والأصدقاء</h3>
-                            <button type="button" class="pm-exit-hub-btn" onclick="openPlatformHub()">🏠 الأقسام الرئيسية</button>
+                            <div class="pm-friends-title-group">
+                                <h3 class="pm-title" style="margin:0;">المحادثات والأصدقاء</h3>
+                                <button type="button" class="pm-exit-hub-btn" onclick="openPlatformHub()">الأقسام الرئيسية</button>
+                            </div>
+                            <div class="pm-friends-actions">
+                                <button type="button" id="pmOpenCreateGroupBtn" class="pm-primary-action-btn" onclick="openInlineCreateGroup()">
+                                    <svg class="ds-svg-icon" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                                    <span>إنشاء غروب</span>
+                                </button>
+                                <button type="button" id="pmToggleAddFriendBtn" class="pm-secondary-action-btn" onclick="toggleInlineAddFriend()" title="إضافة صديق بالـ ID">
+                                    <svg class="ds-svg-icon" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/></svg>
+                                    <span>إضافة صديق</span>
+                                </button>
+                            </div>
                         </div>
-                        <div id="pmFriendList" class="pm-friend-list"></div>
+
+                        <div id="pmListMainView" class="pm-list-main-view">
+                            <div id="pmAddFriendBoxWrap" class="pm-add-friend-drawer hidden"></div>
+                            <div class="pm-list-controls">
+                                <input type="text" id="pmListSearchInput" class="pm-input pm-list-search" placeholder="ابحث عن صديق أو غروب...">
+                                <div class="pm-filter-tabs" role="tablist">
+                                    <button type="button" class="pm-filter-tab active" data-filter="all">الكل</button>
+                                    <button type="button" class="pm-filter-tab" data-filter="friends">الأصدقاء</button>
+                                    <button type="button" class="pm-filter-tab" data-filter="groups">الغروبات</button>
+                                </div>
+                            </div>
+                            <div id="pmGroupInvitesInline" class="pm-inline-invites hidden"></div>
+                            <div id="pmFriendList" class="pm-friend-list"></div>
+                        </div>
+
+                        <div id="pmCreateGroupView" class="pm-create-group-view hidden">
+                            <div class="pm-create-group-header">
+                                <button type="button" class="pm-back-text-btn" onclick="closeInlineCreateGroup()">
+                                    <svg class="ds-svg-icon" viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg>
+                                    <span>رجوع</span>
+                                </button>
+                                <h4 style="margin:0; font-size:15px; font-weight:700;">إنشاء غروب جديد</h4>
+                            </div>
+                            <div class="pm-cg-field">
+                                <label for="pmCgNameInput">اسم الغروب</label>
+                                <input type="text" id="pmCgNameInput" class="pm-input" maxlength="60" placeholder="مثال: مراجعة الرياضيات أو مشروع التخرج">
+                            </div>
+                            <div class="pm-cg-field">
+                                <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                                    <label for="pmCgFriendSearch">اختر الأصدقاء للانضمام</label>
+                                    <span id="pmCgSelectedCount" class="pm-cg-count">تم اختيار 0</span>
+                                </div>
+                                <input type="text" id="pmCgFriendSearch" class="pm-input" placeholder="تصفية قائمة الأصدقاء...">
+                            </div>
+                            <div id="pmCgFriendsPickList" class="pm-cg-pick-list"></div>
+                            <div id="pmCgStatus" class="pm-cg-status"></div>
+                            <div class="pm-cg-footer">
+                                <button type="button" class="pm-secondary-action-btn" onclick="closeInlineCreateGroup()">إلغاء</button>
+                                <button type="button" id="pmCgSubmitBtn" class="pm-primary-action-btn" onclick="submitInlineCreateGroup()">إنشاء وفتح الغروب</button>
+                            </div>
+                        </div>
                     </aside>
+
                     <section class="pm-chat">
                         <div id="pmHeader" class="pm-header">اختر صديقاً لبدء المحادثة</div>
                         <div id="pmMessages" class="pm-messages"></div>
@@ -994,114 +1116,255 @@
             </div>
 
             <div id="section-arena2" class="main-section hidden">
-                <div class="ar2-wrap">
-                    <div class="ar2-card">
-                        <div class="ar2-header-top">
-                            <div>
-                                <h2 class="ar2-title">⚔️ ساحة المعارك التعليمية المطوّرة</h2>
-                                <p class="ar2-sub">أنشئ غرفة أو انضم بالكود، خصّص التخصص والجولات، وتنافس مع زملائك بسرعة وذكاء.</p>
+                <div class="ar2-shell">
+                    <div class="ar2-top-bar">
+                        <div class="ar2-top-title-group">
+                            <h2 class="ar2-title">⚔️ ساحة المعارك التعليمية</h2>
+                            <p class="ar2-sub">تحدّيات معرفية ذكية مع أسئلة مخصّصة بالذكاء الاصطناعي وشرح فوري بعد كل جولة.</p>
+                        </div>
+                        <div class="ar2-top-actions">
+                            <span id="ar2RoomCode" class="ar2-room-meta hidden"></span>
+                            <button type="button" id="ar2CopyCodeBtn" class="ar2-btn-ghost hidden" onclick="ar2CopyRoomCode()">📋 نسخ الكود</button>
+                            <button type="button" id="ar2SoundToggleBtn" class="ar2-btn-ghost" onclick="ar2ToggleSound()" title="تفعيل/كتم المؤثرات الصوتية">🔊 الصوت</button>
+                            <button type="button" id="ar2LeaveBtn" class="ar2-btn-danger-ghost hidden" onclick="ar2LeaveRoom()">مغادرة</button>
+                        </div>
+                    </div>
+
+                    <!-- 1. Lobby & Setup State -->
+                    <div id="ar2LobbyView" class="ar2-state-view">
+                        <div id="ar2LobbyGrid" class="ar2-lobby-grid">
+                            <div class="ar2-panel">
+                                <div class="ar2-panel-head">
+                                    <h3>إعداد المعركة وإنشاء غرفة</h3>
+                                    <span class="ar2-panel-sub">اختر التخصص والصعوبة ونمط التنافس</span>
+                                </div>
+
+                                <div class="ar2-settings-grid">
+                                    <label class="ar2-setting-field">
+                                        <span>التخصص / الموضوع</span>
+                                        <select id="ar2Domain" class="ar2-input" onchange="ar2OnDomainChange()">
+                                            <option value="mixed">🎯 مختلط (جميع المجالات)</option>
+                                            <option value="math">📐 الرياضيات</option>
+                                            <option value="programming">💻 البرمجة وعلوم الحاسوب</option>
+                                            <option value="science">🧪 العلوم والفيزياء</option>
+                                            <option value="general">🧠 ثقافة عامة ومنطق</option>
+                                            <option value="ai_note">📝 ملاحظتي الحالية (AI)</option>
+                                            <option value="custom_topic">✨ موضوع مخصص بالـ AI</option>
+                                        </select>
+                                    </label>
+
+                                    <label class="ar2-setting-field">
+                                        <span>مستوى الصعوبة</span>
+                                        <select id="ar2Difficulty" class="ar2-input">
+                                            <option value="easy">سهل (تمهيدي)</option>
+                                            <option value="medium" selected>متوسط (قياسي)</option>
+                                            <option value="hard">تحدّي (متقدم)</option>
+                                        </select>
+                                    </label>
+
+                                    <label class="ar2-setting-field">
+                                        <span>النمط</span>
+                                        <select id="ar2Mode" class="ar2-input">
+                                            <option value="2">1 ضد 1</option>
+                                            <option value="4">مجموعات: 2 ضد 2</option>
+                                            <option value="6">مجموعات: 3 ضد 3</option>
+                                            <option value="8">مجموعات: 4 ضد 4</option>
+                                        </select>
+                                    </label>
+
+                                    <label class="ar2-setting-field">
+                                        <span>وتيرة المعركة</span>
+                                        <select id="ar2PaceMode" class="ar2-input">
+                                            <option value="standard">قياسي (نقاط السرعة + مضاعف السلسلة)</option>
+                                            <option value="sudden_death">سريع / الموت المفاجئ (أول خطأ يُقصيك)</option>
+                                        </select>
+                                    </label>
+
+                                    <label class="ar2-setting-field">
+                                        <span>عدد الجولات</span>
+                                        <select id="ar2Rounds" class="ar2-input">
+                                            <option value="3">3 جولات</option>
+                                            <option value="5" selected>5 جولات</option>
+                                            <option value="7">7 جولات</option>
+                                            <option value="10">10 جولات</option>
+                                        </select>
+                                    </label>
+
+                                    <label class="ar2-setting-field">
+                                        <span>زمن الجولة</span>
+                                        <select id="ar2RoundSec" class="ar2-input">
+                                            <option value="10">10 ثوانٍ (سريع)</option>
+                                            <option value="15">15 ثانية</option>
+                                            <option value="20" selected>20 ثانية (قياسي)</option>
+                                            <option value="30">30 ثانية (تحليلي)</option>
+                                        </select>
+                                    </label>
+                                </div>
+
+                                <div id="ar2CustomTopicWrap" class="ar2-custom-topic hidden">
+                                    <label for="ar2CustomTopic">اكتب الموضوع المطلوب لتوليد الأسئلة</label>
+                                    <input id="ar2CustomTopic" type="text" class="ar2-input" maxlength="90" placeholder="مثال: التفاضل والتكامل، قواعد البيانات SQL، الفيزياء النووية...">
+                                </div>
+
+                                <label class="ar2-ai-check">
+                                    <input type="checkbox" id="ar2AiGenerateToggle" checked>
+                                    <span>توليد أسئلة جديدة بالـ AI حسب التخصص ومستوى الصعوبة عند البدء</span>
+                                </label>
+
+                                <div class="ar2-cta-row">
+                                    <button type="button" id="ar2CreateBtn" class="ar2-btn-primary" onclick="ar2CreateRoom()">➕ إنشاء غرفة</button>
+                                    <button type="button" id="ar2SoloBtn" class="ar2-btn-secondary" onclick="ar2StartSoloVsAi()">🤖 تحدّي سريع ضد AI</button>
+                                </div>
                             </div>
-                            <span id="ar2RoomCode" class="ar2-code">لا توجد غرفة بعد</span>
-                        </div>
 
-                        <div class="ar2-row">
-                            <button type="button" class="word-tool-btn" onclick="ar2CreateRoom()">➕ إنشاء غرفة</button>
-                            <button type="button" id="ar2CopyCodeBtn" class="word-tool-btn hidden" onclick="ar2CopyRoomCode()">📋 نسخ الكود</button>
-                            <button type="button" id="ar2SwitchTeamBtn" class="word-tool-btn hidden" onclick="ar2SwitchTeam()">🔄 تبديل الفريق</button>
-                            <button type="button" id="ar2LeaveBtn" class="word-tool-btn hidden" onclick="ar2LeaveRoom()" style="color:#e20808;">🚪 مغادرة</button>
-                        </div>
+                            <div class="ar2-side-stack">
+                                <div class="ar2-panel">
+                                    <div class="ar2-panel-head">
+                                        <h3>انضمام بالكود</h3>
+                                        <span class="ar2-panel-sub">أدخل كود الغرفة للانضمام المباشر</span>
+                                    </div>
+                                    <div class="ar2-join-row">
+                                        <input id="ar2JoinCode" class="ar2-input ar2-code-input" maxlength="10" placeholder="مثال: R4521">
+                                        <button type="button" class="ar2-btn-primary" onclick="ar2JoinByCode()">انضمام</button>
+                                    </div>
+                                </div>
 
-                        <div class="ar2-row">
-                            <input id="ar2JoinCode" class="ar2-input" placeholder="كود الغرفة للانضمام المباشر (مثال: R4521)">
-                            <button type="button" class="word-tool-btn" onclick="ar2JoinByCode()">🎯 انضمام بالكود</button>
-                        </div>
-
-                        <div class="ar2-settings-grid">
-                            <label class="ar2-setting-field">📚 التخصص:
-                                <select id="ar2Domain" class="ar2-input">
-                                    <option value="mixed">🎯 مختلط (جميع المجالات)</option>
-                                    <option value="programming">💻 البرمجة وعلوم الحاسوب</option>
-                                    <option value="math">📐 الرياضيات</option>
-                                    <option value="science">🧪 العلوم والفيزياء</option>
-                                    <option value="general">🧠 ثقافة عامة ومنطق</option>
-                                    <option value="ai_note">✨ أسئلة AI من ملاحظتي الحالية</option>
-                                </select>
-                            </label>
-                            <label class="ar2-setting-field">👥 النمط:
-                                <select id="ar2Mode" class="ar2-input">
-                                    <option value="2">1 ضد 1</option>
-                                    <option value="4">2 ضد 2</option>
-                                    <option value="6">3 ضد 3</option>
-                                    <option value="8">4 ضد 4</option>
-                                </select>
-                            </label>
-                            <label class="ar2-setting-field">🔢 عدد الجولات:
-                                <select id="ar2Rounds" class="ar2-input">
-                                    <option value="3">3 جولات</option>
-                                    <option value="5" selected>5 جولات</option>
-                                    <option value="7">7 جولات</option>
-                                    <option value="10">10 جولات</option>
-                                </select>
-                            </label>
-                            <label class="ar2-setting-field">⏱️ زمن الجولة:
-                                <select id="ar2RoundSec" class="ar2-input">
-                                    <option value="15">15 ثانية (سريع)</option>
-                                    <option value="20" selected>20 ثانية (قياسي)</option>
-                                    <option value="30">30 ثانية (تحليلي)</option>
-                                </select>
-                            </label>
-                        </div>
-
-                        <div class="ar2-row" style="margin-top:8px;">
-                            <input id="ar2Target" class="ar2-input" placeholder="دعوة صديق بـ ID (مثال: 656857)">
-                            <button type="button" class="word-tool-btn" onclick="ar2SendInvite()">📨 إرسال دعوة</button>
-                            <button type="button" id="ar2StartBtn" class="word-tool-btn" onclick="ar2StartGame()" style="background:#10b981;color:#fff;border-color:#10b981;">▶ ابدأ المعركة (للمضيف)</button>
-                        </div>
-
-                        <h3 class="ar2-sub-title">📩 الدعوات الواردة</h3>
-                        <div id="ar2Invites" class="ar2-list"></div>
-
-                        <div id="ar2Game" class="ar2-game hidden">
-                            <div class="ar2-hud-top">
-                                <span id="ar2RoundBadge" class="ar2-pill">الجولة 1 / 5</span>
-                                <span id="ar2DomainBadge" class="ar2-pill">مختلط</span>
-                                <span id="ar2StreakBadge" class="ar2-pill ar2-pill-streak">🔥 سلسلة: 0</span>
-                                <div class="ar2-timer" id="ar2Timer">⏱ 20 ث</div>
+                                <div class="ar2-panel">
+                                    <div class="ar2-panel-head">
+                                        <h3>الدعوات الواردة</h3>
+                                        <span class="ar2-panel-sub">دعوات أصدقائك النشطة</span>
+                                    </div>
+                                    <div id="ar2Invites" class="ar2-list">
+                                        <span class="ar2-empty">لا توجد دعوات حالياً</span>
+                                    </div>
+                                </div>
                             </div>
+                        </div>
+
+                        <!-- Waiting Room Card (Shown only after creating/joining a room while waiting) -->
+                        <div id="ar2WaitingCard" class="ar2-panel hidden">
+                            <div class="ar2-waiting-header">
+                                <div>
+                                    <h3 style="margin:0 0 4px;">غرفة الانتظار</h3>
+                                    <div id="ar2WaitingMeta" class="ar2-waiting-meta"></div>
+                                </div>
+                                <div class="ar2-waiting-code-box">
+                                    <span id="ar2WaitingCodeText" class="ar2-waiting-code">R0000</span>
+                                    <button type="button" class="ar2-btn-ghost" onclick="ar2CopyRoomCode()">📋 نسخ الكود</button>
+                                </div>
+                            </div>
+
+                            <div class="ar2-waiting-invite-grid">
+                                <div class="ar2-invite-col">
+                                    <label class="ar2-field-label" for="ar2Target">دعوة صديق برقم ID</label>
+                                    <div class="ar2-join-row">
+                                        <input id="ar2Target" class="ar2-input" placeholder="مثال: 656857">
+                                        <button type="button" class="ar2-btn-secondary" onclick="ar2SendInvite()">إرسال دعوة</button>
+                                    </div>
+                                </div>
+                                <div class="ar2-invite-col">
+                                    <span class="ar2-field-label">دعوة سريعة من قائمة أصدقائك</span>
+                                    <div id="ar2FriendsQuickInvite" class="ar2-friends-quick-list">
+                                        <span class="ar2-empty">لا يوجد أصدقاء مضافون بعد</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="ar2-roster-wrap">
+                                <div class="ar2-roster-head">
+                                    <span>اللاعبون والفرق</span>
+                                    <button type="button" id="ar2SwitchTeamBtn" class="ar2-btn-ghost" onclick="ar2SwitchTeam()">🔄 تبديل الفريق</button>
+                                </div>
+                                <div id="ar2Players" class="ar2-teams-grid"></div>
+                            </div>
+
+                            <div class="ar2-waiting-actions">
+                                <button type="button" id="ar2StartBtn" class="ar2-btn-success" onclick="ar2StartGame()">▶ ابدأ المعركة</button>
+                                <button type="button" id="ar2AddBotBtn" class="ar2-btn-secondary" onclick="ar2StartWithAiBot()">🤖 بدء التحدي ضد منافس AI</button>
+                            </div>
+
+                            <details class="ar2-waiting-chat-details">
+                                <summary>💬 دردشة غرفة الانتظار</summary>
+                                <div id="ar2LiveChatBox" class="ar2-chat-mini">
+                                    <div class="ar2-react-bar">
+                                        <button type="button" class="ar2-react-btn" onclick="ar2SendReaction('🔥')">🔥</button>
+                                        <button type="button" class="ar2-react-btn" onclick="ar2SendReaction('👏')">👏</button>
+                                        <button type="button" class="ar2-react-btn" onclick="ar2SendReaction('⚡')">⚡</button>
+                                        <button type="button" class="ar2-react-btn" onclick="ar2SendReaction('🏆')">🏆</button>
+                                    </div>
+                                    <div id="ar2ChatFeed" class="ar2-chat-feed"></div>
+                                    <div class="ar2-join-row" style="margin-bottom:0;">
+                                        <input id="ar2ChatInput" class="ar2-input" maxlength="160" placeholder="اكتب رسالة للاعبين...">
+                                        <button type="button" class="ar2-btn-secondary" onclick="ar2SendChat()">إرسال</button>
+                                    </div>
+                                </div>
+                            </details>
+                        </div>
+                    </div>
+
+                    <!-- 2. Active Battle Arena State -->
+                    <div id="ar2Game" class="ar2-state-view hidden">
+                        <div class="ar2-arena-card">
+                            <div class="ar2-hud-header">
+                                <div class="ar2-hud-meta">
+                                    <span id="ar2RoundBadge" class="ar2-hud-strong">الجولة 1 / 5</span>
+                                    <span class="ar2-sep" aria-hidden="true">·</span>
+                                    <span id="ar2DomainBadge">مختلط</span>
+                                    <span class="ar2-sep" aria-hidden="true">·</span>
+                                    <span id="ar2DifficultyBadge">متوسط</span>
+                                    <span class="ar2-sep" aria-hidden="true">·</span>
+                                    <span id="ar2StreakBadge" class="ar2-streak-text">🔥 سلسلة: 0 (×1.0)</span>
+                                </div>
+                                <div class="ar2-timer-box">
+                                    <div class="ar2-timer" id="ar2Timer">⏱ 20 ث</div>
+                                </div>
+                            </div>
+
                             <div class="ar2-timer-track"><div id="ar2TimerFill" class="ar2-timer-fill"></div></div>
-                            <div class="ar2-question" id="ar2Question"></div>
-                            <div class="ar2-options" id="ar2Options"></div>
-                            <div class="ar2-lifelines">
-                                <button type="button" id="ar2Btn5050" class="word-tool-btn" onclick="ar2Use5050()">✂️ حذف إجابتين (50/50)</button>
-                                <button type="button" id="ar2BtnHint" class="word-tool-btn" onclick="ar2UseAiHint()">💡 تلميح ذكي AI</button>
-                            </div>
-                            <div id="ar2HintBox" class="ar2-hint-box hidden"></div>
-                            <div id="ar2RoundFeedback" class="ar2-feedback"></div>
+
                             <div class="ar2-scores" id="ar2Scores"></div>
-                        </div>
 
-                        <div id="ar2Summary" class="ar2-summary hidden"></div>
+                            <div id="ar2EliminatedBanner" class="ar2-eliminated-banner hidden">
+                                💀 تم إقصاؤك في نمط الموت المفاجئ — يمكنك متابعة بقية الجولات أو قراءة الشرح الذكي.
+                            </div>
 
-                        <div id="ar2LiveChatBox" class="ar2-chat-mini hidden">
-                            <div class="ar2-react-bar">
-                                <span style="font-size:12px;color:#64748b;">تفاعل سريع:</span>
+                            <div class="ar2-question-stage">
+                                <div class="ar2-question" id="ar2Question"></div>
+                                <div class="ar2-options" id="ar2Options"></div>
+                            </div>
+
+                            <div class="ar2-lifelines">
+                                <button type="button" id="ar2Btn5050" class="ar2-power-btn" onclick="ar2Use5050()">✂️ حذف إجابتين (50/50)</button>
+                                <button type="button" id="ar2BtnExtraTime" class="ar2-power-btn" onclick="ar2UseExtraTime()">⏱️ +5 ثوانٍ</button>
+                                <button type="button" id="ar2BtnHint" class="ar2-power-btn" onclick="ar2UseAiHint()">💡 تلميح AI</button>
+                            </div>
+
+                            <div id="ar2HintBox" class="ar2-hint-box hidden"></div>
+
+                            <div id="ar2RoundFeedbackWrap" class="ar2-feedback-wrap hidden">
+                                <div id="ar2RoundFeedback" class="ar2-feedback"></div>
+                                <div class="ar2-feedback-actions">
+                                    <button type="button" id="ar2ExplainBtn" class="ar2-btn-secondary" onclick="ar2ExplainCurrentQuestion()">✨ شرح الإجابة بالـ AI</button>
+                                    <button type="button" id="ar2NextRoundBtn" class="ar2-btn-primary hidden" onclick="ar2AdvanceRoundNow()">الجولة التالية ←</button>
+                                </div>
+                                <div id="ar2AiExplainBox" class="ar2-explain-box hidden"></div>
+                            </div>
+
+                            <div class="ar2-arena-reactions">
+                                <span style="font-size:12px; color:var(--ds-muted);">تفاعل سريع:</span>
                                 <button type="button" class="ar2-react-btn" onclick="ar2SendReaction('🔥')">🔥</button>
                                 <button type="button" class="ar2-react-btn" onclick="ar2SendReaction('👏')">👏</button>
                                 <button type="button" class="ar2-react-btn" onclick="ar2SendReaction('⚡')">⚡</button>
                                 <button type="button" class="ar2-react-btn" onclick="ar2SendReaction('🤯')">🤯</button>
                                 <button type="button" class="ar2-react-btn" onclick="ar2SendReaction('🏆')">🏆</button>
                             </div>
-                            <div id="ar2ChatFeed" class="ar2-chat-feed"></div>
-                            <div class="ar2-row" style="margin-bottom:0;">
-                                <input id="ar2ChatInput" class="ar2-input" maxlength="160" placeholder="شجّع فريقك أو اكتب رسالة لغرفة المعركة...">
-                                <button type="button" class="word-tool-btn" onclick="ar2SendChat()">إرسال</button>
-                            </div>
                         </div>
-
-                        <h3 class="ar2-sub-title">👥 اللاعبون في الغرفة</h3>
-                        <div id="ar2Players" class="ar2-list"></div>
-                        <div id="ar2Status" class="ar2-status"></div>
                     </div>
+
+                    <!-- 3. Post-Match Summary & Mistake Review State -->
+                    <div id="ar2Summary" class="ar2-state-view hidden"></div>
+
+                    <div id="ar2Status" class="ar2-status" aria-live="polite"></div>
                 </div>
             </div>
 
@@ -1109,24 +1372,42 @@
                 <div class="pm-wrap view-list">
                     <aside class="pm-friends">
                         <div class="pm-friends-header">
-                            <h3 class="pm-title" style="margin-bottom:0;">👥 مجموعات المذاكرة</h3>
-                            <button type="button" class="pm-exit-hub-btn" onclick="openPlatformHub()">🏠 الأقسام الرئيسية</button>
+                            <div class="pm-friends-title-group">
+                                <h3 class="pm-title" style="margin:0;">الغروبات والمجموعات</h3>
+                                <button type="button" class="pm-exit-hub-btn" onclick="openPlatformHub()">الأقسام الرئيسية</button>
+                            </div>
+                            <div class="pm-friends-actions">
+                                <button type="button" class="pm-primary-action-btn" onclick="openCreateGroupFromGroups()">
+                                    <svg class="ds-svg-icon" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+                                    <span>إنشاء غروب</span>
+                                </button>
+                                <button type="button" class="pm-secondary-action-btn" onclick="openPrivateMessages(document.getElementById('navSocial'))">
+                                    <span>الأصدقاء</span>
+                                </button>
+                            </div>
                         </div>
-                        <h3 class="pm-title">➕ إنشاء غروب</h3>
-                        <div class="pm-col">
-                            <input id="grpName" class="pm-input" maxlength="60" placeholder="اسم الغروب الجديد">
-                            <button type="button" class="word-tool-btn" onclick="grpCreate()">إنشاء</button>
+
+                        <div id="grpQuickCreateDrawer" class="pm-add-friend-drawer hidden">
+                            <div class="pm-col" style="margin-bottom:0;">
+                                <input id="grpName" class="pm-input" maxlength="60" placeholder="اسم الغروب الجديد">
+                                <button type="button" class="pm-primary-action-btn" onclick="grpCreate()">إنشاء وفتح</button>
+                            </div>
                         </div>
-                        <h3 class="pm-title">📨 دعوات الغروبات</h3>
-                        <div id="grpInvites" class="pm-friend-list"></div>
-                        <h3 class="pm-title">📚 غروباتي</h3>
+
+                        <div id="grpInvitesSection" class="pm-inline-invites hidden">
+                            <div style="font-size:12px; font-weight:700; color:var(--ds-muted); margin-bottom:6px;">دعوات الغروبات الواردة</div>
+                            <div id="grpInvites" class="pm-friend-list"></div>
+                        </div>
+
                         <div id="grpList" class="pm-friend-list"></div>
                     </aside>
                     <section class="pm-chat">
                         <div id="grpHeader" class="pm-header">اختر غروباً أو أنشئ واحداً</div>
                         <div id="grpAdminBox" class="pm-admin hidden">
-                            <select id="grpInviteSelect" class="pm-input"></select>
-                            <button type="button" class="word-tool-btn" onclick="grpInvite()">دعوة</button>
+                            <div class="pm-admin-invite-row">
+                                <select id="grpInviteSelect" class="pm-input"></select>
+                                <button type="button" class="word-tool-btn" onclick="grpInvite()">دعوة عضو</button>
+                            </div>
                             <div id="grpMembers" class="pm-friend-list"></div>
                         </div>
                         <div id="grpMessages" class="pm-messages"></div>
@@ -1234,76 +1515,105 @@
                 </div>
             </div>
 
-            <!-- قسم غرفة المذاكرة الجماعية -->
+            <!-- قسم غرفة المذاكرة الجماعية (واجهة نظيفة مع أدوات مطوية في الرأس) -->
             <div id="section-studyRoom" class="main-section hidden">
-                <div class="card">
-                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:15px;">
-                        <div>
-                            <h3 id="studyRoomTitle" style="margin-bottom:4px;">👥 غرفة المذاكرة المباشرة والتعاون</h3>
-                            <p style="font-size:13px; color:#64748b;">ادرس مع زملائك، ابحث بالـ ID وأرسل دعوات أو شارك رابط الدعوة.</p>
-                        </div>
-                        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                            <button type="button" class="add-friend-btn" onclick="openAddFriendModal()">➕ إضافة / دعوة بالـ ID</button>
-                            <div id="studyActiveCountBadge" style="background:var(--bg-dark); padding:8px 14px; border-radius:8px; border:1px solid #10b981; color:#0b815a; font-size:13px; font-weight:bold;">
-                                🟢 3 طلاب نشطون الآن
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="ff-id-hub-card" id="ffFirebaseFriendCard">
-                        <div class="ff-id-hub-row">
-                            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                                <span style="font-size:13px; font-weight:bold; color:#2563eb;">🎮 نظام الأصدقاء بالـ ID:</span>
-                                <span class="ff-id-code-pill" id="ffMyIdBadge">ID: #1001</span>
-                                <button type="button" class="copy-mini-btn" onclick="ffCopyMyPlayerId()">📋 نسخ الـ ID</button>
-                            </div>
-                            <span id="ffFirebaseSyncStatus" style="font-size:11px; color:#64748b;">Firebase: جاهز</span>
-                        </div>
-
-                        <div class="ff-search-bar">
-                            <input type="text" id="ffSearchFriendIdInput" placeholder="أدخل ID الصديق للبحث والإضافة (مثال: #2045 أو 2045)" onkeypress="if(event.key==='Enter') ffSearchAndPreviewFriend()">
-                            <button type="button" class="add-friend-btn" onclick="ffSearchAndPreviewFriend()">🔍 بحث بالـ ID</button>
-                        </div>
-
-                        <div id="ffSearchFeedback" style="font-size:12px; color:#64748b; margin-top:6px;"></div>
-                        <div id="ffFoundFriendBox" class="ff-found-card hidden"></div>
-
-                        <div style="margin-top:8px;">
-                            <span style="font-size:11px; color:#64748b;">👥 قائمة أصدقائي (<span id="ffFriendsCountLabel">0</span>):</span>
-                            <div id="ffFriendsChipsContainer" class="ff-friends-chips">
-                                <span class="ff-friend-chip">لا يوجد أصدقاء مضافون بعد</span>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="study-pomodoro-bar" id="studyPomodoroCard">
-                        <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
-                            <div style="font-size:28px;">🍅</div>
+                <div class="card study-room-shell">
+                    <div class="study-room-header">
+                        <div class="study-room-title-wrap">
+                            <button type="button" class="pm-back-text-btn" onclick="openPrivateMessages(document.getElementById('navSocial'))">
+                                <svg class="ds-svg-icon" viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg>
+                                <span>المحادثات</span>
+                            </button>
                             <div>
-                                <div style="display:flex; align-items:center; gap:8px;">
-                                    <span style="font-size:13px; color:#334155; font-weight:bold;">مؤقت بومودورو غرفة المذاكرة</span>
-                                    <span id="studyPomoModeBadge" style="background:rgba(37, 99, 235, 0.15); color:var(--accent); border:1px solid var(--accent); padding:2px 8px; border-radius:12px; font-size:11px; font-weight:bold;">🎯 وقت التركيز</span>
-                                </div>
-                                <div id="studyPomodoroTimer" style="font-size:26px; font-weight:bold; color:#0f172a; font-family:monospace; letter-spacing:1px; margin-top:2px;">25:00</div>
+                                <h3 id="studyRoomTitle" style="margin:0; font-size:16px;">غرفة المذاكرة</h3>
+                                <span id="studyActiveCountBadge" class="study-active-meta">3 طلاب نشطون</span>
                             </div>
                         </div>
-                        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
-                            <button id="studyPomoToggleBtn" class="study-pomo-btn" onclick="toggleStudyPomodoro()" style="background:var(--primary);">▶️ بدء</button>
-                            <button class="study-pomo-btn" onclick="setStudyPomodoroMode('focus')" style="background:#e2e8f0;">🔄 إعادة ضبط (25د)</button>
-                            <button class="study-pomo-btn" onclick="setStudyPomodoroMode('break')" style="background:#10b981;">☕ استراحة قصيرة (5د)</button>
+
+                        <div class="study-room-tools-bar" aria-label="أدوات غرفة المذاكرة">
+                            <button type="button" class="study-tool-toggle" data-drawer="channels" onclick="toggleStudyRoomDrawer('channels', this)">
+                                <svg class="ds-svg-icon" viewBox="0 0 24 24"><path d="M4 9h16M4 15h16M10 3L8 21M16 3l-2 18"/></svg>
+                                <span>القنوات</span>
+                            </button>
+                            <button type="button" class="study-tool-toggle" data-drawer="pomodoro" onclick="toggleStudyRoomDrawer('pomodoro', this)">
+                                <svg class="ds-svg-icon" viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 1.5M9 2h6"/></svg>
+                                <span>بومودورو</span>
+                            </button>
+                            <button type="button" class="study-tool-toggle" data-drawer="voice" onclick="toggleStudyRoomDrawer('voice', this)">
+                                <svg class="ds-svg-icon" viewBox="0 0 24 24"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/></svg>
+                                <span>الصوت</span>
+                            </button>
+                            <button type="button" class="study-tool-toggle" data-drawer="members" onclick="toggleStudyRoomDrawer('members', this)">
+                                <svg class="ds-svg-icon" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>
+                                <span>الزملاء</span>
+                            </button>
+                            <button type="button" class="study-tool-toggle" onclick="toggleStudyRoomWhiteboard(this)">
+                                <svg class="ds-svg-icon" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8M12 18v3"/></svg>
+                                <span>السبورة</span>
+                            </button>
+                            <button type="button" class="study-tool-toggle" onclick="triggerStudyRoomAiSummary()">
+                                <svg class="ds-svg-icon" viewBox="0 0 24 24"><path d="M12 3l1.9 5.8L20 10.7l-5.2 3.7L16.7 20 12 16.5 7.3 20l1.9-5.6L4 10.7l6.1-1.9z"/></svg>
+                                <span>تلخيص AI</span>
+                            </button>
                         </div>
                     </div>
 
-                    <div class="study-grid">
-                        <div style="background:var(--bg-dark); padding:14px; border-radius:10px; border:1px solid var(--border);">
-                            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; border-bottom:1px solid var(--border); padding-bottom:8px;">
-                                <h4 style="color:var(--accent); font-size:14px; margin:0;">🎓 الزملاء في الغرفة</h4>
-                                <button type="button" class="add-friend-btn" style="padding:4px 8px; font-size:11px;" onclick="openAddFriendModal()">+ صديق</button>
+                    <div id="studyChannelsDrawer" class="study-drawer hidden"></div>
+
+                    <div id="studyPomodoroDrawer" class="study-drawer hidden">
+                        <div class="study-pomodoro-bar" id="studyPomodoroCard">
+                            <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
+                                <div style="font-size:24px;">🍅</div>
+                                <div>
+                                    <div style="display:flex; align-items:center; gap:8px;">
+                                        <span style="font-size:13px; color:#334155; font-weight:bold;">مؤقت بومودورو</span>
+                                        <span id="studyPomoModeBadge" style="color:var(--accent); font-size:12px; font-weight:700;">وقت التركيز</span>
+                                    </div>
+                                    <div id="studyPomodoroTimer" style="font-size:24px; font-weight:bold; color:#0f172a; font-family:var(--ds-font-mono); letter-spacing:1px; margin-top:2px;">25:00</div>
+                                </div>
+                            </div>
+                            <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                                <button id="studyPomoToggleBtn" class="study-pomo-btn" onclick="toggleStudyPomodoro()" style="background:var(--primary);">▶️ بدء</button>
+                                <button class="study-pomo-btn" onclick="setStudyPomodoroMode('focus')" style="background:#e2e8f0; color:#0f172a;">ضبط (25د)</button>
+                                <button class="study-pomo-btn" onclick="setStudyPomodoroMode('break')" style="background:#10b981;">استراحة (5د)</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div id="studyVoiceDrawer" class="study-drawer hidden"></div>
+
+                    <div id="studyMembersDrawer" class="study-drawer hidden">
+                        <div class="study-members-panel">
+                            <div class="study-members-top">
+                                <span style="font-size:13px; font-weight:700; color:var(--ds-text);">الزملاء المتواجدون وإضافة صديق بالـ ID</span>
+                                <button type="button" class="add-friend-btn" onclick="openAddFriendModal()">➕ دعوة بالـ ID</button>
+                            </div>
+                            <div class="ff-id-hub-card" id="ffFirebaseFriendCard" style="margin-bottom:10px;">
+                                <div class="ff-id-hub-row">
+                                    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                                        <span style="font-size:13px; font-weight:bold; color:var(--ds-accent);">معرّفك:</span>
+                                        <span class="ff-id-code-pill" id="ffMyIdBadge">ID: #1001</span>
+                                        <button type="button" class="copy-mini-btn" onclick="ffCopyMyPlayerId()">📋 نسخ</button>
+                                    </div>
+                                    <span id="ffFirebaseSyncStatus" style="font-size:11px; color:#64748b;">Firebase: جاهز</span>
+                                </div>
+                                <div class="ff-search-bar">
+                                    <input type="text" id="ffSearchFriendIdInput" placeholder="أدخل ID الصديق للبحث والإضافة (مثال: 2045)" onkeypress="if(event.key==='Enter') ffSearchAndPreviewFriend()">
+                                    <button type="button" class="add-friend-btn" onclick="ffSearchAndPreviewFriend()">بحث</button>
+                                </div>
+                                <div id="ffSearchFeedback" style="font-size:12px; color:#64748b; margin-top:6px;"></div>
+                                <div id="ffFoundFriendBox" class="ff-found-card hidden"></div>
+                                <div style="margin-top:8px;">
+                                    <span style="font-size:11px; color:#64748b;">قائمة أصدقائي (<span id="ffFriendsCountLabel">0</span>):</span>
+                                    <div id="ffFriendsChipsContainer" class="ff-friends-chips">
+                                        <span class="ff-friend-chip">لا يوجد أصدقاء مضافون بعد</span>
+                                    </div>
+                                </div>
                             </div>
                             <div id="onlineStudentsList"></div>
-                            <div style="margin-top:15px; padding-top:12px; border-top:1px solid var(--border);">
-                                <span style="font-size:12px; color:#64748b; display:block; margin-bottom:6px;">حالتك الدراسية:</span>
-                                <select id="myStudyStatus" onchange="announceStudyStatus()" style="width:100%; padding:8px; background:var(--card-bg); color:#0f172a; border:1px solid var(--border); border-radius:6px; font-size:12px;">
+                            <div style="margin-top:10px; padding-top:10px; border-top:1px solid var(--ds-border); display:flex; align-items:center; gap:8px;">
+                                <span style="font-size:12px; color:#64748b; white-space:nowrap;">حالتك:</span>
+                                <select id="myStudyStatus" onchange="announceStudyStatus()" style="flex:1; padding:7px 10px; background:var(--card-bg); color:#0f172a; border:1px solid var(--border); border-radius:6px; font-size:12px;">
                                     <option value="أراجع المحاضرات 📚">أراجع المحاضرات 📚</option>
                                     <option value="أعمل على مشروع البرمجة 💻">أعمل على مشروع البرمجة 💻</option>
                                     <option value="أحل تمارين الرياضيات 📐">أحل تمارين الرياضيات 📐</option>
@@ -1311,13 +1621,13 @@
                                 </select>
                             </div>
                         </div>
+                    </div>
 
-                        <div>
-                            <div id="studyChatMessages" class="chat-box-messages"></div>
-                            <div class="row-flex" style="margin-bottom:0;">
-                                <input type="text" id="studyChatInput" placeholder="اكتب رسالة أو سؤالاً لزملائك في الغرفة..." style="flex:1; padding:12px; background:var(--bg-dark); border:1px solid var(--border); color:#0f172a; border-radius:8px; font-size:14px;" onkeypress="if(event.key==='Enter') sendStudyMessage()">
-                                <button class="btn" onclick="sendStudyMessage()" style="width:auto;">إرسال 📤</button>
-                            </div>
+                    <div class="study-chat-focused">
+                        <div id="studyChatMessages" class="chat-box-messages"></div>
+                        <div class="row-flex" style="margin-bottom:0;">
+                            <input type="text" id="studyChatInput" placeholder="اكتب رسالة أو سؤالاً لزملائك في الغرفة..." style="flex:1; padding:12px; background:var(--bg-dark); border:1px solid var(--border); color:#0f172a; border-radius:8px; font-size:14px;" onkeypress="if(event.key==='Enter') sendStudyMessage()">
+                            <button class="btn" onclick="sendStudyMessage()" style="width:auto;">إرسال 📤</button>
                         </div>
                     </div>
                 </div>
@@ -1503,6 +1813,31 @@
                 </div>
             </button>
         </div>
+
+        <!-- شريط التحديد العائم لأدوات التنسيق والذكاء الاصطناعي -->
+        <div id="editorSelectionToolbar" class="editor-selection-toolbar" role="toolbar" aria-label="أدوات النص المحدد">
+            <button type="button" class="est-btn" onmousedown="event.preventDefault()" onclick="execSelectionFormat('bold')" title="عريض"><strong>B</strong></button>
+            <button type="button" class="est-btn" onmousedown="event.preventDefault()" onclick="execSelectionFormat('italic')" title="مائل"><em>I</em></button>
+            <button type="button" class="est-btn" onmousedown="event.preventDefault()" onclick="execSelectionFormat('underline')" title="تسطير"><u>U</u></button>
+            <button type="button" class="est-btn" onmousedown="event.preventDefault()" onclick="execSelectionFormat('formatBlock', 'H2')" title="عنوان فرعي">H2</button>
+            <button type="button" class="est-btn" onmousedown="event.preventDefault()" onclick="execSelectionFormat('code')" title="كود برمجي">&lt;/&gt;</button>
+            <span class="est-sep"></span>
+            <button type="button" class="est-btn est-ai" onmousedown="event.preventDefault()" onclick="runSelectionAi('improve')">✨ تحسين</button>
+            <button type="button" class="est-btn est-ai" onmousedown="event.preventDefault()" onclick="runSelectionAi('summarize')">تلخيص</button>
+            <button type="button" class="est-btn est-ai" onmousedown="event.preventDefault()" onclick="runSelectionAi('expand')">شرح</button>
+            <div class="est-translate-wrap">
+                <button type="button" class="est-btn est-ai" onmousedown="event.preventDefault()" onclick="toggleEstTranslateMenu()">ترجمة ▾</button>
+                <div id="estTranslateMenu" class="est-translate-menu hidden">
+                    <button type="button" onmousedown="event.preventDefault()" onclick="runSelectionTranslate('ar')">العربية</button>
+                    <button type="button" onmousedown="event.preventDefault()" onclick="runSelectionTranslate('fr')">Français</button>
+                    <button type="button" onmousedown="event.preventDefault()" onclick="runSelectionTranslate('en')">English</button>
+                </div>
+            </div>
+            <button type="button" class="est-btn" onmousedown="event.preventDefault()" onclick="runSelectionSpeak()" title="استماع">🔊</button>
+        </div>
+
+        <!-- قائمة أوامر الشرطة المائلة (/) -->
+        <div id="slashCommandMenu" class="slash-command-menu hidden" role="listbox" aria-label="أوامر المحرر السريعة"></div>
     </div>
 
     <!-- نافذة الجسر الخارجي والربط المجاني بالـ ID والدعوات -->
@@ -1798,6 +2133,7 @@
     <script src="win-img2vid.js"></script>
     <script src="app-hub-pages.js"></script>
     <script src="messenger-send-patch.js"></script>
+    <script src="contextual-ai-editor.js"></script>
 
     <!-- مكتبات Firebase Realtime Database (نسخة Compat) ونظام الأصدقاء بالـ ID -->
     <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>

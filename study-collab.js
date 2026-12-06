@@ -792,8 +792,11 @@
                 };
                 chBar.appendChild(b);
             });
+            const chDrawer = $('studyChannelsDrawer');
             const voiceBar = $('studyVoiceBar');
-            if (voiceBar && voiceBar.parentNode === card) {
+            if (chDrawer) {
+                chDrawer.appendChild(chBar);
+            } else if (voiceBar && voiceBar.parentNode === card) {
                 card.insertBefore(chBar, voiceBar);
             } else {
                 const pomo = $('studyPomodoroCard');
@@ -802,7 +805,21 @@
             }
         }
 
-        // 2) Live Collaborative Whiteboard button + mount inside Study Room
+        // 2) Live Collaborative Whiteboard mount inside Study Room (toggled from header)
+        if (!$('studyWhiteboardMount')) {
+            const wbMount = document.createElement('div');
+            wbMount.id = 'studyWhiteboardMount';
+            const chatFocused = studySection.querySelector('.study-chat-focused') || studySection.querySelector('.study-grid');
+            if (chatFocused && chatFocused.parentNode === card) {
+                card.insertBefore(wbMount, chatFocused);
+            } else {
+                card.appendChild(wbMount);
+            }
+            studyWbInst = mountWhiteboard(wbMount, {
+                getRoomId: () => 'study:' + (window.ACTIVE_STUDY_CHANNEL || 'general-study-room')
+            });
+        }
+
         const voiceActions = document.querySelector('#studyVoiceBar .vc-voice-actions');
         if (voiceActions && !$('studyWbToggleBtn')) {
             const wbBtn = document.createElement('button');
@@ -810,37 +827,18 @@
             wbBtn.id = 'studyWbToggleBtn';
             wbBtn.className = 'vc-btn vc-btn-ghost';
             wbBtn.textContent = '🎨 السبورة التفاعلية';
+            wbBtn.onclick = () => window.toggleStudyRoomWhiteboard(wbBtn);
             voiceActions.appendChild(wbBtn);
-
-            const wbMount = document.createElement('div');
-            wbMount.id = 'studyWhiteboardMount';
-            const studyGrid = studySection.querySelector('.study-grid');
-            if (studyGrid && studyGrid.parentNode === card) {
-                card.insertBefore(wbMount, studyGrid);
-            } else {
-                card.appendChild(wbMount);
-            }
-
-            studyWbInst = mountWhiteboard(wbMount, {
-                getRoomId: () => 'study:' + (window.ACTIVE_STUDY_CHANNEL || 'general-study-room')
-            });
-
-            wbBtn.onclick = () => {
-                if (!studyWbInst) return;
-                const open = studyWbInst.toggle();
-                wbBtn.textContent = open ? '🎨 إخفاء السبورة' : '🎨 السبورة التفاعلية';
-                wbBtn.className = 'vc-btn ' + (open ? 'vc-btn-primary' : 'vc-btn-ghost');
-            };
         }
 
-        // 3) Reply quote bar + message search filter above Study Room chat
+        // 3) Reply quote bar + collapsible message search filter above Study Room chat
         const chatBox = $('studyChatMessages');
         const inputRow = $('studyChatInput') && $('studyChatInput').parentElement;
         if (chatBox && chatBox.parentElement && !$('studyChatSearchInput')) {
             const searchInp = document.createElement('input');
             searchInp.type = 'text';
             searchInp.id = 'studyChatSearchInput';
-            searchInp.className = 'vc-chat-search';
+            searchInp.className = 'vc-chat-search hidden';
             searchInp.placeholder = '🔍 ابحث في رسائل الغرفة...';
             searchInp.oninput = () => {
                 const q = searchInp.value.trim().toLowerCase();
@@ -858,6 +856,43 @@
             inputRow.parentNode.insertBefore(replyBar, inputRow);
         }
     }
+
+    window.toggleStudyRoomDrawer = function (drawerName, btnEl) {
+        const ids = {
+            channels: 'studyChannelsDrawer',
+            pomodoro: 'studyPomodoroDrawer',
+            voice: 'studyVoiceDrawer',
+            members: 'studyMembersDrawer'
+        };
+        const target = $(ids[drawerName]);
+        if (!target) return;
+        const willOpen = target.classList.contains('hidden');
+        Object.keys(ids).forEach((k) => {
+            const el = $(ids[k]);
+            if (el) el.classList.toggle('hidden', k !== drawerName || !willOpen);
+        });
+        document.querySelectorAll('#section-studyRoom .study-tool-toggle[data-drawer]').forEach((b) => {
+            b.classList.toggle('active', willOpen && b.dataset.drawer === drawerName);
+        });
+        if (btnEl) btnEl.classList.toggle('active', willOpen);
+    };
+
+    window.toggleStudyRoomWhiteboard = function (btnEl) {
+        if (!studyWbInst) initStudyChannelsAndWhiteboard();
+        if (!studyWbInst) return;
+        const open = studyWbInst.toggle();
+        if (btnEl) btnEl.classList.toggle('active', open);
+    };
+
+    window.triggerStudyRoomAiSummary = function () {
+        const drawer = $('studyVoiceDrawer');
+        if (drawer && drawer.classList.contains('hidden')) {
+            window.toggleStudyRoomDrawer('voice');
+        }
+        if (window.VoiceComms && window.VoiceComms.summarizeVisibleChat) {
+            window.VoiceComms.summarizeVisibleChat('غرفة المذاكرة', 'studyChatMessages', 'studyAiSummaryBox');
+        }
+    };
 
     window.StudyWhiteboard = { mount: mountWhiteboard };
     window.DmCallManager = {

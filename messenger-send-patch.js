@@ -6,20 +6,20 @@
 (function () {
     const $ = (id) => document.getElementById(id);
 
+    const SEND_SVG = '<svg class="ds-svg-icon" style="width:17px;height:17px;" viewBox="0 0 24 24"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>';
+
     function patchSendButtons() {
         // 1. Private Chat send button
         const pmSend = $('pmSend');
         if (pmSend && !pmSend.__messengerPatched) {
             pmSend.__messengerPatched = true;
-            pmSend.innerHTML = '✈️';
+            pmSend.innerHTML = SEND_SVG;
             pmSend.title = 'إرسال';
+            pmSend.setAttribute('aria-label', 'إرسال');
             pmSend.className = 'messenger-send-btn';
-            pmSend.style.cssText = 'background: linear-gradient(135deg, #2563eb, #2563eb); color: #fff; border: none; width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 16px; cursor: pointer; box-shadow: 0 4px 12px rgba(37, 99, 235, 0.4); flex-shrink: 0;';
+            pmSend.removeAttribute('style');
             const row = pmSend.parentElement;
             if (row && row.classList.contains('pm-input-row')) {
-                // Ensure tools (images/mic/notes) and input and pmSend are in correct RTL order
-                // RTL layout: tools on the right, input in center, send button on far left or right depending on flow.
-                // User requested: "اجعله في يمين مع زر رفع صور و ميكروفون و زر ملاحظات" (Put send button on the right with image upload, mic and notes)
                 const tools = row.querySelector('.vc-chat-tools');
                 if (tools) {
                     row.insertBefore(pmSend, tools.nextSibling);
@@ -33,10 +33,11 @@
         const grpSend = $('grpSend');
         if (grpSend && !grpSend.__messengerPatched) {
             grpSend.__messengerPatched = true;
-            grpSend.innerHTML = '✈️';
+            grpSend.innerHTML = SEND_SVG;
             grpSend.title = 'إرسال';
+            grpSend.setAttribute('aria-label', 'إرسال');
             grpSend.className = 'messenger-send-btn';
-            grpSend.style.cssText = 'background: linear-gradient(135deg, #2563eb, #2563eb); color: #fff; border: none; width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 16px; cursor: pointer; box-shadow: 0 4px 12px rgba(37, 99, 235, 0.4); flex-shrink: 0;';
+            grpSend.removeAttribute('style');
             const row = grpSend.parentElement;
             if (row) {
                 const tools = row.querySelector('.vc-chat-tools');

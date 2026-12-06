@@ -449,11 +449,13 @@
 
         function toggleNoteTranslateMenu() {
             const menu = document.getElementById('noteTranslateMenu');
+            if (!menu) return;
             menu.style.display = (menu.style.display === 'block') ? 'none' : 'block';
         }
 
         async function translateSelectedText(targetLang) {
-            document.getElementById('noteTranslateMenu').style.display = 'none';
+            const menu = document.getElementById('noteTranslateMenu');
+            if (menu) menu.style.display = 'none';
             const statusMsg = document.getElementById('translationStatusMsg');
             const editorEl = getEditorElement();
             if (!editorEl) return;

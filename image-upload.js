@@ -25,6 +25,12 @@
         return '';
     }
 
+    function isStaticHost() {
+        const h = (typeof location !== 'undefined' && location.hostname || '').toLowerCase();
+        const p = (typeof location !== 'undefined' && location.protocol) || '';
+        return h.endsWith('.github.io') || p === 'file:';
+    }
+
     function getBackendUrl() {
         const winVal = sanitizeBaseUrl(window.APP_IMAGE_SERVER_URL || window.APP_BACKEND_URL || '');
         if (winVal) return winVal;
@@ -32,8 +38,9 @@
             const saved = sanitizeBaseUrl(localStorage.getItem(BACKEND_STORAGE_KEY) || '');
             if (saved) return saved;
         } catch (_) {}
-        // Default: the platform's own server (works from GitHub Pages too).
-        return DEFAULT_BACKEND;
+        // On static hosts (GitHub Pages / file://), fall back to the remote platform server.
+        // When served by our own Node/Express server (e.g. AI Studio or localhost), use same-origin.
+        return isStaticHost() ? DEFAULT_BACKEND : '';
     }
 
     function setBackendUrl(rawUrl) {
@@ -47,8 +54,7 @@
 
     function isStaticHostWithoutBackend() {
         if (getBackendUrl()) return false;
-        const h = (location.hostname || '').toLowerCase();
-        return h.endsWith('.github.io') || location.protocol === 'file:';
+        return isStaticHost();
     }
 
     function apiUrl(path) {
