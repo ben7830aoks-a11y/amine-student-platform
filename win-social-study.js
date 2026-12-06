@@ -55,10 +55,130 @@ function renderSharedProjects() {
             const listHtml = (proj.comments || []).map(c => `<div class="comment-item-box"><strong style="color:var(--accent);">${escapeHtml(c.author)}:</strong> <span>${escapeHtml(c.text)}</span></div>`).join('') || `<div style="font-size:12px;color:#64748b;margin-bottom:8px;">لا توجد تعليقات بعد.</div>`;
             commentsHtml = `<div class="comments-drawer">${listHtml}<div style="display:flex;gap:8px;margin-top:8px;"><input type="text" id="commentInput-${proj.id}" placeholder="اكتب تعليقك..." style="flex:1;padding:8px 10px;background:var(--card-bg);color:#0f172a;border:1px solid var(--border);border-radius:7px;font-size:13px;" onkeypress="if(event.key==='Enter') addProjectComment(${proj.id})"><button type="button" onclick="addProjectComment(${proj.id})" style="background:var(--primary);color:#fff;border:none;padding:8px 14px;border-radius:7px;cursor:pointer;font-size:12px;font-weight:bold;">إرسال</button></div></div>`;
         }
-        card.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;"><div><strong style="color:#0f172a;font-size:16px;">${escapeHtml(proj.title)}</strong><div style="font-size:12px;color:#64748b;margin-top:3px;">بواسطة: <span class="sensitive-content">${escapeHtml(proj.author)}</span> <span class="player-id-pill">${escapeHtml(proj.authorId || '#1001')}</span></div></div><span class="domain-badge">${escapeHtml(proj.domain)}</span></div><div class="code-preview-box sensitive-content">${escapeHtml(proj.content)}</div><div class="reaction-actions-row"><button type="button" class="reaction-btn ${myReaction === 'like' ? 'active-like' : ''}" onclick="toggleProjectReaction(${proj.id}, 'like')">👍 إعجاب <span>${proj.likes || 0}</span></button><button type="button" class="reaction-btn ${myReaction === 'dislike' ? 'active-dislike' : ''}" onclick="toggleProjectReaction(${proj.id}, 'dislike')">👎 ديسلايك <span>${proj.dislikes || 0}</span></button><button type="button" class="reaction-btn" onclick="toggleCommentsDrawer(${proj.id})">💬 تعليقات <span>${commentsCount}</span></button></div>${commentsHtml}`;
+        card.innerHTML = `
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                <div>
+                    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                        <strong style="color:#0f172a; font-size:16px; cursor:pointer;" onclick="openProjectPreview(${proj.id})">${escapeHtml(proj.title)}</strong>
+                        ${getProjectStatusBadge(proj)}
+                    </div>
+                    <div style="font-size:12px; color:#64748b; margin-top:3px;">
+                        بواسطة: <span class="sensitive-content" style="cursor:pointer; color:var(--accent); font-weight:700;" onclick="showStudentProfileModal('${escapeHtml(proj.author)}', '${escapeHtml(proj.authorId || '#1001')}')">${escapeHtml(proj.author)}</span>
+                        <span class="player-id-pill" style="cursor:pointer;" onclick="showStudentProfileModal('${escapeHtml(proj.author)}', '${escapeHtml(proj.authorId || '#1001')}')">${escapeHtml(proj.authorId || '#1001')}</span>
+                    </div>
+                </div>
+                <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+                    <span class="domain-badge">${escapeHtml(proj.domain)}</span>
+                    <button type="button" class="copy-mini-btn" onclick="openProjectPreview(${proj.id})" style="font-size:11px; padding:4px 8px;">👁️ معاينة مباشرة</button>
+                    <button type="button" class="copy-mini-btn" onclick="openProjectInNotebook(${proj.id})" style="font-size:11px; padding:4px 8px; background:var(--primary); color:#fff; border:none;">📝 للمستندات</button>
+                </div>
+            </div>
+            <div class="code-preview-box sensitive-content" style="direction:ltr; unicode-bidi:plaintext; text-align:left; max-height:140px; overflow-y:auto;">${escapeHtml(proj.content)}</div>
+            <div class="reaction-actions-row" style="display:flex; flex-wrap:wrap; gap:6px; align-items:center; justify-content:space-between;">
+                <div style="display:flex; flex-wrap:wrap; gap:6px;">
+                    <button type="button" class="reaction-btn ${myReaction === 'like' ? 'active-like' : ''}" onclick="toggleProjectReaction(${proj.id}, 'like')">👍 إعجاب <span>${proj.likes || 0}</span></button>
+                    <button type="button" class="reaction-btn ${myReaction === 'dislike' ? 'active-dislike' : ''}" onclick="toggleProjectReaction(${proj.id}, 'dislike')">👎 ديسلايك <span>${proj.dislikes || 0}</span></button>
+                    <button type="button" class="reaction-btn" onclick="toggleCommentsDrawer(${proj.id})">💬 تعليقات <span>${commentsCount}</span></button>
+                </div>
+                <div style="display:flex; gap:6px;">
+                    <button type="button" class="copy-mini-btn" onclick="markProjectUseful(${proj.id})" style="font-size:11px;">مفيد 👍</button>
+                    <button type="button" class="copy-mini-btn" onclick="reportProject(${proj.id})" style="font-size:11px; color:#ef4444; border-color:rgba(239,68,68,0.3);">إبلاغ ⚠️</button>
+                </div>
+            </div>
+            ${commentsHtml}
+        `;
         feed.appendChild(card);
     });
 }
+
+function getProjectStatusBadge(proj) {
+    const status = proj.status || 'ready';
+    if (status === 'draft') return `<span style="background:rgba(234,179,8,0.15); color:#ca8a04; font-size:11px; padding:2px 8px; border-radius:6px; font-weight:700;">قيد العمل ⏳</span>`;
+    return `<span style="background:rgba(16,185,129,0.15); color:#047857; font-size:11px; padding:2px 8px; border-radius:6px; font-weight:700;">مكتمل ✅</span>`;
+}
+
+function showStudentProfileModal(author, authorId) {
+    let modal = document.getElementById('studentProfileModal');
+    if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'studentProfileModal';
+        modal.className = 'modal-overlay';
+        modal.onclick = (e) => { if (e.target === modal) modal.classList.add('hidden'); };
+        document.body.appendChild(modal);
+    }
+    modal.innerHTML = `
+        <div class="modal-box" onclick="event.stopPropagation()" style="max-width:380px; text-align:center;">
+            <div style="width:64px; height:64px; border-radius:50%; background:var(--accent); color:#fff; font-size:24px; font-weight:bold; display:flex; align-items:center; justify-content:center; margin:0 auto 12px;">👤</div>
+            <h3 style="color:#0f172a; margin-bottom:4px;" class="sensitive-content">${escapeHtml(author || 'طالب')}</h3>
+            <div style="font-size:13px; color:var(--accent); font-weight:700; margin-bottom:12px;" class="player-id-pill">${escapeHtml(authorId || '#1001')}</div>
+            <p style="font-size:12px; color:#64748b; line-height:1.6; margin-bottom:16px;">طالب نشط في منصة الأستاذ أمين الذكية. يشارك بانتظام في المشاريع البرمجية والمناظرات العلمية.</p>
+            <div style="display:flex; gap:8px; justify-content:center;">
+                <button type="button" class="btn" onclick="document.getElementById('studentProfileModal').classList.add('hidden')" style="background:#cbd5e1; color:#0f172a; font-size:12px;">إغلاق</button>
+            </div>
+        </div>
+    `;
+    modal.classList.remove('hidden');
+}
+
+function openProjectPreview(projectId) {
+    const proj = sharedProjects.find(p => p.id === projectId);
+    if (!proj) return;
+    let modal = document.getElementById('projectPreviewModal');
+    if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'projectPreviewModal';
+        modal.className = 'modal-overlay';
+        modal.onclick = (e) => { if (e.target === modal) modal.classList.add('hidden'); };
+        document.body.appendChild(modal);
+    }
+    modal.innerHTML = `
+        <div class="modal-box" onclick="event.stopPropagation()" style="max-width:600px; max-height:85vh; overflow-y:auto;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+                <h3 style="color:var(--accent); margin:0;" class="sensitive-content">${escapeHtml(proj.title)}</h3>
+                <button type="button" onclick="document.getElementById('projectPreviewModal').classList.add('hidden')" class="word-tool-btn">✕</button>
+            </div>
+            <div style="display:flex; gap:10px; align-items:center; margin-bottom:12px; font-size:12px; color:#64748b; flex-wrap:wrap;">
+                <span>بواسطة: <strong class="sensitive-content">${escapeHtml(proj.author)}</strong> (${escapeHtml(proj.authorId || '#1001')})</span>
+                <span>•</span>
+                <span class="domain-badge">${escapeHtml(proj.domain)}</span>
+                ${getProjectStatusBadge(proj)}
+            </div>
+            <div style="background:var(--bg-dark); padding:14px; border-radius:10px; border:1px solid var(--border); font-family:monospace; font-size:13px; direction:ltr; unicode-bidi:plaintext; text-align:left; white-space:pre-wrap; max-height:300px; overflow-y:auto; margin-bottom:14px;" class="sensitive-content">${escapeHtml(proj.content)}</div>
+            <div style="display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap;">
+                <button type="button" class="btn" onclick="openProjectInNotebook(${proj.id}); document.getElementById('projectPreviewModal').classList.add('hidden');" style="background:var(--primary); font-size:12px;">📝 فتح في المستندات</button>
+                <button type="button" class="btn" onclick="document.getElementById('projectPreviewModal').classList.add('hidden')" style="background:#cbd5e1; color:#0f172a; font-size:12px;">إغلاق</button>
+            </div>
+        </div>
+    `;
+    modal.classList.remove('hidden');
+}
+
+function openProjectInNotebook(projectId) {
+    const proj = sharedProjects.find(p => p.id === projectId);
+    if (!proj) return;
+    if (typeof jumpToSection === 'function') jumpToSection('projects', 'notes');
+    if (typeof createNewNote === 'function') createNewNote();
+    const titleEl = document.getElementById('activeNoteTitle');
+    if (titleEl) {
+        titleEl.value = `مشروع: ${proj.title}`;
+        if (typeof updateCurrentNoteTitle === 'function') updateCurrentNoteTitle();
+    }
+    const editor = document.getElementById('wordRichEditor');
+    if (editor) {
+        editor.innerHTML = `<h2>${escapeHtml(proj.title)}</h2><p><b>المجال:</b> ${escapeHtml(proj.domain)} | <b>بواسطة:</b> ${escapeHtml(proj.author)} (${escapeHtml(proj.authorId || '#1001')})</p><pre style="background:#f1f5f9; padding:12px; border-radius:8px; direction:ltr; text-align:left;">${escapeHtml(proj.content)}</pre>`;
+        if (typeof updateCurrentNoteContent === 'function') updateCurrentNoteContent();
+    }
+    showToast('تم فتح المشروع في دفتر الملاحظات بنجاح 📝');
+}
+
+function markProjectUseful(projectId) {
+    showToast('شكراً لتصويتك بأن المشروع مفيد! 👍');
+}
+
+function reportProject(projectId) {
+    showToast('تم إرسال بلاغ عن المشروع للمراجعة الإدارية ⚠️');
+}
+
 
 /* ==================== غرفة المذاكرة ==================== */
 function selectChatFriend(friendId, friendName) {

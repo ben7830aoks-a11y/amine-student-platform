@@ -898,3 +898,106 @@
                 if (statusEl) statusEl.textContent = '⚠️ ' + (err.message || 'تعذر التشغيل الصوتي');
             }
         }
+
+        function openDocSwitcherModal() {
+            let modal = document.getElementById('docSwitcherModal');
+            if (!modal) {
+                modal = document.createElement('div');
+                modal.id = 'docSwitcherModal';
+                modal.className = 'modal-overlay';
+                modal.onclick = (e) => { if (e.target === modal) closeDocSwitcherModal(); };
+                modal.innerHTML = `
+                    <div class="modal-box" onclick="event.stopPropagation()" style="max-width:440px;">
+                        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+                            <h3 style="color:var(--accent); margin:0;">📚 إدارة المستندات</h3>
+                            <button type="button" onclick="closeDocSwitcherModal()" class="word-tool-btn">✕</button>
+                        </div>
+                        <div style="display:flex; gap:8px; margin-bottom:10px;">
+                            <button type="button" class="btn" onclick="createNewNote(); closeDocSwitcherModal();" style="flex:1; background:#10b981; font-size:13px;">+ مستند جديد</button>
+                        </div>
+                        <input type="text" id="docSwitcherSearch" placeholder="ابحث في المستندات..." style="width:100%; padding:9px 12px; background:var(--bg-dark); color:#0f172a; border:1px solid var(--border); border-radius:8px; font-size:13px; margin-bottom:10px;" oninput="renderDocSwitcherList()">
+                        <div id="docSwitcherList" style="max-height:300px; overflow-y:auto; display:flex; flex-direction:column; gap:6px;"></div>
+                    </div>
+                `;
+                document.body.appendChild(modal);
+            }
+            renderDocSwitcherList();
+            modal.classList.remove('hidden');
+        }
+
+        function closeDocSwitcherModal() {
+            const modal = document.getElementById('docSwitcherModal');
+            if (modal) modal.classList.add('hidden');
+        }
+
+        function renderDocSwitcherList() {
+            const container = document.getElementById('docSwitcherList');
+            if (!container) return;
+            const query = (document.getElementById('docSwitcherSearch')?.value || '').trim().toLowerCase();
+            container.innerHTML = '';
+            const filtered = (notesList || []).filter(n => !query || (n.title || '').toLowerCase().includes(query) || (n.tag || '').toLowerCase().includes(query));
+            if (!filtered.length) {
+                container.innerHTML = '<div style="font-size:12px; color:#64748b; text-align:center; padding:12px;">لا توجد مستندات مطابقة</div>';
+                return;
+            }
+            filtered.forEach(note => {
+                const item = document.createElement('button');
+                item.type = 'button';
+                item.style.cssText = `display:flex; justify-content:space-between; align-items:center; padding:10px 12px; border-radius:8px; border:1px solid ${note.id === activeNoteId ? 'var(--accent)' : 'var(--border)'}; background:${note.id === activeNoteId ? 'rgba(37,99,235,0.1)' : 'var(--card-bg)'}; cursor:pointer; text-align:right; width:100%; font-size:13px;`;
+                item.innerHTML = `<span style="font-weight:700; color:#0f172a;">${note.pinned ? '📌 ' : ''}${escapeHtml(note.tag || '📝')} ${escapeHtml(note.title || 'بدون عنوان')}</span><span style="font-size:11px; color:#64748b;">اختر ↵</span>`;
+                item.onclick = () => { selectNote(note.id); closeDocSwitcherModal(); showToast(`تم فتح المستند: ${note.title || ''}`); };
+                container.appendChild(item);
+            });
+        }
+
+        document.addEventListener('click', (e) => {
+            const editor = document.getElementById('wordRichEditor');
+            if (!editor) return;
+            const clickedFig = e.target.closest('.note-inserted-image-block, .note-img');
+            editor.querySelectorAll('.note-inserted-image-block, .note-img').forEach(fig => {
+                if (fig === clickedFig) {
+                    fig.classList.toggle('is-selected');
+                    fig.classList.toggle('is-image-selected');
+                } else {
+                    fig.classList.remove('is-selected');
+                    fig.classList.remove('is-image-selected');
+                }
+            });
+        });
+
+        document.addEventListener('input', (e) => {
+            const editor = document.getElementById('wordRichEditor');
+            if (editor && editor.contains(e.target)) {
+                editor.querySelectorAll('.note-inserted-image-block, .note-img').forEach(fig => {
+                    fig.classList.remove('is-selected');
+                    fig.classList.remove('is-image-selected');
+                });
+            }
+        });
+
+        const wordEditorEl = document.getElementById('wordRichEditor');
+        if (wordEditorEl) {
+            wordEditorEl.addEventListener('scroll', () => {
+                wordEditorEl.querySelectorAll('.note-inserted-image-block, .note-img').forEach(fig => {
+                    fig.classList.remove('is-selected');
+                    fig.classList.remove('is-image-selected');
+                });
+            });
+        }
+
+        function ensureMobileDocButton() {
+            const startDiv = document.querySelector('.doc-header-start');
+            if (startDiv && !document.getElementById('mobileAddDocBtn')) {
+                const btn = document.createElement('button');
+                btn.id = 'mobileAddDocBtn';
+                btn.type = 'button';
+                btn.className = 'doc-icon-btn';
+                btn.onclick = () => openDocSwitcherModal();
+                btn.title = 'إدارة المستندات ومستند جديد';
+                btn.style.cssText = 'background:var(--primary); color:#fff; padding:6px 10px; font-size:12px; font-weight:bold; border-radius:8px; display:inline-flex; align-items:center; gap:4px; white-space:nowrap; margin-inline-start:6px;';
+                btn.textContent = '+ مستند';
+                startDiv.insertBefore(btn, startDiv.children[1] || null);
+            }
+        }
+        setTimeout(ensureMobileDocButton, 400);
+

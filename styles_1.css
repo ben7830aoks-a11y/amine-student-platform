@@ -538,14 +538,15 @@ body.bot-paused .bot-teacher-svg * { animation-play-state: paused !important; }
     opacity: 0;
     transition: opacity 0.15s ease, transform 0.15s ease;
     z-index: 3;
+    pointer-events: none;
 }
 .note-img .ni-h:hover { transform: scale(1.25); }
 .note-img .ni-tl { top: -8px; left: -8px; cursor: nwse-resize; }
 .note-img .ni-br { bottom: -8px; right: -8px; cursor: nwse-resize; }
 .note-img .ni-tr { top: -8px; right: -8px; cursor: nesw-resize; }
 .note-img .ni-bl { bottom: -8px; left: -8px; cursor: nesw-resize; }
-.note-img:hover .ni-h, .note-img.is-moving .ni-h { opacity: 1; }
-@media (hover: none) { .note-img .ni-h { opacity: 1; } }
+.note-img.is-selected .ni-h { opacity: 1; pointer-events: auto; }
+.note-img.is-selected { outline: 2px solid var(--accent, var(--c-accent)); outline-offset: 4px; }
 .note-img .ni-hint {
     display: none;
     text-align: center;
@@ -1290,9 +1291,9 @@ body.in-messenger-view .main-area,
 
 /* ==================== الهاتف: رفع الجرس إلى أعلى اليسار ==================== */
 @media (max-width: 767px) {
-    .sidebar { padding-inline-end: 54px; }
-    #invBell { top: 10px !important; bottom: auto !important; left: 10px !important; right: auto !important; width: 40px !important; height: 40px !important; z-index: 1000 !important; }
-    .inv-panel { top: 56px !important; bottom: auto !important; left: 10px !important; right: auto !important; max-height: 65vh !important; width: min(320px, 92vw) !important; z-index: 1001 !important; }
+    .sidebar { padding-inline-start: 54px; }
+    #invBell { top: 10px !important; bottom: auto !important; right: 12px !important; left: auto !important; width: 38px !important; height: 38px !important; z-index: 1000 !important; }
+    .inv-panel { top: 56px !important; bottom: auto !important; right: 12px !important; left: auto !important; max-height: 65vh !important; width: min(320px, 92vw) !important; z-index: 1001 !important; }
 }
 
 /* ==================== شريط التبويبات (نمط التبويبات) ==================== */
@@ -1390,14 +1391,15 @@ body.in-messenger-view .main-area,
 
 /* ==================== عدد المتصلين ==================== */
 .online-badge {
-    position: fixed; top: 12px; inset-inline-start: 12px; z-index: 90;
-    display: flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 999px;
+    position: fixed; bottom: 16px; left: 16px; z-index: 90;
+    display: flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px;
     background: var(--c-surface); border: 1px solid var(--c-border); color: var(--c-text);
     font-size: 12px; font-weight: 700; box-shadow: 0 4px 12px rgba(15, 23, 42, 0.1);
+    pointer-events: none; opacity: 0.85;
 }
 .online-badge.hidden { display: none !important; }
 .online-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--c-success); box-shadow: 0 0 0 3px rgba(16,185,129,0.25); }
-@media (max-width: 767px) { .online-badge { top: auto; bottom: 146px; inset-inline-start: 12px; } }
+@media (max-width: 767px) { .online-badge { bottom: 76px; left: 12px; font-size: 11px; padding: 4px 8px; } }
 
 /* ==================== التمارين الكاملة والتصحيح ==================== */
 .ex-title { font-weight: 800; font-size: 15px; margin-bottom: 6px; color: var(--c-accent); }

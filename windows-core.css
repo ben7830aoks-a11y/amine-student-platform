@@ -372,7 +372,9 @@
         .kanban-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-top: 10px; }
         .study-grid { display: grid; grid-template-columns: 280px 1fr; gap: 15px; }
         @media(max-width: 768px) {
-            .notes-grid, .kanban-grid, .study-grid { grid-template-columns: 1fr; }
+            .notes-grid { grid-template-columns: minmax(0, 1fr); }
+            .notes-grid .note-sidebar-panel { display: none !important; }
+            .kanban-grid, .study-grid { grid-template-columns: 1fr; }
             .note-page-sheet { min-width: 100%; }
         }
 
