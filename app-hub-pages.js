@@ -184,8 +184,8 @@
     }
 
     window.openPlatformHub = function () {
-        document.body.classList.remove('in-messenger-view');
-        document.getElementById('appScreen')?.classList.remove('in-messenger-view');
+        document.body.classList.remove('in-messenger-view', 'in-chat-room', 'in-study-room');
+        document.getElementById('appScreen')?.classList.remove('in-messenger-view', 'in-chat-room', 'in-study-room');
         document.querySelectorAll('.main-section').forEach(s => s.classList.add('hidden'));
         const hub = ensureHubContainer();
         if (hub) {

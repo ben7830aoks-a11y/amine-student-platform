@@ -104,6 +104,11 @@
         }
     }
 
+    function setChatRoomBodyState(isOpen) {
+        document.body.classList.toggle('in-chat-room', !!isOpen);
+        document.getElementById('appScreen')?.classList.toggle('in-chat-room', !!isOpen);
+    }
+
     function renderGrpHeader() {
         const header = $('grpHeader');
         if (!header) return;
@@ -111,7 +116,7 @@
         header.classList.add('pm-header-bar');
 
         const leftBox = document.createElement('div');
-        leftBox.style.cssText = 'display:flex; align-items:center; gap:10px; min-width:0;';
+        leftBox.className = 'pm-header-start';
 
         const backBtn = document.createElement('button');
         backBtn.id = 'grpBackBtn';
@@ -122,11 +127,16 @@
         backBtn.onclick = exitGroupToGroupsList;
         leftBox.appendChild(backBtn);
 
+        const avatar = document.createElement('div');
+        avatar.className = 'pm-header-avatar pm-group-avatar';
+        avatar.innerHTML = '<svg class="ds-svg-icon" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>';
+        leftBox.appendChild(avatar);
+
         const info = document.createElement('div');
         info.className = 'pm-header-user-info';
         info.innerHTML = `
-            <div id="grpHeaderTitle" style="font-weight:700; font-size:15px; color:#0f172a;"></div>
-            <div id="grpHeaderSub" style="font-size:11.5px; color:#64748b;"></div>
+            <div id="grpHeaderTitle" class="pm-header-name"></div>
+            <div id="grpHeaderSub" class="pm-header-status"></div>
         `;
         leftBox.appendChild(info);
 
@@ -136,9 +146,9 @@
         const membersBtn = document.createElement('button');
         membersBtn.id = 'grpMembersToggleBtn';
         membersBtn.type = 'button';
-        membersBtn.className = 'pm-room-tool-btn' + (activeGid ? '' : ' hidden');
-        membersBtn.title = 'الأعضاء ودعوة أصدقاء';
-        membersBtn.innerHTML = '<svg class="ds-svg-icon" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg><span>الأعضاء</span>';
+        membersBtn.className = 'pm-room-tool-btn pm-tool-icon-only-sm' + (activeGid ? '' : ' hidden');
+        membersBtn.title = 'معلومات الغرفة والأعضاء';
+        membersBtn.innerHTML = '<svg class="ds-svg-icon" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg><span class="pm-tool-label">الأعضاء</span>';
         membersBtn.onclick = () => {
             const box = $('grpAdminBox');
             if (!box) return;
@@ -154,9 +164,9 @@
         const wbBtn = document.createElement('button');
         wbBtn.id = 'grpWbToggleBtn';
         wbBtn.type = 'button';
-        wbBtn.className = 'pm-room-tool-btn' + (activeGid ? '' : ' hidden');
+        wbBtn.className = 'pm-room-tool-btn pm-tool-icon-only-sm' + (activeGid ? '' : ' hidden');
         wbBtn.title = 'السبورة التفاعلية';
-        wbBtn.innerHTML = '<svg class="ds-svg-icon" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8M12 18v3"/></svg><span>سبورة</span>';
+        wbBtn.innerHTML = '<svg class="ds-svg-icon" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8M12 18v3"/></svg><span class="pm-tool-label">سبورة</span>';
         wbBtn.onclick = () => {
             const wbMount = $('grpWhiteboardMount');
             if (!grpWbInst && window.StudyWhiteboard && wbMount) {
@@ -184,7 +194,7 @@
 
         const aiBtn = document.createElement('button');
         aiBtn.type = 'button';
-        aiBtn.className = 'pm-room-tool-btn' + (activeGid ? '' : ' hidden');
+        aiBtn.className = 'pm-room-tool-btn pm-tool-ai' + (activeGid ? '' : ' hidden');
         aiBtn.title = 'تلخيص النقاش بالذكاء الاصطناعي';
         aiBtn.innerHTML = '<svg class="ds-svg-icon" viewBox="0 0 24 24"><path d="M12 3l1.9 5.8L20 10.7l-5.2 3.7L16.7 20 12 16.5 7.3 20l1.9-5.6L4 10.7l6.1-1.9z"/></svg><span>ملخص AI</span>';
         aiBtn.onclick = () => {
@@ -194,7 +204,7 @@
             }
         };
 
-        acts.append(membersBtn, wbBtn, searchBtn, aiBtn);
+        acts.append(searchBtn, wbBtn, aiBtn, membersBtn);
         header.append(leftBox, acts);
         updateGroupHeaderMeta();
     }
@@ -212,6 +222,7 @@
             wrap.classList.add('view-list');
         }
         $('section-groups')?.classList.remove('chat-open');
+        setChatRoomBodyState(false);
         $('grpAdminBox')?.classList.add('hidden');
         const searchInp = $('grpMsgSearchInput');
         if (searchInp) { searchInp.classList.add('hidden'); searchInp.value = ''; }
@@ -527,6 +538,7 @@
             wrap.classList.add('view-chat');
         }
         $('section-groups')?.classList.add('chat-open');
+        setChatRoomBodyState(true);
         // Keep admin/members drawer tucked until user toggles it
         $('grpAdminBox')?.classList.add('hidden');
 
@@ -683,6 +695,9 @@
         if (wrap && !activeGid) {
             wrap.classList.remove('view-chat');
             wrap.classList.add('view-list');
+            setChatRoomBodyState(false);
+        } else if (activeGid) {
+            setChatRoomBodyState(true);
         }
         renderGrpHeader();
         listenFriends(); listenMyGroups();

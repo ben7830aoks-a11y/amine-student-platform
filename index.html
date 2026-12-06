@@ -1519,18 +1519,31 @@
             <div id="section-studyRoom" class="main-section hidden">
                 <div class="card study-room-shell">
                     <div class="study-room-header">
-                        <div class="study-room-title-wrap">
+                        <div class="study-room-title-wrap pm-header-start">
                             <button type="button" class="pm-back-text-btn" onclick="openPrivateMessages(document.getElementById('navSocial'))">
                                 <svg class="ds-svg-icon" viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg>
-                                <span>المحادثات</span>
+                                <span>رجوع</span>
                             </button>
-                            <div>
-                                <h3 id="studyRoomTitle" style="margin:0; font-size:16px;">غرفة المذاكرة</h3>
-                                <span id="studyActiveCountBadge" class="study-active-meta">3 طلاب نشطون</span>
+                            <div class="pm-header-avatar pm-group-avatar" aria-hidden="true">
+                                <svg class="ds-svg-icon" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                            </div>
+                            <div class="pm-header-user-info">
+                                <h3 id="studyRoomTitle" class="pm-header-name" style="margin:0;">غرفة المذاكرة</h3>
+                                <span id="studyActiveCountBadge" class="pm-header-status study-active-meta">3 طلاب نشطون</span>
                             </div>
                         </div>
 
-                        <div class="study-room-tools-bar" aria-label="أدوات غرفة المذاكرة">
+                        <div class="study-header-compact-actions">
+                            <button type="button" class="pm-room-tool-btn pm-tool-ai" onclick="triggerStudyRoomAiSummary()" title="تلخيص النقاش بالذكاء الاصطناعي">
+                                <svg class="ds-svg-icon" viewBox="0 0 24 24"><path d="M12 3l1.9 5.8L20 10.7l-5.2 3.7L16.7 20 12 16.5 7.3 20l1.9-5.6L4 10.7l6.1-1.9z"/></svg>
+                                <span>ملخص AI</span>
+                            </button>
+                            <button type="button" id="studyMobileToolsToggle" class="pm-room-tool-btn" onclick="toggleStudyMobileTools(this)" title="أدوات ومعلومات الغرفة" aria-expanded="false">
+                                <svg class="ds-svg-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+                            </button>
+                        </div>
+
+                        <div id="studyRoomToolsBar" class="study-room-tools-bar" aria-label="أدوات غرفة المذاكرة">
                             <button type="button" class="study-tool-toggle" data-drawer="channels" onclick="toggleStudyRoomDrawer('channels', this)">
                                 <svg class="ds-svg-icon" viewBox="0 0 24 24"><path d="M4 9h16M4 15h16M10 3L8 21M16 3l-2 18"/></svg>
                                 <span>القنوات</span>
@@ -1551,9 +1564,9 @@
                                 <svg class="ds-svg-icon" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8M12 18v3"/></svg>
                                 <span>السبورة</span>
                             </button>
-                            <button type="button" class="study-tool-toggle" onclick="triggerStudyRoomAiSummary()">
+                            <button type="button" class="study-tool-toggle study-tool-ai-desktop" onclick="triggerStudyRoomAiSummary()">
                                 <svg class="ds-svg-icon" viewBox="0 0 24 24"><path d="M12 3l1.9 5.8L20 10.7l-5.2 3.7L16.7 20 12 16.5 7.3 20l1.9-5.6L4 10.7l6.1-1.9z"/></svg>
-                                <span>تلخيص AI</span>
+                                <span>ملخص AI</span>
                             </button>
                         </div>
                     </div>

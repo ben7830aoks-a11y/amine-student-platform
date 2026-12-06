@@ -857,6 +857,18 @@
         }
     }
 
+    window.toggleStudyMobileTools = function (btnEl) {
+        const bar = $('studyRoomToolsBar');
+        if (!bar) return;
+        const willOpen = !bar.classList.contains('is-open');
+        bar.classList.toggle('is-open', willOpen);
+        const toggleBtn = btnEl || $('studyMobileToolsToggle');
+        if (toggleBtn) {
+            toggleBtn.classList.toggle('is-active', willOpen);
+            toggleBtn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+        }
+    };
+
     window.toggleStudyRoomDrawer = function (drawerName, btnEl) {
         const ids = {
             channels: 'studyChannelsDrawer',

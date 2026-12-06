@@ -107,6 +107,11 @@
         });
     }
 
+    function setChatRoomBodyState(isOpen) {
+        document.body.classList.toggle('in-chat-room', !!isOpen);
+        document.getElementById('appScreen')?.classList.toggle('in-chat-room', !!isOpen);
+    }
+
     /* ---------- Direct Chat Room Header ---------- */
     function renderPmHeader() {
         const header = $('pmHeader');
@@ -115,7 +120,7 @@
         header.classList.add('pm-header-bar');
 
         const startBox = document.createElement('div');
-        startBox.style.cssText = 'display:flex; align-items:center; gap:10px; min-width:0;';
+        startBox.className = 'pm-header-start';
 
         const backBtn = document.createElement('button');
         backBtn.id = 'pmBackBtn';
@@ -126,21 +131,32 @@
         backBtn.onclick = exitChatToFriendsList;
         startBox.appendChild(backBtn);
 
+        const avatar = document.createElement('div');
+        avatar.className = 'pm-header-avatar';
+        if (activeFriend) {
+            const isOnline = !!onlineMap[activeFriend.uid];
+            const initial = (activeFriend.name || 'ص').trim()[0].toUpperCase();
+            avatar.innerHTML = `
+                <span>${escapeHtml(initial)}</span>
+                <span class="pm-avatar-dot ${isOnline ? 'on' : ''}"></span>
+            `;
+        } else {
+            avatar.innerHTML = '<svg class="ds-svg-icon" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>';
+        }
+        startBox.appendChild(avatar);
+
         const info = document.createElement('div');
         info.className = 'pm-header-user-info';
         if (activeFriend) {
             const isOnline = !!onlineMap[activeFriend.uid];
             info.innerHTML = `
-                <div style="font-weight:700; font-size:15px; color:#0f172a; display:flex; align-items:center; gap:7px;">
-                    <span>${escapeHtml(activeFriend.name)}</span>
-                    <span class="pm-online-dot ${isOnline ? 'on' : ''}" title="${isOnline ? 'متصل الآن' : 'غير متصل'}"></span>
-                </div>
-                <div style="font-size:11.5px; color:#64748b;">${isOnline ? 'متصل الآن' : 'غير متصل'}</div>
+                <div class="pm-header-name" title="${escapeHtml(activeFriend.name)}">${escapeHtml(activeFriend.name)}</div>
+                <div class="pm-header-status ${isOnline ? 'is-online' : ''}">${isOnline ? 'متصل الآن' : 'غير متصل'}</div>
             `;
         } else {
             info.innerHTML = `
-                <div style="font-weight:700; font-size:14px; color:#0f172a;">محادثة خاصة</div>
-                <div style="font-size:11.5px; color:#64748b;">اختر صديقاً من القائمة</div>
+                <div class="pm-header-name">محادثة خاصة</div>
+                <div class="pm-header-status">اختر صديقاً من القائمة</div>
             `;
         }
         startBox.appendChild(info);
@@ -151,9 +167,9 @@
         const callBtn = document.createElement('button');
         callBtn.id = 'pmVoiceCallBtn';
         callBtn.type = 'button';
-        callBtn.className = 'pm-room-tool-btn' + (activeFriend ? '' : ' hidden');
+        callBtn.className = 'pm-room-tool-btn pm-tool-icon-only-sm' + (activeFriend ? '' : ' hidden');
         callBtn.title = 'مكالمة صوتية';
-        callBtn.innerHTML = '<svg class="ds-svg-icon" viewBox="0 0 24 24"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg><span>اتصال</span>';
+        callBtn.innerHTML = '<svg class="ds-svg-icon" viewBox="0 0 24 24"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg><span class="pm-tool-label">اتصال</span>';
         callBtn.onclick = () => {
             if (!activeFriend) { toast('اختر صديقاً أولاً', true); return; }
             if (window.DmCallManager) {
@@ -179,7 +195,7 @@
         const aiBtn = document.createElement('button');
         aiBtn.id = 'pmAiSummaryBtn';
         aiBtn.type = 'button';
-        aiBtn.className = 'pm-room-tool-btn' + (activeFriend ? '' : ' hidden');
+        aiBtn.className = 'pm-room-tool-btn pm-tool-ai' + (activeFriend ? '' : ' hidden');
         aiBtn.title = 'تلخيص المحادثة بالذكاء الاصطناعي';
         aiBtn.innerHTML = '<svg class="ds-svg-icon" viewBox="0 0 24 24"><path d="M12 3l1.9 5.8L20 10.7l-5.2 3.7L16.7 20 12 16.5 7.3 20l1.9-5.6L4 10.7l6.1-1.9z"/></svg><span>ملخص AI</span>';
         aiBtn.onclick = () => {
@@ -205,6 +221,7 @@
             wrap.classList.add('view-list');
         }
         $('section-messages')?.classList.remove('chat-open');
+        setChatRoomBodyState(false);
         const searchInp = $('pmMsgSearchInput');
         if (searchInp) { searchInp.classList.add('hidden'); searchInp.value = ''; }
         $('pmAiSummaryBox')?.classList.add('hidden');
@@ -295,6 +312,7 @@
             wrap.classList.add('view-list');
         }
         $('section-messages')?.classList.remove('chat-open');
+        setChatRoomBodyState(false);
 
         listView.classList.add('hidden');
         cgView.classList.remove('hidden');
@@ -558,6 +576,9 @@
                             d.ref('publicProfiles/' + fUid + '/online').on('value', (s) => {
                                 onlineMap[fUid] = s.val() === true;
                                 renderFriends();
+                                if (activeFriend && activeFriend.uid === fUid) {
+                                    renderPmHeader();
+                                }
                             });
                         }
                         watchFriendUnread(fUid);
@@ -743,6 +764,7 @@
             wrap.classList.add('view-chat');
         }
         $('section-messages')?.classList.add('chat-open');
+        setChatRoomBodyState(true);
 
         renderFriends();
         renderPmHeader();
@@ -855,6 +877,9 @@
         if (wrap && !activeFriend) {
             wrap.classList.remove('view-chat');
             wrap.classList.add('view-list');
+            setChatRoomBodyState(false);
+        } else if (activeFriend) {
+            setChatRoomBodyState(true);
         }
         renderPmHeader();
         listenFriends();

@@ -74,10 +74,15 @@
             if (sectionId === 'messages' || sectionId === 'groups') {
                 document.body.classList.add('in-messenger-view');
                 if (appScreen) appScreen.classList.add('in-messenger-view');
+                const isRoomOpen = !!(targetSec && targetSec.classList.contains('chat-open'));
+                document.body.classList.toggle('in-chat-room', isRoomOpen);
+                if (appScreen) appScreen.classList.toggle('in-chat-room', isRoomOpen);
             } else {
-                document.body.classList.remove('in-messenger-view');
-                if (appScreen) appScreen.classList.remove('in-messenger-view');
+                document.body.classList.remove('in-messenger-view', 'in-chat-room');
+                if (appScreen) appScreen.classList.remove('in-messenger-view', 'in-chat-room');
             }
+            document.body.classList.toggle('in-study-room', sectionId === 'studyRoom');
+            if (appScreen) appScreen.classList.toggle('in-study-room', sectionId === 'studyRoom');
 
             document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
             if (btnEl) btnEl.classList.add('active');
