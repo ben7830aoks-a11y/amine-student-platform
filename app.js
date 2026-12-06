@@ -1975,6 +1975,9 @@ ${sciCtx}`;
 
         // 1) قسم غرفة المذاكرة العامة (#section-studyRoom) — قنوات متعددة + ردود
         let activeStudyChannelId = window.ACTIVE_STUDY_CHANNEL || "general-study-room";
+        let attachedStudyChannelId = null;
+        let lastStudyMsgsSig = "";
+        let lastStudyMembersSig = "";
         let studyMembersRef = null, studyMembersCb = null;
         let studyMsgsRef = null, studyMsgsCb = null;
         let studyPomoRef = null, studyPomoCb = null;
@@ -2007,7 +2010,14 @@ ${sciCtx}`;
         function attachStudyRoomListeners(channelId) {
             const studySection = document.getElementById("section-studyRoom");
             if (!studySection) return;
-            activeStudyChannelId = String(channelId || "general-study-room").replace(/[^a-zA-Z0-9_-]/g, "") || "general-study-room";
+            const targetChannelId = String(channelId || "general-study-room").replace(/[^a-zA-Z0-9_-]/g, "") || "general-study-room";
+            if (attachedStudyChannelId === targetChannelId && studyMsgsRef && studyMembersRef) {
+                return;
+            }
+            activeStudyChannelId = targetChannelId;
+            attachedStudyChannelId = targetChannelId;
+            lastStudyMsgsSig = "";
+            lastStudyMembersSig = "";
             window.ACTIVE_STUDY_CHANNEL = activeStudyChannelId;
 
             if (studyMembersRef && studyMembersCb) studyMembersRef.off("value", studyMembersCb);
@@ -2051,8 +2061,10 @@ ${sciCtx}`;
                 if (countBadge) {
                     countBadge.textContent = `🟢 ${active.length || 1} طلاب نشطون الآن`;
                 }
+                const membersSig = active.map((m) => `${m.uid}|${m.id}|${m.name}|${m.status}`).join("\n");
                 const listEl = document.getElementById("onlineStudentsList");
-                if (listEl) {
+                if (listEl && membersSig !== lastStudyMembersSig) {
+                    lastStudyMembersSig = membersSig;
                     listEl.innerHTML = "";
                     const myUid = (window.getCurrentUid ? window.getCurrentUid() : "") || "";
                     active.forEach((m) => {
@@ -2138,15 +2150,53 @@ ${sciCtx}`;
             }
 
             if (chatBox) {
-                chatBox.innerHTML = "";
                 studyMsgsRef = rtdb.ref(`public/studyRoom/${activeStudyChannelId}/messages`).limitToLast(60);
                 studyMsgsCb = (snap) => {
-                    chatBox.innerHTML = "";
                     const q = (document.getElementById("studyChatSearchInput")?.value || "").trim().toLowerCase();
-                    if (!snap || !snap.exists()) return;
+                    if (!snap || !snap.exists()) {
+                        if (lastStudyMsgsSig !== "__empty__") {
+                            lastStudyMsgsSig = "__empty__";
+                            chatBox.innerHTML = "";
+                        }
+                        return;
+                    }
+                    const items = [];
                     snap.forEach((child) => {
-                        const m = child.val() || {};
+                        items.push({ key: child.key, m: child.val() || {} });
+                    });
+                    const sig = items.map((x) => `${x.key}|${x.m.senderId || ""}|${x.m.text || ""}|${x.m.createdAt || ""}`).join("\n");
+                    if (sig === lastStudyMsgsSig) return;
+                    const wasEmptyOrNewChannel = !lastStudyMsgsSig;
+                    lastStudyMsgsSig = sig;
+
+                    const existingByKey = new Map();
+                    Array.from(chatBox.children).forEach((el) => {
+                        const k = el.getAttribute && el.getAttribute("data-msg-key");
+                        if (k) existingByKey.set(k, el);
+                    });
+
+                    const incomingKeys = new Set(items.map((x) => x.key));
+                    existingByKey.forEach((el, k) => {
+                        if (!incomingKeys.has(k)) el.remove();
+                    });
+
+                    let addedNew = false;
+                    items.forEach(({ key, m }) => {
+                        const msgSig = `${m.senderId || ""}|${m.text || ""}|${m.createdAt || ""}`;
+                        const existing = existingByKey.get(key);
+                        if (existing && existing.getAttribute("data-msg-sig") === msgSig) {
+                            if (q) {
+                                existing.classList.toggle("hidden", !(existing.innerText || existing.textContent || "").toLowerCase().includes(q));
+                            } else {
+                                existing.classList.remove("hidden");
+                            }
+                            return;
+                        }
+
+                        addedNew = true;
                         const item = document.createElement("div");
+                        item.setAttribute("data-msg-key", key);
+                        item.setAttribute("data-msg-sig", msgSig);
                         const mine = String(m.senderId || "") === String(getActor().id || "");
                         item.className = "chat-msg " + (mine ? "chat-msg-user" : "chat-msg-other");
 
@@ -2176,9 +2226,15 @@ ${sciCtx}`;
                         if (q && !(item.innerText || item.textContent || "").toLowerCase().includes(q)) {
                             item.classList.add("hidden");
                         }
-                        chatBox.appendChild(item);
+                        if (existing) {
+                            chatBox.replaceChild(item, existing);
+                        } else {
+                            chatBox.appendChild(item);
+                        }
                     });
-                    chatBox.scrollTop = chatBox.scrollHeight;
+                    if (wasEmptyOrNewChannel || addedNew) {
+                        chatBox.scrollTop = chatBox.scrollHeight;
+                    }
                 };
                 studyMsgsRef.on("value", studyMsgsCb);
             }
@@ -2209,7 +2265,9 @@ ${sciCtx}`;
         };
 
         function bindStudyRoomPublicSync() {
-            attachStudyRoomListeners(activeStudyChannelId);
+            if (!studyMsgsRef || attachedStudyChannelId !== activeStudyChannelId) {
+                attachStudyRoomListeners(activeStudyChannelId);
+            }
         }
 
         // 2) قسم المعارك الحية بين الأجهزة + إشعارات الدعوات + renderBattleTeams (#section-battleArena)

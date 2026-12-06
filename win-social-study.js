@@ -142,7 +142,8 @@ async function submitAddFriend() {
     showToast(`تمت إضافة ${name} (#${cleanSid}) إلى أصدقائك ✅`);
 }
 function renderStudyRoomMembers() {
-    const container = document.getElementById('onlineStudentsList'); container.innerHTML = '';
+    if (typeof firebase !== 'undefined' && firebase.apps && firebase.apps.length > 0 && window.ACTIVE_STUDY_CHANNEL) return;
+    const container = document.getElementById('onlineStudentsList'); if (!container) return; container.innerHTML = '';
     const meDiv = document.createElement('div'); meDiv.style.marginBottom = '10px'; meDiv.style.fontSize = '13px';
     meDiv.innerHTML = `🟢 <strong class="sensitive-content">${escapeHtml(currentUser ? currentUser.username : 'أنت')}</strong> <span class="player-id-pill">${escapeHtml(currentUser ? currentUser.id : '#1001')}</span> <span style="color:#64748b;font-size:11px;">(أنت)</span>`;
     container.appendChild(meDiv);

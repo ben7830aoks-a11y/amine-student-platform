@@ -1084,9 +1084,12 @@
                 if (info.expiresAt <= now) activeTypers.delete(pid);
                 else names.push(info.name);
             }
-            indicatorEl.textContent = names.length
+            const nextText = names.length
                 ? `✍️ ${names.slice(0, 2).join('، ')} يكتب الآن...`
                 : '';
+            if (indicatorEl.textContent !== nextText) {
+                indicatorEl.textContent = nextText;
+            }
         }
 
         setInterval(refreshText, 1200);
