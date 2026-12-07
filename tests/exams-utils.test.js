@@ -76,3 +76,70 @@ test('validateGrade validates score between 0 and 20 and rejects invalid inputs'
     assert.equal(validateGrade('abc').valid, false);
     assert.equal(validateGrade('').valid, false);
 });
+
+test('normalizeTeacherId and validateTeacherId format teacher identifiers cleanly', () => {
+    const { normalizeTeacherId, validateTeacherId, resolveTeacherName } = require('../exams-utils.js');
+    assert.equal(normalizeTeacherId('101'), 'T-101');
+    assert.equal(normalizeTeacherId('t-101'), 'T-101');
+    assert.equal(normalizeTeacherId('prof-amine'), 'PROF-AMINE');
+    assert.equal(normalizeTeacherId(''), '');
+
+    const validPreset = validateTeacherId('101');
+    assert.equal(validPreset.valid, true);
+    assert.equal(validPreset.teacherId, 'T-101');
+    assert.match(validPreset.name, /أمين/);
+
+    const validCustom = validateTeacherId('T-KARIM');
+    assert.equal(validCustom.valid, true);
+    assert.equal(validCustom.teacherId, 'T-KARIM');
+
+    const emptyRequired = validateTeacherId('', false);
+    assert.equal(emptyRequired.valid, false);
+
+    const emptyOptional = validateTeacherId('', true);
+    assert.equal(emptyOptional.valid, true);
+
+    assert.equal(resolveTeacherName('T-101'), 'أ. أمين');
+    assert.equal(resolveTeacherName('T-999'), 'الأستاذ #T-999');
+});
+
+test('filterSubmissions filters accurately by teacherId and myTeacherId', () => {
+    const { normalizeSubmission, filterSubmissions } = require('../exams-utils.js');
+    const s1 = normalizeSubmission('1', { teacherId: 'T-101', status: 'pending_teacher' });
+    const s2 = normalizeSubmission('2', { teacherId: 'T-102', status: 'pending_teacher' });
+    const s3 = normalizeSubmission('3', { teacherId: 'T-101', status: 'graded', grade: 17 });
+    const s4 = normalizeSubmission('4', { teacherId: '', status: 'pending_teacher' });
+
+    // Filter mine (T-101)
+    const mine = filterSubmissions([s1, s2, s3, s4], { filterTeacherId: 'mine', myTeacherId: 'T-101' });
+    assert.equal(mine.length, 3); // s1, s3 match T-101, s4 has no specific teacher
+    assert.equal(mine.some(x => x.id === '2'), false);
+
+    // Filter specific teacher (T-102)
+    const t102Only = filterSubmissions([s1, s2, s3, s4], { filterTeacherId: 'T-102' });
+    assert.equal(t102Only.length, 1);
+    assert.equal(t102Only[0].id, '2');
+});
+
+test('normalizeAiGradingResult sanitizes mistakes list and visual annotations', () => {
+    const { normalizeAiGradingResult } = require('../exams-utils.js');
+    const parsed = normalizeAiGradingResult({
+        grade: '16.5',
+        summary: 'إجابة جيدة مع خطأ طفيف في الحساب',
+        mistakes: [
+            { itemNumber: 1, title: 'إشارة سالبة مفقودة', mistake: 'نسي الطالب إشارة الناقص', correction: 'الناتج الصحيح هو -5', penalty: 1.5, box_2d: [100, 200, 300, 400] }
+        ],
+        annotations: [
+            { type: 'wrong', label: '❌ -1.5', comment: 'انتبه للإشارة', box_2d: [100, 200, 300, 400] }
+        ]
+    });
+
+    assert.equal(parsed.grade, 16.5);
+    assert.equal(parsed.maxGrade, 20);
+    assert.equal(parsed.mistakes.length, 1);
+    assert.equal(parsed.mistakes[0].penalty, 1.5);
+    assert.deepEqual(parsed.mistakes[0].box_2d, [100, 200, 300, 400]);
+    assert.equal(parsed.annotations.length, 1);
+    assert.equal(parsed.annotations[0].type, 'wrong');
+});
+

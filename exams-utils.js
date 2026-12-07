@@ -56,6 +56,67 @@
         return [];
     }
 
+    const PRESET_TEACHERS = [
+        { id: 'T-101', name: 'أ. أمين', role: 'خوارزميات وجبر' },
+        { id: 'T-102', name: 'د. بلقاسم', role: 'رياضيات وتحليل' },
+        { id: 'T-103', name: 'أ. سارة', role: 'نظم وهندسة برمجيات' }
+    ];
+
+    function normalizeTeacherId(raw) {
+        if (!raw) return '';
+        let s = String(raw).trim().toUpperCase();
+        if (/^\d{2,6}$/.test(s)) {
+            s = 'T-' + s;
+        } else if (!s.startsWith('T-') && !s.startsWith('PROF-')) {
+            s = 'T-' + s;
+        }
+        return s.replace(/[^A-Z0-9_-]/g, '').slice(0, 24);
+    }
+
+    function validateTeacherId(raw, isOptional = false) {
+        const cleaned = normalizeTeacherId(raw);
+        if (!cleaned) {
+            if (isOptional) return { valid: true, teacherId: '', name: 'بدون توجيه خاص (الكل)' };
+            return { valid: false, teacherId: '', error: 'يرجى إدخال أو اختيار معرّف الأستاذ (مثال: T-101)' };
+        }
+        if (cleaned.length < 3) {
+            return { valid: false, teacherId: cleaned, error: 'معرّف الأستاذ قصير جداً (مثال: T-101)' };
+        }
+        const preset = PRESET_TEACHERS.find(t => t.id === cleaned);
+        const name = preset ? `${preset.name} (${preset.role})` : `الأستاذ (${cleaned})`;
+        return { valid: true, teacherId: cleaned, name, preset: !!preset };
+    }
+
+    function resolveTeacherName(teacherId) {
+        if (!teacherId) return '';
+        const cleaned = normalizeTeacherId(teacherId);
+        const preset = PRESET_TEACHERS.find(t => t.id === cleaned);
+        return preset ? preset.name : `الأستاذ #${cleaned}`;
+    }
+
+    function extractMistakesList(raw) {
+        if (!raw) return [];
+        const arr = Array.isArray(raw) ? raw : (typeof raw === 'object' ? Object.values(raw) : []);
+        return arr.map((item, idx) => {
+            if (!item || typeof item !== 'object') return null;
+            const itemNumber = String(item.itemNumber || item.number || (idx + 1)).trim();
+            const title = String(item.title || item.name || ('خطأ #' + itemNumber)).trim();
+            const mistake = String(item.mistake || item.error || item.desc || '').trim();
+            const correction = String(item.correction || item.fix || item.correct || '').trim();
+            const penalty = Number(item.penalty != null ? item.penalty : (item.deduction != null ? item.deduction : 0)) || 0;
+            const box = Array.isArray(item.box_2d) ? item.box_2d : (Array.isArray(item.box) ? item.box : null);
+            return {
+                id: 'm_' + idx,
+                itemNumber,
+                title,
+                mistake,
+                correction,
+                penalty: Math.abs(penalty),
+                box_2d: box
+            };
+        }).filter(Boolean);
+    }
+
     function normalizeSubmission(rawId, data) {
         const d = (data && typeof data === 'object') ? data : {};
         const id = String(rawId || d.id || '').trim();
@@ -75,6 +136,10 @@
         const studentUid = String(d.studentUid || d.uid || '').trim();
         const studentName = String(d.studentName || d.name || ('طالب #' + studentId)).trim() || 'طالب';
 
+        // Teacher routing
+        const teacherId = normalizeTeacherId(d.teacherId || d.targetTeacherId || '');
+        const teacherName = String(d.teacherName || resolveTeacherName(teacherId)).trim();
+
         const images = extractImageUrls(d.images || d.shots);
         const submittedAt = Number(d.submittedAt || d.timestamp || d.createdAt || 0);
 
@@ -88,6 +153,11 @@
 
         const teacherFeedback = String(d.teacherFeedback || d.feedback || '').trim();
         const gradedAt = d.gradedAt ? Number(d.gradedAt) : (status === 'graded' ? (submittedAt || Date.now()) : null);
+
+        // AI Mistakes breakdown & annotated paper image
+        const mistakes = extractMistakesList(d.mistakes);
+        const annotatedImageUrl = String(d.annotatedImageUrl || d.correctedImageUrl || '').trim();
+        const annotations = Array.isArray(d.annotations) ? d.annotations : [];
 
         return {
             id,
@@ -104,21 +174,40 @@
             studentId,
             studentUid,
             studentName,
+            teacherId,
+            teacherName,
             images,
             submittedAt,
             status,
             grade,
             teacherFeedback,
-            gradedAt
+            gradedAt,
+            mistakes,
+            annotatedImageUrl,
+            annotations
         };
     }
 
     function filterSubmissions(submissionsList, opts) {
         const list = Array.isArray(submissionsList) ? submissionsList : [];
-        const { filterMode, currentYear, currentMajor, currentSubject } = opts || {};
+        const { filterMode, currentYear, currentMajor, currentSubject, filterTeacherId, myTeacherId } = opts || {};
 
         return list.filter(sub => {
             if (!sub) return false;
+
+            // Teacher ID routing filter
+            if (filterTeacherId === 'mine') {
+                const targetTeacher = normalizeTeacherId(myTeacherId);
+                if (targetTeacher && sub.teacherId && sub.teacherId !== targetTeacher) {
+                    return false;
+                }
+            } else if (filterTeacherId && filterTeacherId !== 'all') {
+                const targetTeacher = normalizeTeacherId(filterTeacherId);
+                if (sub.teacherId !== targetTeacher) {
+                    return false;
+                }
+            }
+
             if (filterMode === 'all_pending') {
                 return sub.status === 'pending_teacher' || sub.grade === null;
             }
@@ -150,16 +239,61 @@
         return { valid: true, grade: rounded };
     }
 
+    function normalizeAiGradingResult(raw) {
+        let obj = raw;
+        if (typeof raw === 'string') {
+            try {
+                const cleaned = raw.replace(/^```json\s*/i, '').replace(/```\s*$/, '').trim();
+                obj = JSON.parse(cleaned);
+            } catch (_) {
+                obj = {};
+            }
+        }
+        if (!obj || typeof obj !== 'object') obj = {};
+
+        let grade = (obj.grade !== undefined && obj.grade !== null) ? Number(obj.grade) : null;
+        if (grade === null || isNaN(grade)) {
+            grade = 15; // default fallback if unparseable
+        }
+        grade = Math.max(0, Math.min(20, Math.round(grade * 10) / 10));
+
+        const summary = String(obj.summary || obj.feedback || obj.overallFeedback || 'تم فحص الورقة وتحديد الملاحظات.').trim();
+        const mistakes = extractMistakesList(obj.mistakes || obj.errors);
+        const annotations = Array.isArray(obj.annotations) ? obj.annotations.map(a => {
+            if (!a || typeof a !== 'object') return null;
+            return {
+                type: String(a.type || 'wrong').toLowerCase(),
+                label: String(a.label || a.title || 'ملاحظة').trim(),
+                comment: String(a.comment || a.note || '').trim(),
+                box_2d: Array.isArray(a.box_2d) ? a.box_2d : (Array.isArray(a.box) ? a.box : null)
+            };
+        }).filter(Boolean) : [];
+
+        return {
+            grade,
+            maxGrade: 20,
+            summary,
+            mistakes,
+            annotations
+        };
+    }
+
     return {
         SPECS,
         SUBJECTS,
         YEARS,
+        PRESET_TEACHERS,
         resolveYearLabel,
         resolveMajorLabel,
         resolveSubjectLabel,
         extractImageUrls,
+        normalizeTeacherId,
+        validateTeacherId,
+        resolveTeacherName,
+        extractMistakesList,
         normalizeSubmission,
         filterSubmissions,
-        validateGrade
+        validateGrade,
+        normalizeAiGradingResult
     };
 }));

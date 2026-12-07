@@ -60,7 +60,10 @@
     let attempted = {};     // exId -> result object
     let submissions = {};   // subId -> normalized submission object
     let studentSubmissions = {}; // subId -> normalized submission object for current student
-    let tchFilterMode = 'all_pending'; // 'all_pending' | 'current_subject' | 'graded' | 'all'
+    let tchFilterMode = 'mine'; // 'mine' | 'all_pending' | 'current_subject' | 'graded' | 'all'
+    let myTeacherId = localStorage.getItem('ssp_active_teacher_id') || 'T-101';
+    let tchDirectPhoto = null;
+    let tchDirectPhotoData = null;
     let transcript = '';
     let pendingEx = null;
     let shareImgs = { statement: [], solution: [] };
@@ -359,6 +362,90 @@
         renderTranscript();
     }
 
+    function getTargetTeacherSelection() {
+        const utils = U();
+        const sel = $('exTargetTeacherSelect');
+        const customInput = $('exCustomTeacherIdInput');
+        const picked = sel ? sel.value : '';
+        let rawId = picked;
+        if (picked === 'custom') {
+            rawId = customInput ? customInput.value : '';
+        }
+        if (utils) {
+            const v = utils.validateTeacherId(rawId, true);
+            const teacherName = utils.resolveTeacherName(v.teacherId);
+            return { teacherId: v.teacherId, teacherName, valid: v.valid, error: v.error, name: v.name };
+        }
+        const teacherId = String(rawId || '').trim().toUpperCase();
+        return { teacherId, teacherName: teacherId ? `الأستاذ #${teacherId}` : '', valid: true };
+    }
+
+    window.onExTeacherSelectChanged = function () {
+        const sel = $('exTargetTeacherSelect');
+        const customInput = $('exCustomTeacherIdInput');
+        const badge = $('exTargetTeacherBadge');
+        if (!sel) return;
+        const isCustom = sel.value === 'custom';
+        if (customInput) {
+            customInput.classList.toggle('hidden', !isCustom);
+            if (isCustom) customInput.focus();
+        }
+        updateTeacherTargetBadge();
+    };
+
+    window.onExCustomTeacherIdInput = function () {
+        updateTeacherTargetBadge();
+    };
+
+    function updateTeacherTargetBadge() {
+        const badge = $('exTargetTeacherBadge');
+        if (!badge) return;
+        const target = getTargetTeacherSelection();
+        if (!target.teacherId) {
+            badge.className = 'ex-teacher-badge-ok';
+            badge.textContent = '🌐 عام (متاح لجميع الأساتذة)';
+        } else if (target.valid) {
+            badge.className = 'ex-teacher-badge-ok';
+            badge.textContent = `👑 موجه إلى: ${target.teacherName || target.teacherId} ✅`;
+        } else {
+            badge.className = 'ex-teacher-badge-warn';
+            badge.textContent = `⚠️ ${target.error || 'معرّف غير صالح'}`;
+        }
+    }
+
+    window.setMyTeacherId = function (id) {
+        const utils = U();
+        const cleaned = utils ? utils.normalizeTeacherId(id) : String(id || '').trim().toUpperCase();
+        if (!cleaned) return;
+        myTeacherId = cleaned;
+        try { localStorage.setItem('ssp_active_teacher_id', cleaned); } catch (_) {}
+        updateTeacherProfileBar();
+        renderTeacher();
+        if (typeof showToast === 'function') {
+            const name = utils ? utils.resolveTeacherName(cleaned) : cleaned;
+            showToast(`تم تعيين معرّفك كأستاذ: ${name} (${cleaned}) ✅`);
+        }
+    };
+
+    window.promptCustomTeacherId = function () {
+        const currentId = myTeacherId || 'T-101';
+        const entered = prompt('أدخل معرّف الأستاذ الخاص بك (مثال: T-205 أو PROF-KARIM):', currentId);
+        if (entered != null) {
+            setMyTeacherId(entered);
+        }
+    };
+
+    function updateTeacherProfileBar() {
+        const idBadge = $('tchActiveIdBadge');
+        const nameLabel = $('tchActiveNameLabel');
+        const utils = U();
+        if (idBadge) idBadge.textContent = myTeacherId || 'T-101';
+        if (nameLabel) {
+            const name = utils ? utils.resolveTeacherName(myTeacherId) : '';
+            nameLabel.textContent = name ? `(${name})` : '';
+        }
+    }
+
     // Save and submit student photo solution directly to teacher queue
     window.exSubmitDirectToTeacher = async function () {
         const d = db();
@@ -376,6 +463,9 @@
         const curUser = window.currentUser || {};
         const studentName = String(curUser.username || $('navUsername')?.textContent || 'طالب').trim();
         const studentId = String(curUser.id || localStorage.getItem('ssp_ff_player_id') || '1001');
+
+        // Teacher Routing Target
+        const targetTeacher = getTargetTeacherSelection();
 
         const imgList = shots.map(s => safeImgUrl(s.serverUrl || s.url) || (s.mime && s.data ? 'data:' + s.mime + ';base64,' + s.data : '')).filter(Boolean);
 
@@ -395,20 +485,31 @@
             studentId,
             studentUid: u,
             studentName: studentName || 'طالب',
+            teacherId: targetTeacher.teacherId || '',
+            teacherName: targetTeacher.teacherName || '',
             images: imgList,
             submittedAt: ts(),
             status: 'pending_teacher',
             grade: null,
             teacherFeedback: '',
-            gradedAt: null
+            gradedAt: null,
+            mistakes: [],
+            annotatedImageUrl: '',
+            annotations: []
         };
 
         try {
-            await Promise.allSettled([
+            const writes = [
                 d.ref('submissions/' + subKey).set(subRecord),
                 d.ref('studentSubmissions/' + u + '/' + subKey).set(subRecord),
                 d.ref('examSubmissions/' + subKey).set(subRecord)
-            ]);
+            ];
+
+            if (targetTeacher.teacherId) {
+                writes.push(d.ref('teacherSubmissions/' + targetTeacher.teacherId + '/' + subKey).set(subRecord));
+            }
+
+            await Promise.allSettled(writes);
 
             // Save to local cache as well
             studentSubmissions[subKey] = subRecord;
@@ -420,8 +521,11 @@
             renderTranscript();
             if ($('exTypedStatement')) $('exTypedStatement').value = '';
 
-            msg('تم إرسال ورقة الحل مباشرة إلى الأستاذ بنجاح ✅');
-            if (typeof showToast === 'function') showToast('تم إرسال ورقة الحل إلى الأستاذ بنجاح ✅');
+            const confirmMsg = targetTeacher.teacherId
+                ? `تم إرسال ورقة الحل إلى ${targetTeacher.teacherName || targetTeacher.teacherId} بنجاح ✅`
+                : 'تم إرسال ورقة الحل مباشرة إلى الأستاذ بنجاح ✅';
+            msg(confirmMsg);
+            if (typeof showToast === 'function') showToast(confirmMsg);
 
             // Switch to student history tab to see status
             exSetView('history');

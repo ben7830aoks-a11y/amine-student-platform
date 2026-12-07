@@ -104,6 +104,149 @@ app.post('/api/ai-proxy', async (req, res) => {
   }
 });
 
+// Dedicated AI exam & test paper grading with error breakdown and visual coordinates
+app.post('/api/ai-grade-paper', async (req, res) => {
+  const ai = getAiClient();
+  if (!ai) {
+    return res.status(503).json({ error: 'GEMINI_API_KEY غير مضبوط على الخادم' });
+  }
+
+  const rawImages = Array.isArray(req.body && req.body.images)
+    ? req.body.images
+    : (req.body && req.body.image ? [req.body.image] : []);
+
+  const imageParts = [];
+  for (const it of rawImages) {
+    if (!it) continue;
+    let mime = '';
+    let data = '';
+
+    if (typeof it === 'string' && it.startsWith('data:image/')) {
+      const match = it.match(/^data:([^;]+);base64,(.+)$/);
+      if (match) {
+        mime = match[1];
+        data = match[2];
+      }
+    } else if (typeof it === 'object' && it.mime && it.data) {
+      mime = String(it.mime).toLowerCase().split(';')[0].trim();
+      data = String(it.data).replace(/^data:[^;]+;base64,/, '').trim();
+    } else if (typeof it === 'string' && (it.startsWith('/api/images/') || it.startsWith('/api/chat-images/'))) {
+      const imgId = path.basename(it);
+      const stored = readStoredImage(imgId);
+      if (stored && stored.buffer) {
+        mime = stored.mime;
+        data = stored.buffer.toString('base64');
+      }
+    }
+
+    if (mime && data && /^image\/(png|jpeg|jpg|webp)$/i.test(mime)) {
+      imageParts.push({
+        inlineData: {
+          mimeType: mime === 'image/jpg' ? 'image/jpeg' : mime,
+          data
+        }
+      });
+    }
+  }
+
+  if (imageParts.length === 0) {
+    return res.status(400).json({ error: 'يرجى تقديم صورة ورقة الامتحان بصيغة صحيحة (JPG, PNG, WEBP)' });
+  }
+
+  const exerciseTitle = String((req.body && req.body.exerciseTitle) || 'امتحان / تمرين جامعي').slice(0, 150).trim();
+  const exercisePrompt = String((req.body && req.body.exercisePrompt) || '').slice(0, 2000).trim();
+  const referenceSolution = String((req.body && req.body.referenceSolution) || '').slice(0, 2000).trim();
+  const studentName = String((req.body && req.body.studentName) || 'طالب').slice(0, 50).trim();
+  const teacherId = String((req.body && req.body.teacherId) || '').slice(0, 30).trim();
+
+  const promptText = `أنت أستاذ أكاديمي خبير ومصحح دقيق لأوراق الامتحانات والتمارين الجامعية في الجزائر.
+مهمتك: فحص صورة ورقة إجابة الطالب المرفقة بخط اليد وتحليل كل خطوة وحساب بدقة متناهية، ثم تقييمها من 20 درجة، وتحديد الأخطاء ونقاط القوة مع إحداثيات كل موضع على الورقة.
+
+بيانات الامتحان/التمرين:
+- عنوان التمرين: ${exerciseTitle}
+${exercisePrompt ? '- نص التمرين المطلوب: ' + exercisePrompt : ''}
+${referenceSolution ? '- الحل المرجعي للأستاذ: ' + referenceSolution : ''}
+- اسم الطالب: ${studentName}
+${teacherId ? '- معرّف الأستاذ المصحح: ' + teacherId : ''}
+
+المطلوب: أخرج كائن JSON بالصيغة التالية تماماً دون أي نص إضافي:
+{
+  "grade": 15.5,
+  "maxGrade": 20,
+  "summary": "ملاحظات وتوجيهات عامة وشاملة للطالب تبين مستواه العام أين أجاد وأين قصر.",
+  "mistakes": [
+    {
+      "itemNumber": "1",
+      "title": "عنوان موجز للخطأ (مثال: خطأ في إشارة النقل أو قانون غير مكتمل)",
+      "mistake": "شرح دقيق لما كتبه الطالب في الورقة ولماذا يعتبر خاطئاً",
+      "correction": "الصيغة والخطوة الرياضية أو المنطقية الصحيحة الواجب كتابتها",
+      "penalty": 1.5,
+      "box_2d": [ymin, xmin, ymax, xmax]
+    }
+  ],
+  "annotations": [
+    {
+      "type": "wrong",
+      "label": "❌ خطأ في الإشارة (-1.5)",
+      "comment": "خطوة خاطئة",
+      "box_2d": [ymin, xmin, ymax, xmax]
+    },
+    {
+      "type": "check",
+      "label": "✅ تبسيط صحيح",
+      "comment": "صحيح",
+      "box_2d": [ymin, xmin, ymax, xmax]
+    }
+  ]
+}
+
+قواعد مهمة جداً:
+1. box_2d عبارة عن [ymin, xmin, ymax, xmax] بأعداد صحيحة مقيسة من 0 إلى 1000 تمثل موقع الخطوة أو الخطأ على ورقة الطالب.
+2. قيّم بإنصاف ومنهجية أكاديمية واضحة من 20 (يمكن أن تحوي فواصل مثل 14.5، 17.25، 18.75).
+3. إذا كان الحل ممتازاً وبدون أي أخطاء، امنح 20 واجعل mistakes فارغة وضع إشارات صح في annotations.
+4. أجب بكائن JSON صالح ومباشر.`;
+
+  const contents = [
+    {
+      role: 'user',
+      parts: [
+        ...imageParts,
+        { text: promptText }
+      ]
+    }
+  ];
+
+  const model = process.env.AI_MODEL || 'gemini-4-hydrogen';
+  try {
+    const response = await ai.models.generateContent({
+      model,
+      contents,
+      config: {
+        responseMimeType: 'application/json'
+      }
+    });
+
+    const rawOutput = String(response.text || '').trim();
+    let parsed = {};
+    try {
+      parsed = JSON.parse(rawOutput);
+    } catch (_) {
+      const match = rawOutput.match(/\{[\s\S]*\}/);
+      if (match) {
+        parsed = JSON.parse(match[0]);
+      }
+    }
+
+    const { normalizeAiGradingResult } = require('./exams-utils.js');
+    const result = normalizeAiGradingResult(parsed);
+    return res.json({ ok: true, ...result });
+  } catch (err) {
+    console.error('[ai-grade-paper]', err && err.message ? err.message : err);
+    const formatted = formatAiError(err);
+    return res.status(formatted.status).json({ error: formatted.error });
+  }
+});
+
 /* ---------- Bounded in-memory voice notes store ---------- */
 const ALLOWED_AUDIO_MIMES = new Set([
   'audio/webm',

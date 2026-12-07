@@ -1489,6 +1489,26 @@
                             <label class="ex-label">اختر التمرين</label>
                             <select id="exPickEx" class="ex-select"></select>
                             <textarea id="exTypedStatement" class="ex-input" rows="3" placeholder="أو اكتب نص التمرين هنا إن لم يكن في القائمة"></textarea>
+
+                            <!-- توجيه الحل إلى أستاذ محدد -->
+                            <div class="ex-teacher-select-box">
+                                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
+                                    <label class="ex-label" style="margin:0; font-weight:700;">👑 توجيه الحل إلى أستاذ (Teacher ID):</label>
+                                    <span id="exTargetTeacherBadge" class="ex-teacher-badge-ok">🌐 عام (متاح لجميع الأساتذة)</span>
+                                </div>
+                                <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:8px;">
+                                    <select id="exTargetTeacherSelect" class="ex-select" style="flex:1 1 180px; margin:0;" onchange="onExTeacherSelectChanged()">
+                                        <option value="">🌐 عام (متاح لأي أستاذ متاح)</option>
+                                        <option value="T-101">أ. أمين (T-101 - خوارزميات وجبر)</option>
+                                        <option value="T-102">د. بلقاسم (T-102 - رياضيات وتحليل)</option>
+                                        <option value="T-103">أ. سارة (T-103 - نظم وهندسة برمجيات)</option>
+                                        <option value="custom">✏️ إدخال معرّف أستاذ آخر...</option>
+                                    </select>
+                                    <input type="text" id="exCustomTeacherIdInput" class="ex-input hidden" placeholder="مثال: T-205" style="width:130px; margin:0; text-transform:uppercase;" oninput="onExCustomTeacherIdInput()">
+                                </div>
+                                <div id="exTeacherFeedbackHint" style="font-size:12px; color:var(--c-muted); margin-top:6px;">سيصل حلّك مباشرة إلى صندوق الأستاذ المحدد ليقوم بتصحيحه وإرجاع ملاحظات الأخطاء والورقة المؤشرة.</div>
+                            </div>
+
                             <label class="ex-pick">📷 اختر صور حلّك المكتوب بخط اليد أو التقطها
                                 <input type="file" accept="image/*" capture="environment" multiple hidden onchange="exAddPhotos(this.files); this.value=''">
                             </label>
@@ -1510,12 +1530,55 @@
 
                     <div id="exViewTeacher" class="hidden">
                         <div class="ex-panel">
-                            <h3 style="margin:0 0 10px; color:#2563eb;">👑 لوحة تحكم الأستاذ (تصحيح ومراجعة الحلول)</h3>
-                            <p style="font-size:13px; color:var(--c-muted); margin-bottom:12px;">راجع حلول الطلاب المرسلة، امنح الدرجات، واكتب التعليقات لتصل مباشرة إلى سجل الطالب وإشعاراته.</p>
+                            <!-- شريط هوية الأستاذ ومعرّف العمليات -->
+                            <div class="ex-teacher-profile-bar" id="exTeacherProfileBar">
+                                <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                                    <span style="font-size:18px;">👑</span>
+                                    <div>
+                                        <div style="font-size:13px; font-weight:800; color:#1d4ed8;">لوحة تحكم وتصحيح الأستاذ</div>
+                                        <div style="font-size:12px; color:var(--c-muted);">المعرّف النشط: <strong id="tchActiveIdBadge" style="color:#0f172a; background:#e2e8f0; padding:1px 6px; border-radius:6px;">T-101</strong> <span id="tchActiveNameLabel" style="color:#2563eb;">(أ. أمين)</span></div>
+                                    </div>
+                                </div>
+                                <div class="ex-teacher-pills">
+                                    <button type="button" class="ex-sub-pill" onclick="setMyTeacherId('T-101')">أ. أمين (T-101)</button>
+                                    <button type="button" class="ex-sub-pill" onclick="setMyTeacherId('T-102')">د. بلقاسم (T-102)</button>
+                                    <button type="button" class="ex-sub-pill" onclick="setMyTeacherId('T-103')">أ. سارة (T-103)</button>
+                                    <button type="button" class="ex-sub-pill" onclick="promptCustomTeacherId()">✏️ تغيير المعرّف...</button>
+                                </div>
+                            </div>
+
+                            <!-- بطاقة تصحيح ورقة امتحان جديدة فوراً بالذكاء الاصطناعي مع التأشير -->
+                            <details class="ex-teacher-direct-box" id="tchDirectAiBox">
+                                <summary style="font-weight:800; color:#2563eb; cursor:pointer; font-size:14px; display:flex; align-items:center; gap:8px;">
+                                    <span>📷 تصحيح ورقة امتحان مباشرة بالذكاء الاصطناعي والتأشير الآلي (انقر لفتح النموذج)</span>
+                                </summary>
+                                <p style="font-size:12.5px; color:var(--c-muted); margin:8px 0 12px;">ارفع أو التقط صورة ورقة إجابة الطالب؛ سيقوم الذكاء الاصطناعي بتحليل الخطوات واكتشاف الأخطاء، وإخراج قائمة تفصيلية بالأخطاء ونسخة مؤشرة بختم الأستاذ وعلامات التصحيح.</p>
+                                
+                                <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:10px; margin-bottom:10px;">
+                                    <div>
+                                        <label class="ex-label">اسم الطالب:</label>
+                                        <input type="text" id="tchDirectStudentName" class="ex-input" placeholder="مثال: أمين بن علي" style="margin:0;">
+                                    </div>
+                                    <div>
+                                        <label class="ex-label">عنوان الامتحان / التمرين:</label>
+                                        <input type="text" id="tchDirectExamTitle" class="ex-input" placeholder="مثال: فرض محروس - جبر خطي" style="margin:0;">
+                                    </div>
+                                </div>
+                                
+                                <label class="ex-pick" style="margin-top:4px;">📷 التقاط أو اختيار ورقة الامتحان المراد تصحيحها
+                                    <input type="file" id="tchDirectPhotoInput" accept="image/*" capture="environment" hidden onchange="onTchDirectPhotoPicked(this.files); this.value=''">
+                                </label>
+                                <div id="tchDirectPhotoPreview" style="margin-top:8px;"></div>
+
+                                <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:10px;">
+                                    <button type="button" id="tchDirectAiSubmitBtn" class="vc-btn vc-btn-ok" onclick="submitTchDirectAiGrading()" disabled style="padding:10px 18px; font-weight:800; font-size:13px;">🚀 فحص وتصحيح الورقة بالذكاء الاصطناعي</button>
+                                </div>
+                            </details>
                             
-                            <div class="ex-sub-filter-row">
-                                <button type="button" class="ex-sub-pill active" id="tchFilterPendingBtn" onclick="exTeacherSetFilter('all_pending')">⏳ بانتظار التصحيح (الكل)</button>
-                                <button type="button" class="ex-sub-pill" id="tchFilterCurrentBtn" onclick="exTeacherSetFilter('current_subject')">🎯 حسب المادة الحالية</button>
+                            <div class="ex-sub-filter-row" style="margin-top:14px;">
+                                <button type="button" class="ex-sub-pill active" id="tchFilterMineBtn" onclick="exTeacherSetFilter('mine')">👑 أوراقي (الموجهة لي)</button>
+                                <button type="button" class="ex-sub-pill" id="tchFilterPendingBtn" onclick="exTeacherSetFilter('all_pending')">⏳ بانتظار التصحيح</button>
+                                <button type="button" class="ex-sub-pill" id="tchFilterCurrentBtn" onclick="exTeacherSetFilter('current_subject')">🎯 حسب المادة</button>
                                 <button type="button" class="ex-sub-pill" id="tchFilterGradedBtn" onclick="exTeacherSetFilter('graded')">✅ المصححة</button>
                                 <button type="button" class="ex-sub-pill" id="tchFilterAllBtn" onclick="exTeacherSetFilter('all')">📋 كل الأوراق</button>
                                 <span id="tchSubCountBadge" style="margin-inline-start:auto; font-size:12px; font-weight:700; color:var(--c-accent);"></span>
@@ -2298,6 +2361,7 @@
     <script src="nav-tabs.js"></script>
     <script src="notes-sync.js"></script>
     <script src="exams-utils.js"></script>
+    <script src="exams-canvas.js"></script>
     <script src="exams.js"></script>
     <script src="presence.js"></script>
     <script src="nav-hub.js"></script>
