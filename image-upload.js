@@ -225,15 +225,63 @@
         }
     }
 
+    function resolveVideoUrl(idOrPath) {
+        const raw = String(idOrPath || '').trim();
+        if (!raw) return '';
+        if (/^vid_[a-zA-Z0-9_-]{8,40}$/.test(raw)) {
+            return apiUrl('/api/videos/' + raw);
+        }
+        if (raw.startsWith('/api/')) {
+            return apiUrl(raw);
+        }
+        return raw;
+    }
+
+    async function uploadVideoBlob(blob, opts) {
+        const options = opts || {};
+        if (!blob || typeof blob.size !== 'number' || blob.size <= 0) {
+            throw new Error('ملف الفيديو فارغ أو غير صالح');
+        }
+        if (isStaticHostWithoutBackend()) {
+            throw new Error('لا يوجد خادم وسائط متصل لرفع الفيديو سحابياً');
+        }
+        const rawMime = String(blob.type || 'video/webm').toLowerCase().split(';')[0].trim();
+        const mime = (rawMime === 'video/mp4' || rawMime === 'video/ogg' || rawMime === 'video/webm')
+            ? rawMime
+            : 'video/webm';
+        const scope = encodeURIComponent(String(options.scope || 'projects').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32) || 'projects');
+        const res = await fetch(apiUrl('/api/videos?scope=' + scope), {
+            method: 'POST',
+            headers: { 'Content-Type': mime },
+            body: blob
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.id) {
+            throw new Error(data.error || 'تعذر رفع الفيديو إلى الخادم');
+        }
+        const relUrl = data.url || ('/api/videos/' + data.id);
+        return {
+            ok: true,
+            id: data.id,
+            url: relUrl,
+            fullUrl: apiUrl(relUrl),
+            mime: data.mime || mime,
+            size: data.size || blob.size,
+            fromServer: true
+        };
+    }
+
     window.ImageServer = {
         getBackendUrl,
         setBackendUrl,
         isStaticHostWithoutBackend,
         apiUrl,
         resolveUrl,
+        resolveVideoUrl,
         compressImage,
         uploadBase64,
         uploadFile,
+        uploadVideoBlob,
         checkHealth
     };
 })();

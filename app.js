@@ -818,6 +818,7 @@ function insertMathFormulaBlock() {
             const publishProjectBtn = document.getElementById('i2vPublishProjectBtn');
 
             if (!fileInput || !canvas) return;
+            if (window.__img2vidStudioReady) return;
 
             let userSlides = [];
             let isRunning = false;
@@ -1224,6 +1225,36 @@ function insertMathFormulaBlock() {
             fileInput.addEventListener('change', (e) => {
                 addFiles(e.target?.files);
             });
+
+            const audioFileNameEl = document.getElementById('i2vAudioFileName');
+            const audioClearBtn = document.getElementById('i2vAudioClearBtn');
+
+            function syncAudioPickerLabel() {
+                const file = audioInput && audioInput.files && audioInput.files[0];
+                const text = (window.Img2VidUtils && typeof window.Img2VidUtils.formatAudioSelectionLabel === 'function')
+                    ? window.Img2VidUtils.formatAudioSelectionLabel(file ? file.name : '')
+                    : (file ? file.name : 'لم يتم اختيار ملف صوتي');
+                if (audioFileNameEl) {
+                    audioFileNameEl.textContent = text;
+                    audioFileNameEl.classList.toggle('has-file', Boolean(file));
+                }
+                if (audioClearBtn) {
+                    audioClearBtn.classList.toggle('hidden', !file);
+                }
+            }
+
+            if (audioInput && !audioInput.__i2vAudioUiBound) {
+                audioInput.__i2vAudioUiBound = true;
+                audioInput.addEventListener('change', syncAudioPickerLabel);
+            }
+            if (audioClearBtn && !audioClearBtn.__i2vAudioClearBound) {
+                audioClearBtn.__i2vAudioClearBound = true;
+                audioClearBtn.addEventListener('click', () => {
+                    if (audioInput) audioInput.value = '';
+                    syncAudioPickerLabel();
+                });
+            }
+            syncAudioPickerLabel();
 
             if (durationInput) {
                 durationInput.addEventListener('input', updateSummary);
@@ -3311,10 +3342,49 @@ ${sciCtx}`;
             return "";
         }
 
-        function parseSharedProjectMeta(rawContent) {
+        function resolveProjectVideoUrl(idOrPath) {
+            if (window.ImageServer && typeof window.ImageServer.resolveVideoUrl === "function") {
+                return window.ImageServer.resolveVideoUrl(idOrPath);
+            }
+            const str = String(idOrPath || "").trim();
+            if (/^vid_[a-zA-Z0-9_-]{8,40}$/.test(str)) {
+                return resolveProjectApiUrl("/api/videos/" + str);
+            }
+            return resolveProjectApiUrl(str);
+        }
+
+        function normalizeProjectVideo(rawVideo, allowDataUrl) {
+            if (!rawVideo) return null;
+            if (window.ShareProjectUtils && typeof window.ShareProjectUtils.normalizeShareVideoMeta === "function") {
+                return window.ShareProjectUtils.normalizeShareVideoMeta(rawVideo, {
+                    allowDataUrl: Boolean(allowDataUrl),
+                    resolveById: resolveProjectVideoUrl
+                });
+            }
+            if (typeof rawVideo === "object") {
+                const vid = String(rawVideo.id || rawVideo.videoId || "").trim();
+                const mime = String(rawVideo.mime || rawVideo.videoMime || "video/webm").toLowerCase().split(";")[0].trim();
+                if (/^vid_[a-zA-Z0-9_-]{8,40}$/.test(vid)) {
+                    return { kind: "id", id: vid, src: resolveProjectVideoUrl(vid), mime: mime || "video/webm" };
+                }
+                const rawUrl = String(rawVideo.src || rawVideo.url || rawVideo.videoUrl || "").trim();
+                if (/^blob:/i.test(rawUrl)) return null;
+                if (/^\/api\/videos\/[a-zA-Z0-9_-]{8,40}$/.test(rawUrl)) {
+                    return { kind: "url", id: "", src: resolveProjectVideoUrl(rawUrl), mime: mime || "video/webm" };
+                }
+                const safeHttps = sanitizeHttpsUrl(rawUrl);
+                if (safeHttps) return { kind: "url", id: "", src: safeHttps, mime: mime || "video/webm" };
+            }
+            return null;
+        }
+
+        function parseSharedProjectMeta(rawContent, proj) {
             const images = [];
             const tags = [];
             let link = "";
+            let inlineVideoId = "";
+            let inlineVideoUrl = "";
+            let inlineVideoMime = "";
             const lines = String(rawContent || "").split(/\r?\n/);
             const cleanLines = [];
 
@@ -3333,6 +3403,21 @@ ${sciCtx}`;
                 if (imgUrlMatch) {
                     const safeUrl = sanitizeHttpsUrl(imgUrlMatch[1]);
                     if (safeUrl) images.push({ kind: "url", src: safeUrl });
+                    return;
+                }
+                const vidIdMatch = trimmed.match(/^\[pvideo:(vid_[a-zA-Z0-9_-]{8,40})\]$/);
+                if (vidIdMatch) {
+                    inlineVideoId = vidIdMatch[1];
+                    return;
+                }
+                const vidUrlMatch = trimmed.match(/^\[pvideourl:([^\s\]]+)\]$/);
+                if (vidUrlMatch) {
+                    inlineVideoUrl = vidUrlMatch[1];
+                    return;
+                }
+                const vidMimeMatch = trimmed.match(/^\[pvideomime:(video\/[a-z0-9.+-]+)\]$/i);
+                if (vidMimeMatch) {
+                    inlineVideoMime = vidMimeMatch[1].toLowerCase();
                     return;
                 }
                 const tagsMatch = trimmed.match(/^\[ptags:([^\]\n]+)\]$/);
@@ -3354,11 +3439,45 @@ ${sciCtx}`;
                 cleanLines.push(line);
             });
 
+            if (proj && Array.isArray(proj.images) && !images.length) {
+                proj.images.slice(0, 4).forEach((item) => {
+                    if (!item) return;
+                    if (item.kind === "id" && /^[a-zA-Z0-9_-]{8,40}$/.test(String(item.id || ""))) {
+                        const imgSrc = (window.ImageServer && typeof window.ImageServer.resolveUrl === "function")
+                            ? window.ImageServer.resolveUrl(item.id)
+                            : resolveProjectApiUrl("/api/images/" + item.id);
+                        images.push({ kind: "id", id: item.id, src: imgSrc });
+                    } else if (item.url || item.src) {
+                        const safe = sanitizeHttpsUrl(item.url || item.src);
+                        if (safe) images.push({ kind: "url", src: safe });
+                    }
+                });
+            }
+
+            if (proj && Array.isArray(proj.tags) && !tags.length) {
+                proj.tags.slice(0, 6).forEach((t) => {
+                    const s = String(t || "").trim().slice(0, 24);
+                    if (s && !tags.includes(s)) tags.push(s);
+                });
+            }
+
+            const pObj = proj || {};
+            const allowLocalData = Boolean(pObj.__localFallback);
+            const video = normalizeProjectVideo(
+                pObj.video || {
+                    id: pObj.videoId || inlineVideoId,
+                    url: pObj.videoUrl || inlineVideoUrl,
+                    mime: pObj.videoMime || inlineVideoMime
+                },
+                allowLocalData
+            );
+
             return {
                 cleanText: cleanLines.join("\n").trim(),
                 images: images.slice(0, 4),
                 tags,
-                link
+                link,
+                video
             };
         }
 
@@ -3375,6 +3494,23 @@ ${sciCtx}`;
                     if (safe) metaLines.push(`[pimgurl:${safe}]`);
                 }
             });
+
+            const videoCandidate = options.video || {
+                id: options.videoId,
+                url: options.videoUrl,
+                mime: options.videoMime
+            };
+            if (window.ShareProjectUtils && typeof window.ShareProjectUtils.buildVideoShareMetaLines === "function") {
+                const vLines = window.ShareProjectUtils.buildVideoShareMetaLines(videoCandidate);
+                vLines.forEach((ln) => metaLines.push(ln));
+            } else {
+                const normVid = normalizeProjectVideo(videoCandidate, false);
+                if (normVid) {
+                    if (normVid.kind === "id" && normVid.id) metaLines.push(`[pvideo:${normVid.id}]`);
+                    else if (normVid.src) metaLines.push(`[pvideourl:${normVid.src}]`);
+                    if (normVid.mime) metaLines.push(`[pvideomime:${normVid.mime}]`);
+                }
+            }
 
             const cleanTags = (window.ShareProjectUtils && typeof window.ShareProjectUtils.parseShareTags === "function")
                 ? window.ShareProjectUtils.parseShareTags(options.tags, 6)
@@ -3774,7 +3910,7 @@ ${sciCtx}`;
             const q = String(shareFilterState.search || "").trim().toLowerCase();
 
             const enriched = (projects || []).map((proj) => {
-                const meta = parseSharedProjectMeta(proj.content);
+                const meta = parseSharedProjectMeta(proj.content, proj);
                 const likesCount = Object.keys(proj.reactions?.likes || {}).length;
                 const dislikesCount = Object.keys(proj.reactions?.dislikes || {}).length;
                 const commentsCount = Object.keys(proj.comments || {}).length;
@@ -3785,7 +3921,7 @@ ${sciCtx}`;
                 if (shareFilterState.domain !== "all") {
                     if ((proj.domain || "أخرى") !== shareFilterState.domain) return false;
                 }
-                if (shareFilterState.hasImages && meta.images.length === 0) return false;
+                if (shareFilterState.hasImages && meta.images.length === 0 && !meta.video) return false;
                 if (shareFilterState.onlyMine) {
                     const pUid = String(proj.authorId || "");
                     const pSid = String(proj.authorStudentId || "").replace(/^#/, "");
@@ -3852,8 +3988,9 @@ ${sciCtx}`;
                 } else if (hasActiveFilter) {
                     summaryEl.textContent = `عرض ${filteredItems.length} من أصل ${projects.length} مشروع`;
                 } else {
-                    const withImgs = projects.filter((p) => parseSharedProjectMeta(p.content).images.length > 0).length;
-                    summaryEl.textContent = `إجمالي المشاريع: ${projects.length}${withImgs ? ` • مشاريع بالصور: ${withImgs}` : ""}`;
+                    const withImgs = projects.filter((p) => parseSharedProjectMeta(p.content, p).images.length > 0).length;
+                    const withVids = projects.filter((p) => Boolean(parseSharedProjectMeta(p.content, p).video)).length;
+                    summaryEl.textContent = `إجمالي المشاريع: ${projects.length}${withVids ? ` • مشاريع فيديو: ${withVids}` : ""}${withImgs ? ` • مشاريع بالصور: ${withImgs}` : ""}`;
                 }
             }
 
@@ -3918,7 +4055,14 @@ ${sciCtx}`;
                 const badgesWrap = document.createElement("div");
                 badgesWrap.className = "sp-card-badges";
 
-                if (meta.images.length) {
+                if (meta.video && meta.video.src) {
+                    const vidBadge = document.createElement("span");
+                    vidBadge.className = "sp-video-badge";
+                    vidBadge.textContent = "🎬 فيديو";
+                    badgesWrap.appendChild(vidBadge);
+                }
+
+                if (meta.images.length && !(meta.video && meta.images.length === 1)) {
                     const imgBadge = document.createElement("span");
                     imgBadge.className = "sp-img-count-badge";
                     imgBadge.textContent = `🖼️ ${meta.images.length}`;
@@ -3959,10 +4103,35 @@ ${sciCtx}`;
                     card.appendChild(tagsRow);
                 }
 
-                if (meta.images.length) {
+                if (meta.video && meta.video.src) {
+                    const videoWrap = document.createElement("div");
+                    videoWrap.className = "sp-video-wrap";
+                    const videoEl = document.createElement("video");
+                    videoEl.className = "sp-video-player";
+                    videoEl.controls = true;
+                    videoEl.playsInline = true;
+                    videoEl.setAttribute("playsinline", "");
+                    videoEl.preload = "metadata";
+                    videoEl.src = meta.video.src;
+                    if (meta.images[0] && meta.images[0].src) {
+                        videoEl.poster = meta.images[0].src;
+                    }
+                    videoEl.setAttribute("aria-label", proj.title || "فيديو المشروع");
+                    const fallbackNote = document.createElement("div");
+                    fallbackNote.className = "sp-video-error hidden";
+                    fallbackNote.textContent = "تعذر تشغيل ملف الفيديو حالياً.";
+                    videoEl.addEventListener("error", () => {
+                        fallbackNote.classList.remove("hidden");
+                    });
+                    videoWrap.append(videoEl, fallbackNote);
+                    card.appendChild(videoWrap);
+                }
+
+                const showGalleryImages = meta.video ? meta.images.slice(1) : meta.images;
+                if (showGalleryImages.length) {
                     const gallery = document.createElement("div");
-                    gallery.className = "sp-gallery " + (meta.images.length === 1 ? "sp-gallery-single" : "sp-gallery-grid");
-                    meta.images.forEach((imgObj, idx) => {
+                    gallery.className = "sp-gallery " + (showGalleryImages.length === 1 ? "sp-gallery-single" : "sp-gallery-grid");
+                    showGalleryImages.forEach((imgObj, idx) => {
                         const figure = document.createElement("div");
                         figure.className = "sp-gallery-item";
                         const imgEl = document.createElement("img");
@@ -4076,7 +4245,10 @@ ${sciCtx}`;
                 saveNoteBtn.className = "reaction-btn";
                 saveNoteBtn.textContent = "📝 لملاحظاتي";
                 saveNoteBtn.onclick = () => {
-                    const summary = `مشروع: ${proj.title || "بدون عنوان"} (${proj.domain || "عام"})\nبواسطة: ${proj.authorName || "طالب"}\n\n${meta.cleanText || ""}${meta.link ? "\nالرابط: " + meta.link : ""}`;
+                    const videoNotePart = (meta.video && meta.video.src && !/^data:/i.test(meta.video.src))
+                        ? ("\nرابط الفيديو: " + meta.video.src)
+                        : "";
+                    const summary = `مشروع: ${proj.title || "بدون عنوان"} (${proj.domain || "عام"})\nبواسطة: ${proj.authorName || "طالب"}\n\n${meta.cleanText || ""}${videoNotePart}${meta.link ? "\nالرابط: " + meta.link : ""}`;
                     if (typeof window.appendToActiveNote === "function") {
                         window.appendToActiveNote(summary, "تم حفظ المشروع في دفتر ملاحظاتك 📝");
                     } else {
@@ -4212,28 +4384,65 @@ ${sciCtx}`;
             });
         }
 
+        window.prependLocalFallbackProject = function prependLocalFallbackProject(localProj) {
+            if (!localProj) return;
+            const entry = {
+                id: String(localProj.id || Date.now()),
+                title: localProj.title || "مشروع",
+                domain: localProj.domain || "أخرى",
+                content: localProj.content || "",
+                images: localProj.images || [],
+                tags: localProj.tags || [],
+                mediaType: localProj.mediaType || (localProj.video ? "video" : "text"),
+                video: localProj.video || null,
+                videoId: localProj.videoId || "",
+                videoUrl: localProj.videoUrl || "",
+                videoMime: localProj.videoMime || "",
+                authorId: localProj.authorId || "",
+                authorStudentId: localProj.authorId || "",
+                authorName: localProj.author || "طالب",
+                createdAt: Date.now(),
+                __localFallback: true
+            };
+            latestPublicProjects = [entry, ...latestPublicProjects];
+            renderPublicProjectsFeed(latestPublicProjects);
+        };
+
         window.publishProjectToCloudFeed = async function publishProjectToCloudFeed(opts) {
             const o = opts || {};
             const title = String(o.title || "").trim().slice(0, 120);
             const domain = String(o.domain || "أخرى").trim().slice(0, 50);
+            const normalizedVideo = normalizeProjectVideo(
+                o.video || { id: o.videoId, url: o.videoUrl, mime: o.videoMime },
+                false
+            );
             const encodedContent = encodeSharedProjectContent(o.content || "", {
                 images: o.images || [],
                 tags: o.tags || "",
-                link: o.link || ""
+                link: o.link || "",
+                video: normalizedVideo
             });
             if (!title || !encodedContent) {
                 throw new Error("بيانات المشروع ناقصة");
             }
             const u = getActor();
-            await rtdb.ref("public/projects").push().set({
+            const payload = {
                 title,
                 domain,
                 content: encodedContent,
+                mediaType: normalizedVideo ? "video" : ((Array.isArray(o.images) && o.images.length) ? "image" : "text"),
                 authorId: u.uid || u.id,
                 authorStudentId: u.id,
                 authorName: u.name,
                 createdAt: firebase.database.ServerValue.TIMESTAMP
-            });
+            };
+            if (normalizedVideo) {
+                payload.videoId = normalizedVideo.id || "";
+                payload.videoUrl = normalizedVideo.src || "";
+                payload.videoMime = normalizedVideo.mime || "video/webm";
+                if (Number(o.videoDurationSec) > 0) payload.videoDurationSec = Number(o.videoDurationSec);
+            }
+            await rtdb.ref("public/projects").push().set(payload);
         };
 
         function setupSharingFeedGuards() {

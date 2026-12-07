@@ -69,9 +69,126 @@
         return '';
     }
 
+    const VIDEO_ID_RE = /^vid_[a-zA-Z0-9_-]{8,40}$/;
+    const MAX_LOCAL_VIDEO_BYTES = Math.floor(2.2 * 1024 * 1024);
+
+    /**
+     * Validates persistent video URLs (/api/videos/..., https://..., or optional data:video/*;base64,...)
+     * and strictly rejects temporary blob: URLs that break across reloads or devices.
+     */
+    function sanitizeShareVideoUrl(rawUrl, options) {
+        const opts = options || {};
+        const trimmed = String(rawUrl || '').trim();
+        if (!trimmed) return '';
+        if (/^blob:/i.test(trimmed)) return '';
+        if (/^\/api\/videos\/[a-zA-Z0-9_-]{8,40}$/.test(trimmed)) {
+            return trimmed;
+        }
+        if (opts.allowDataUrl && /^data:video\/(webm|mp4|ogg)(?:;[a-z0-9.+-]+=[^;,]+)*;base64,[A-Za-z0-9+/=]+$/i.test(trimmed)) {
+            return trimmed;
+        }
+        try {
+            const parsed = new URL(trimmed);
+            if (parsed.protocol === 'https:') return parsed.href;
+            if (parsed.protocol === 'http:' && (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1') && /^\/api\/videos\/[a-zA-Z0-9_-]{8,40}$/.test(parsed.pathname)) {
+                return parsed.href;
+            }
+        } catch (_) {}
+        return '';
+    }
+
+    function normalizeVideoMime(rawMime) {
+        const base = String(rawMime || '').toLowerCase().split(';')[0].trim();
+        if (base === 'video/mp4' || base === 'video/ogg' || base === 'video/webm') {
+            return base;
+        }
+        return 'video/webm';
+    }
+
+    /**
+     * Normalizes a video attachment descriptor and strips invalid or temporary blob: sources.
+     */
+    function normalizeShareVideoMeta(rawVideo, options) {
+        if (!rawVideo) return null;
+        const opts = options || {};
+        const allowDataUrl = Boolean(opts.allowDataUrl);
+        const resolveById = typeof opts.resolveById === 'function'
+            ? opts.resolveById
+            : function (id) { return '/api/videos/' + id; };
+
+        if (typeof rawVideo === 'string') {
+            const trimmed = rawVideo.trim();
+            if (VIDEO_ID_RE.test(trimmed)) {
+                return {
+                    kind: 'id',
+                    id: trimmed,
+                    src: resolveById(trimmed),
+                    mime: 'video/webm'
+                };
+            }
+            const safeUrl = sanitizeShareVideoUrl(trimmed, { allowDataUrl: allowDataUrl });
+            if (!safeUrl) return null;
+            return {
+                kind: /^data:/i.test(safeUrl) ? 'data' : 'url',
+                id: '',
+                src: safeUrl,
+                mime: 'video/webm'
+            };
+        }
+
+        if (typeof rawVideo !== 'object') return null;
+        const rawId = String(rawVideo.id || rawVideo.videoId || '').trim();
+        const mime = normalizeVideoMime(rawVideo.mime || rawVideo.videoMime);
+        if (VIDEO_ID_RE.test(rawId)) {
+            const safeGiven = sanitizeShareVideoUrl(rawVideo.src || rawVideo.url || '', { allowDataUrl: false });
+            return {
+                kind: 'id',
+                id: rawId,
+                src: safeGiven || resolveById(rawId),
+                mime: mime
+            };
+        }
+
+        const safeUrl = sanitizeShareVideoUrl(rawVideo.src || rawVideo.url || rawVideo.videoUrl || '', { allowDataUrl: allowDataUrl });
+        if (!safeUrl) return null;
+
+        return {
+            kind: /^data:/i.test(safeUrl) ? 'data' : 'url',
+            id: '',
+            src: safeUrl,
+            mime: mime
+        };
+    }
+
+    function canPersistVideoDataUrlLocally(byteSize, maxLocalBytes) {
+        const limit = Number(maxLocalBytes) > 0 ? Number(maxLocalBytes) : MAX_LOCAL_VIDEO_BYTES;
+        const size = Number(byteSize);
+        return Number.isFinite(size) && size > 0 && size <= limit;
+    }
+
+    function buildVideoShareMetaLines(videoMeta) {
+        const normalized = normalizeShareVideoMeta(videoMeta, { allowDataUrl: false });
+        if (!normalized) return [];
+        const lines = [];
+        if (normalized.kind === 'id' && normalized.id) {
+            lines.push('[pvideo:' + normalized.id + ']');
+        } else if (normalized.src) {
+            lines.push('[pvideourl:' + normalized.src + ']');
+        }
+        if (normalized.mime) {
+            lines.push('[pvideomime:' + normalized.mime + ']');
+        }
+        return lines;
+    }
+
     return {
+        MAX_LOCAL_VIDEO_BYTES,
         computeShareModalViewportLayout,
         parseShareTags,
-        sanitizeShareHttpsUrl
+        sanitizeShareHttpsUrl,
+        sanitizeShareVideoUrl,
+        normalizeShareVideoMeta,
+        canPersistVideoDataUrlLocally,
+        buildVideoShareMetaLines
     };
 }));

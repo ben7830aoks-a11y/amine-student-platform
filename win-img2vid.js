@@ -92,6 +92,7 @@
 
         if (!canvas || !slideListEl) return;
         const ctx = canvas.getContext('2d');
+        window.__img2vidStudioReady = true;
 
         // slide: { id, name, img, objectUrl, duration (null|number), motion ('global'|...), caption (''), fit ('cover'|'containBlur') }
         let slides = [];
@@ -147,10 +148,20 @@
         }
 
         function updateSummaryBadges() {
-          const count = slides.length;
-          const totalSec = getTotalDurationSec().toFixed(1);
-          if (slideCountBadge) slideCountBadge.textContent = `عدد الصور: ${count}`;
-          if (totalDurationBadge) totalDurationBadge.textContent = `المدة التقديرية: ${totalSec} ثانية`;
+          const est = (window.Img2VidUtils && typeof window.Img2VidUtils.computeImg2VidEstimate === 'function')
+            ? window.Img2VidUtils.computeImg2VidEstimate({
+                slideCount: slides.length,
+                perSlideSec: getGlobalSlideDurationSec(),
+                slideDurations: slides.map((s) => s && s.duration),
+                introTitle: introTitleInput ? introTitleInput.value : '',
+                introSec: introSecSelect ? introSecSelect.value : 0
+              })
+            : {
+                count: slides.length,
+                formattedDuration: getTotalDurationSec().toFixed(1)
+              };
+          if (slideCountBadge) slideCountBadge.textContent = `عدد الصور: ${est.count}`;
+          if (totalDurationBadge) totalDurationBadge.textContent = `المدة التقديرية: ${est.formattedDuration} ثانية`;
         }
 
         function getQualityPreset() {
@@ -1014,82 +1025,245 @@
           });
         }
 
+        function blobToDataUrl(blob) {
+          return new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(String(reader.result || ''));
+            reader.onerror = () => reject(new Error('تعذر قراءة ملف الفيديو محلياً'));
+            reader.readAsDataURL(blob);
+          });
+        }
+
+        async function uploadVideoCoverSlide(slide, staticBlocked) {
+          if (!slide || !slide.img || staticBlocked) return null;
+          const cvs = document.createElement('canvas');
+          const natW = slide.img.naturalWidth || slide.img.width || 640;
+          const natH = slide.img.naturalHeight || slide.img.height || 480;
+          const w = Math.min(960, natW);
+          const h = Math.round(natH * (w / Math.max(1, natW)));
+          cvs.width = Math.max(1, w);
+          cvs.height = Math.max(1, h);
+          cvs.getContext('2d').drawImage(slide.img, 0, 0, cvs.width, cvs.height);
+          const dataUrl = cvs.toDataURL('image/jpeg', 0.82);
+          const b64 = dataUrl.split(',')[1] || '';
+          if (!b64) return null;
+
+          if (window.ImageServer && typeof window.ImageServer.uploadBase64 === 'function') {
+            const up = await window.ImageServer.uploadBase64('image/jpeg', b64, { scope: 'projects', name: 'video-cover.jpg' });
+            if (up && up.id) return { kind: 'id', id: up.id };
+          } else {
+            const apiUrl = (window.VoiceComms && window.VoiceComms.apiUrl) ? window.VoiceComms.apiUrl('/api/images') : '/api/images';
+            const res = await fetch(apiUrl, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ mime: 'image/jpeg', dataBase64: b64, scope: 'projects' })
+            });
+            const up = await res.json().catch(() => ({}));
+            if (res.ok && up.id) return { kind: 'id', id: up.id };
+          }
+          return null;
+        }
+
+        async function uploadGeneratedVideoToBackend(blob, staticBlocked) {
+          if (!blob || staticBlocked) return null;
+          if (window.ImageServer && typeof window.ImageServer.uploadVideoBlob === 'function') {
+            const up = await window.ImageServer.uploadVideoBlob(blob, { scope: 'projects' });
+            if (up && up.id) {
+              return {
+                kind: 'id',
+                id: up.id,
+                url: up.fullUrl || up.url || `/api/videos/${up.id}`,
+                src: up.fullUrl || up.url || `/api/videos/${up.id}`,
+                mime: up.mime || (blob.type || 'video/webm').split(';')[0].trim()
+              };
+            }
+          }
+          const baseMime = (blob.type || 'video/webm').toLowerCase().split(';')[0].trim();
+          const apiUrl = (window.ImageServer && typeof window.ImageServer.apiUrl === 'function')
+            ? window.ImageServer.apiUrl('/api/videos?scope=projects')
+            : '/api/videos?scope=projects';
+          const res = await fetch(apiUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': baseMime },
+            body: blob
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok || !data.id) {
+            throw new Error(data.error || 'تعذر رفع ملف الفيديو إلى الخادم');
+          }
+          const fullUrl = (window.ImageServer && typeof window.ImageServer.resolveVideoUrl === 'function')
+            ? window.ImageServer.resolveVideoUrl(data.id)
+            : (data.url || `/api/videos/${data.id}`);
+          return {
+            kind: 'id',
+            id: data.id,
+            url: fullUrl,
+            src: fullUrl,
+            mime: data.mime || baseMime
+          };
+        }
+
+        let isPublishingVideoProject = false;
         if (publishProjectBtn) {
           publishProjectBtn.addEventListener('click', async () => {
+            if (isPublishingVideoProject) return;
             if (!currentGeneratedBlob) {
               setStatus('ولّد الفيديو أولاً ليتم نشره في قسم مشاركة مشاريع.');
+              if (typeof window.showToast === 'function') window.showToast('ولّد الفيديو أولاً قبل النشر', true);
               return;
             }
-            const title = (captionInput && captionInput.value.trim()) || (introTitleInput && introTitleInput.value.trim()) || `فيديو مشروع (${slides.length} صور)`;
-            const content = getVideoShareSummaryText();
-            const images = [];
+
+            isPublishingVideoProject = true;
+            const origBtnText = publishProjectBtn.textContent;
+            publishProjectBtn.disabled = true;
+            publishProjectBtn.textContent = '⏳ جاري رفع ونشر الفيديو...';
+            setStatus('جاري رفع الفيديو وإعداده للنشر في مشاركة المشاريع...');
 
             try {
-              const firstSlide = Array.isArray(slides) && slides[0];
+              const title = (captionInput && captionInput.value.trim()) || (introTitleInput && introTitleInput.value.trim()) || `فيديو مشروع (${slides.length} صور)`;
+              const content = getVideoShareSummaryText();
+              const durationSec = Number(getTotalDurationSec().toFixed(1));
+              const baseMime = (currentGeneratedBlob.type || 'video/webm').toLowerCase().split(';')[0].trim();
+              const images = [];
+              let videoMeta = null;
+              let videoUploadIssue = '';
+
               const staticBlocked = window.ImageServer
                 ? window.ImageServer.isStaticHostWithoutBackend()
                 : (window.VoiceComms && window.VoiceComms.isStaticHostWithoutBackend && window.VoiceComms.isStaticHostWithoutBackend());
-              if (firstSlide && firstSlide.img && !staticBlocked) {
-                const cvs = document.createElement('canvas');
-                const w = Math.min(960, firstSlide.img.naturalWidth || firstSlide.img.width || 640);
-                const h = Math.round((firstSlide.img.naturalHeight || firstSlide.img.height || 480) * (w / (firstSlide.img.naturalWidth || firstSlide.img.width || 640)));
-                cvs.width = Math.max(1, w);
-                cvs.height = Math.max(1, h);
-                cvs.getContext('2d').drawImage(firstSlide.img, 0, 0, cvs.width, cvs.height);
-                const dataUrl = cvs.toDataURL('image/jpeg', 0.82);
-                const b64 = dataUrl.split(',')[1] || '';
-                if (window.ImageServer && typeof window.ImageServer.uploadBase64 === 'function') {
-                  const up = await window.ImageServer.uploadBase64('image/jpeg', b64, { scope: 'projects', name: 'video-cover.jpg' });
-                  if (up && up.id) images.push({ kind: 'id', id: up.id });
-                } else {
-                  const apiUrl = (window.VoiceComms && window.VoiceComms.apiUrl) ? window.VoiceComms.apiUrl('/api/images') : '/api/images';
-                  const res = await fetch(apiUrl, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ mime: 'image/jpeg', dataBase64: b64, scope: 'projects' })
-                  });
-                  const up = await res.json().catch(() => ({}));
-                  if (res.ok && up.id) images.push({ kind: 'id', id: up.id });
+
+              try {
+                const cover = await uploadVideoCoverSlide(Array.isArray(slides) ? slides[0] : null, staticBlocked);
+                if (cover) images.push(cover);
+              } catch (_) {}
+
+              if (!staticBlocked) {
+                try {
+                  videoMeta = await uploadGeneratedVideoToBackend(currentGeneratedBlob, false);
+                } catch (err) {
+                  videoUploadIssue = (err && err.message) ? err.message : 'تعذر رفع ملف الفيديو إلى الخادم';
+                }
+              } else {
+                videoUploadIssue = 'الخادم غير متصل لحفظ ملفات الفيديو على الشبكة';
+              }
+
+              // Normalize to reject any invalid/blob URLs before publishing
+              if (videoMeta && window.ShareProjectUtils && typeof window.ShareProjectUtils.normalizeShareVideoMeta === 'function') {
+                videoMeta = window.ShareProjectUtils.normalizeShareVideoMeta(videoMeta, {
+                  allowDataUrl: false,
+                  resolveById: (id) => (window.ImageServer && typeof window.ImageServer.resolveVideoUrl === 'function')
+                    ? window.ImageServer.resolveVideoUrl(id)
+                    : `/api/videos/${id}`
+                });
+              }
+
+              if (typeof window.publishProjectToCloudFeed === 'function') {
+                try {
+                  if (!videoMeta) {
+                    const msg = videoUploadIssue || 'تعذر حفظ ملف الفيديو للمشاركة السحابية؛ يمكنك تنزيل الفيديو محلياً.';
+                    setStatus(msg);
+                    if (typeof window.showToast === 'function') window.showToast(msg, true);
+                    // Only attempt local fallback if cloud video upload isn't available
+                  } else {
+                    await window.publishProjectToCloudFeed({
+                      title,
+                      domain: 'أخرى',
+                      content,
+                      tags: 'فيديو, مشروع بصري',
+                      images,
+                      mediaType: 'video',
+                      video: videoMeta,
+                      videoId: videoMeta.id || '',
+                      videoUrl: videoMeta.url || videoMeta.src || '',
+                      videoMime: videoMeta.mime || baseMime,
+                      videoDurationSec: durationSec
+                    });
+                    if (typeof window.showToast === 'function') window.showToast('تم نشر مشروع الفيديو بنجاح في مشاركة المشاريع 🎬');
+                    setStatus('تم نشر الفيديو بنجاح في قسم مشاركة مشاريع.');
+                    return;
+                  }
+                } catch (cloudErr) {
+                  if (!videoUploadIssue) {
+                    videoUploadIssue = (cloudErr && cloudErr.message) ? cloudErr.message : 'تعذر المزامنة السحابية حالياً';
+                  }
                 }
               }
-            } catch (_) {}
 
-            if (typeof window.publishProjectToCloudFeed === 'function') {
-              try {
-                await window.publishProjectToCloudFeed({
-                  title,
-                  domain: 'أخرى',
-                  content,
-                  tags: 'فيديو, مشروع بصري',
-                  images
-                });
-                if (typeof window.showToast === 'function') window.showToast('تم نشر مشروع الفيديو مع صورته في مجتمع المشاريع 🚀');
-                setStatus('تم نشر الفيديو بنجاح في قسم مشاركة مشاريع.');
-                return;
-              } catch (_) {}
-            }
+              let localOversizedWarning = '';
+              if (!videoMeta) {
+                const canStoreLocally = (window.ShareProjectUtils && typeof window.ShareProjectUtils.canPersistVideoDataUrlLocally === 'function')
+                  ? window.ShareProjectUtils.canPersistVideoDataUrlLocally(currentGeneratedBlob.size)
+                  : (currentGeneratedBlob.size > 0 && currentGeneratedBlob.size <= 2.2 * 1024 * 1024);
+                if (canStoreLocally) {
+                  try {
+                    const dataUrl = await blobToDataUrl(currentGeneratedBlob);
+                    if (/^data:video\/(webm|mp4|ogg)/i.test(dataUrl)) {
+                      videoMeta = {
+                        kind: 'data',
+                        id: '',
+                        url: dataUrl,
+                        src: dataUrl,
+                        mime: baseMime
+                      };
+                    }
+                  } catch (_) {}
+                } else {
+                  const sizeMb = (currentGeneratedBlob.size / (1024 * 1024)).toFixed(1);
+                  localOversizedWarning = `حجم الفيديو (${sizeMb} MB) يتجاوز حد التخزين المحلي في المتصفح؛ تم نشر الملخص وصورة الغلاف فقط ويمكنك تحميل الفيديو من المعمل.`;
+                }
+              }
 
-            if (Array.isArray(window.sharedProjects)) {
               const authorName = (window.currentUser && window.currentUser.username) || 'طالب';
               const authorId = (window.currentUser && window.currentUser.id) || '#1001';
-              window.sharedProjects.unshift({
+              const localPayload = {
                 id: Date.now(),
                 author: authorName,
                 authorId: authorId,
                 title: title,
                 domain: 'أخرى',
                 content: content,
+                mediaType: videoMeta ? 'video' : (images.length ? 'image' : 'text'),
+                video: videoMeta || null,
+                videoId: (videoMeta && videoMeta.id) || '',
+                videoUrl: (videoMeta && (videoMeta.url || videoMeta.src)) || '',
+                videoMime: (videoMeta && videoMeta.mime) || '',
+                videoDurationSec: durationSec,
+                images: images,
+                tags: ['فيديو', 'مشروع بصري'],
+                status: 'ready',
                 likes: 0,
                 dislikes: 0,
                 userReactions: {},
                 comments: []
-              });
-              if (typeof window.saveSharedProjects === 'function') window.saveSharedProjects(true);
-              if (typeof window.renderSharedProjects === 'function') window.renderSharedProjects();
-              if (typeof window.showToast === 'function') window.showToast('تم نشر مشروع الفيديو في مجتمع مشاركة المشاريع 🚀');
-              setStatus('تم نشر الفيديو بنجاح في قسم مشاركة مشاريع.');
-            } else {
-              setStatus('تعذر الوصول إلى قائمة المشاريع المشتركة حالياً.');
+              };
+
+              if (typeof window.addLocalSharedProject === 'function') {
+                window.addLocalSharedProject(localPayload);
+              } else if (Array.isArray(window.sharedProjects)) {
+                window.sharedProjects.unshift(localPayload);
+                if (typeof window.saveSharedProjects === 'function') window.saveSharedProjects(true);
+                if (typeof window.renderSharedProjects === 'function') window.renderSharedProjects();
+              } else {
+                setStatus('تعذر الوصول إلى قائمة المشاريع المشتركة حالياً.');
+                if (typeof window.showToast === 'function') window.showToast('تعذر الوصول إلى قائمة المشاريع المشتركة حالياً.', true);
+                return;
+              }
+              if (typeof window.prependLocalFallbackProject === 'function') {
+                window.prependLocalFallbackProject(localPayload);
+              }
+
+              if (localOversizedWarning || (!videoMeta && videoUploadIssue)) {
+                const warnMsg = localOversizedWarning || videoUploadIssue;
+                setStatus(warnMsg);
+                if (typeof window.showToast === 'function') window.showToast(warnMsg, true);
+              } else {
+                if (typeof window.showToast === 'function') window.showToast('تم نشر مشروع الفيديو في مجتمع مشاركة المشاريع 🎬');
+                setStatus('تم نشر الفيديو بنجاح في قسم مشاركة مشاريع.');
+              }
+            } finally {
+              isPublishingVideoProject = false;
+              publishProjectBtn.disabled = false;
+              publishProjectBtn.textContent = origBtnText;
             }
           });
         }
@@ -1249,6 +1423,36 @@
           });
         }
 
+        const audioFileNameEl = document.getElementById('i2vAudioFileName');
+        const audioClearBtn = document.getElementById('i2vAudioClearBtn');
+
+        function syncAudioFileUi() {
+          const file = audioInput && audioInput.files && audioInput.files[0];
+          const label = (window.Img2VidUtils && typeof window.Img2VidUtils.formatAudioSelectionLabel === 'function')
+            ? window.Img2VidUtils.formatAudioSelectionLabel(file ? file.name : '')
+            : (file ? file.name : 'لم يتم اختيار ملف صوتي');
+          if (audioFileNameEl) {
+            audioFileNameEl.textContent = label;
+            audioFileNameEl.classList.toggle('has-file', Boolean(file));
+          }
+          if (audioClearBtn) {
+            audioClearBtn.classList.toggle('hidden', !file);
+          }
+        }
+
+        if (audioInput && !audioInput.__i2vAudioUiBound) {
+          audioInput.__i2vAudioUiBound = true;
+          audioInput.addEventListener('change', syncAudioFileUi);
+        }
+        if (audioClearBtn && !audioClearBtn.__i2vAudioClearBound) {
+          audioClearBtn.__i2vAudioClearBound = true;
+          audioClearBtn.addEventListener('click', () => {
+            if (audioInput) audioInput.value = '';
+            syncAudioFileUi();
+          });
+        }
+        syncAudioFileUi();
+
         if (previewBtn) previewBtn.addEventListener('click', startPreview);
         if (generateBtn) generateBtn.addEventListener('click', startGenerateVideo);
         if (stopBtn) stopBtn.addEventListener('click', stopActiveProcess);
@@ -1256,6 +1460,10 @@
         document.addEventListener('keydown', (e) => {
           if (e.key === 'Escape' && isRunning) stopActiveProcess();
         });
+
+        window.getSlides = function () { return slides.slice(); };
+        window.generateVideoFromUserImages = function () { return startGenerateVideo(); };
+        window.previewUserImagesSlideshow = function () { return startPreview(); };
 
         updateCanvasDimensions();
         updateSummaryBadges();

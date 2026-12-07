@@ -720,24 +720,24 @@
 
                     <section id="images-to-video-section" class="img2vid-module" aria-label="تحويل صور إلى فيديوهات">
                         <div class="img2vid-header">
-                            <div>
+                            <div class="i2v-header-text">
                                 <h2>تحويل صور إلى فيديوهات</h2>
                                 <p>حوّل صور مشروعك أو شرائح الشرح إلى فيديو قصير مباشرة في المتصفح دون الحاجة لخادم خارجي.</p>
                             </div>
-                            <div class="btn-row" style="margin-top: 0;">
-                                <button type="button" class="btn btn-secondary" id="i2vClearBtn">مسح الكل</button>
+                            <div class="btn-row i2v-header-actions" style="margin-top: 0;">
+                                <button type="button" class="btn btn-secondary" id="i2vClearBtn">🗑️ مسح الكل</button>
                             </div>
                         </div>
 
                         <div class="img2vid-grid">
-                            <div class="panel">
+                            <div class="panel i2v-panel-settings">
                                 <h3>1. الصور والإعدادات</h3>
                                 <div class="quick-tip">
                                     نصيحة سريعة للطالب: يمكنك سحب الصور لإعادة ترتيبها أو استخدام أسهم (↑ / ↓). يتم استخدام صورك المرفوعة فقط دون أي شرائح مثال أو نصوص جاهزة تلقائية.
                                 </div>
 
                                 <div class="dropzone" id="i2vDropzone" role="button" tabindex="0" aria-label="رفع الصور">
-                                    <strong>اختر صوراً أو اسحبها هنا</strong>
+                                    <strong>🖼️ اختر صوراً أو اسحبها هنا</strong>
                                     <span>يدعم PNG, JPG, WEBP — تُستخدم صورك فقط دون أي إضافات تلقائية</span>
                                     <input type="file" id="i2vFileInput" accept="image/*" multiple hidden />
                                 </div>
@@ -751,161 +751,188 @@
                                     <span id="i2vTotalDurationBadge">المدة التقديرية: 0.0 ثانية</span>
                                 </div>
 
-                                <div class="controls-grid" style="margin-top: 14px;">
-                                    <div class="field">
-                                        <label for="i2vDuration">المدة الافتراضية لكل صورة (ث)</label>
-                                        <input type="number" id="i2vDuration" min="1" max="20" step="0.5" value="2.5" />
-                                    </div>
-
-                                    <div class="field">
-                                        <label for="i2vMotion">نوع الحركة الافتراضي</label>
-                                        <select id="i2vMotion">
-                                            <option value="zoomIn">تكبير تدريجي</option>
-                                            <option value="zoomOut">تصغير تدريجي</option>
-                                            <option value="kenBurns">حركة سينمائية (Ken Burns)</option>
-                                            <option value="panRight">تحريك لليمين</option>
-                                            <option value="panLeft">تحريك لليسار</option>
-                                            <option value="none">ثابت</option>
-                                        </select>
-                                    </div>
-
-                                    <div class="field">
-                                        <label for="i2vTransition">نمط الانتقال بين الصور</label>
-                                        <select id="i2vTransition">
-                                            <option value="crossfade" selected>تلاشي متداخل ناعم</option>
-                                            <option value="slideLeft">انزلاق أفقي</option>
-                                            <option value="slideUp">انزلاق عمودي</option>
-                                            <option value="zoomThrough">تكبير انتقالي</option>
-                                            <option value="fadeBlack">تلاشي عبر الأسود</option>
-                                            <option value="none">بدون انتقال (مباشر)</option>
-                                        </select>
-                                    </div>
-
-                                    <div class="field">
-                                        <label for="i2vTransitionDur">مدة الانتقال (ثانية)</label>
-                                        <input type="number" id="i2vTransitionDur" min="0.2" max="1.5" step="0.1" value="0.5" />
-                                    </div>
-
-                                    <div class="field">
-                                        <label for="i2vRatio">أبعاد الفيديو</label>
-                                        <select id="i2vRatio">
-                                            <option value="16:9">أفقي 16:9 (عرض مشروع)</option>
-                                            <option value="1:1">مربع 1:1 (منشورات)</option>
-                                            <option value="9:16">عمودي 9:16 (ستوري / شورتس)</option>
-                                        </select>
-                                    </div>
-
-                                    <div class="field">
-                                        <label for="i2vQuality">الدقة وجودة التصدير</label>
-                                        <select id="i2vQuality">
-                                            <option value="light">خفيف (سريع · 480p)</option>
-                                            <option value="standard" selected>قياسي (HD · 720p)</option>
-                                            <option value="high">عالي (Full HD · 1080p)</option>
-                                        </select>
-                                    </div>
-
-                                    <div class="field">
-                                        <label for="i2vFps">سلاسة الإطارات (FPS)</label>
-                                        <select id="i2vFps">
-                                            <option value="24">24 إطار/ثانية</option>
-                                            <option value="30" selected>30 إطار/ثانية</option>
-                                            <option value="60">60 إطار/ثانية (فائق السلاسة)</option>
-                                        </select>
-                                    </div>
-
-                                    <div class="field">
-                                        <label for="i2vFilter">فلتر الألوان</label>
-                                        <select id="i2vFilter">
-                                            <option value="none" selected>أصلي (بدون فلتر)</option>
-                                            <option value="vivid">ألوان زاهية</option>
-                                            <option value="warm">دافئ ذهبي</option>
-                                            <option value="cool">بارد أزرق</option>
-                                            <option value="vintage">كلاسيكي</option>
-                                            <option value="bw">أبيض وأسود</option>
-                                        </select>
-                                    </div>
-                                </div>
-
-                                <details class="i2v-advanced-group">
-                                    <summary>🎨 تخصيص متقدم للنصوص والألوان والمقدمة والصوت</summary>
-                                    <div class="controls-grid" style="margin-top: 10px;">
-                                        <div class="field">
-                                            <label for="i2vBrightness">السطوع (<span id="i2vBrightVal">100%</span>)</label>
-                                            <input type="range" id="i2vBrightness" min="70" max="140" value="100" />
-                                        </div>
-                                        <div class="field">
-                                            <label for="i2vContrast">التباين (<span id="i2vContrastVal">100%</span>)</label>
-                                            <input type="range" id="i2vContrast" min="70" max="140" value="100" />
-                                        </div>
-                                        <div class="field">
-                                            <label for="i2vCaptionPos">موضع النص على الفيديو</label>
-                                            <select id="i2vCaptionPos">
-                                                <option value="bottom" selected>أسفل الإطار</option>
-                                                <option value="center">منتصف الإطار</option>
-                                                <option value="top">أعلى الإطار</option>
-                                            </select>
-                                        </div>
-                                        <div class="field">
-                                            <label for="i2vCaptionSize">حجم خط النص</label>
-                                            <select id="i2vCaptionSize">
-                                                <option value="sm">صغير</option>
-                                                <option value="md" selected>متوسط</option>
-                                                <option value="lg">كبير</option>
-                                            </select>
-                                        </div>
-                                        <div class="field">
-                                            <label for="i2vCaptionColor">لون النص</label>
-                                            <input type="color" id="i2vCaptionColor" value="#ffffff" />
-                                        </div>
-                                        <div class="field">
-                                            <label for="i2vCaptionBgOpacity">شفافية خلفية النص (<span id="i2vCapBgVal">72%</span>)</label>
-                                            <input type="range" id="i2vCaptionBgOpacity" min="0" max="95" value="72" />
-                                        </div>
-                                        <div class="field">
-                                            <label for="i2vIntroTitle">شريحة مقدمة افتتاحية (اختياري)</label>
-                                            <input type="text" id="i2vIntroTitle" maxlength="70" placeholder="مثال: عرض مشروع الفيزياء" />
-                                        </div>
-                                        <div class="field">
-                                            <label for="i2vIntroSec">مدة شريحة المقدمة (ث)</label>
-                                            <select id="i2vIntroSec">
-                                                <option value="0" selected>بدون مقدمة</option>
-                                                <option value="2">2 ثانية</option>
-                                                <option value="3">3 ثوانٍ</option>
-                                                <option value="4">4 ثوانٍ</option>
-                                            </select>
-                                        </div>
+                                <!-- المجموعة 1: الحركة والانتقالات -->
+                                <section class="i2v-settings-group" aria-labelledby="i2vGroupMotionTitle">
+                                    <div class="i2v-group-header">
+                                        <h4 id="i2vGroupMotionTitle">🎞️ الحركة والانتقالات</h4>
+                                        <span>مدة العرض، حركة الصور، ونمط الانتقال</span>
                                     </div>
                                     <div class="controls-grid">
                                         <div class="field">
-                                            <label for="i2vAudioVolume">مستوى صوت الخلفية (<span id="i2vVolVal">85%</span>)</label>
-                                            <input type="range" id="i2vAudioVolume" min="0" max="100" value="85" />
+                                            <label for="i2vDuration">المدة الافتراضية لكل صورة (ث)</label>
+                                            <input type="number" id="i2vDuration" min="1" max="20" step="0.5" value="2.5" />
                                         </div>
+
                                         <div class="field">
-                                            <label for="i2vAudioOffset">بدء الصوت من الثانية</label>
-                                            <input type="number" id="i2vAudioOffset" min="0" max="600" step="1" value="0" />
+                                            <label for="i2vMotion">نوع الحركة الافتراضي</label>
+                                            <select id="i2vMotion">
+                                                <option value="zoomIn">تكبير تدريجي</option>
+                                                <option value="zoomOut">تصغير تدريجي</option>
+                                                <option value="kenBurns">حركة سينمائية (Ken Burns)</option>
+                                                <option value="panRight">تحريك لليمين</option>
+                                                <option value="panLeft">تحريك لليسار</option>
+                                                <option value="none">ثابت</option>
+                                            </select>
+                                        </div>
+
+                                        <div class="field">
+                                            <label for="i2vTransition">نمط الانتقال بين الصور</label>
+                                            <select id="i2vTransition">
+                                                <option value="crossfade" selected>تلاشي متداخل ناعم</option>
+                                                <option value="slideLeft">انزلاق أفقي</option>
+                                                <option value="slideUp">انزلاق عمودي</option>
+                                                <option value="zoomThrough">تكبير انتقالي</option>
+                                                <option value="fadeBlack">تلاشي عبر الأسود</option>
+                                                <option value="none">بدون انتقال (مباشر)</option>
+                                            </select>
+                                        </div>
+
+                                        <div class="field">
+                                            <label for="i2vTransitionDur">مدة الانتقال (ثانية)</label>
+                                            <input type="number" id="i2vTransitionDur" min="0.2" max="1.5" step="0.1" value="0.5" />
                                         </div>
                                     </div>
-                                    <div style="display:flex; gap:14px; flex-wrap:wrap; font-size:0.84rem; margin-bottom:6px;">
-                                        <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;">
-                                            <input type="checkbox" id="i2vAudioFade" checked> تدرج ناعم للصوت (Fade In/Out)
-                                        </label>
-                                        <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;">
-                                            <input type="checkbox" id="i2vWatermark"> إظهار توقيع الطالب على الفيديو
-                                        </label>
+                                </section>
+
+                                <!-- المجموعة 2: الأبعاد وجودة التصدير -->
+                                <section class="i2v-settings-group" aria-labelledby="i2vGroupOutputTitle">
+                                    <div class="i2v-group-header">
+                                        <h4 id="i2vGroupOutputTitle">📐 الأبعاد وجودة التصدير</h4>
+                                        <span>نسبة العرض، الدقة، الإطارات، والألوان</span>
                                     </div>
-                                </details>
+                                    <div class="controls-grid">
+                                        <div class="field">
+                                            <label for="i2vRatio">أبعاد الفيديو</label>
+                                            <select id="i2vRatio">
+                                                <option value="16:9">أفقي 16:9 (عرض مشروع)</option>
+                                                <option value="1:1">مربع 1:1 (منشورات)</option>
+                                                <option value="9:16">عمودي 9:16 (ستوري / شورتس)</option>
+                                            </select>
+                                        </div>
 
-                                <div class="field" style="margin-top:10px;">
-                                    <label for="i2vCaption">عنوان عام يظهر على الشرائح (أو خصّص لكل شريحة بالأعلى)</label>
-                                    <input type="text" id="i2vCaption" maxlength="90" placeholder="مثال: ملخص مشروع العلوم - الفصل الأول" />
-                                </div>
+                                        <div class="field">
+                                            <label for="i2vQuality">الدقة وجودة التصدير</label>
+                                            <select id="i2vQuality">
+                                                <option value="light">خفيف (سريع · 480p)</option>
+                                                <option value="standard" selected>قياسي (HD · 720p)</option>
+                                                <option value="high">عالي (Full HD · 1080p)</option>
+                                            </select>
+                                        </div>
 
-                                <div class="field">
-                                    <label for="i2vAudioInput">ملف صوتي أو موسيقى خلفية (اختياري)</label>
-                                    <input type="file" id="i2vAudioInput" accept="audio/*" />
-                                </div>
+                                        <div class="field">
+                                            <label for="i2vFps">سلاسة الإطارات (FPS)</label>
+                                            <select id="i2vFps">
+                                                <option value="24">24 إطار/ثانية</option>
+                                                <option value="30" selected>30 إطار/ثانية</option>
+                                                <option value="60">60 إطار/ثانية (فائق السلاسة)</option>
+                                            </select>
+                                        </div>
 
-                                <div class="btn-row">
+                                        <div class="field">
+                                            <label for="i2vFilter">فلتر الألوان</label>
+                                            <select id="i2vFilter">
+                                                <option value="none" selected>أصلي (بدون فلتر)</option>
+                                                <option value="vivid">ألوان زاهية</option>
+                                                <option value="warm">دافئ ذهبي</option>
+                                                <option value="cool">بارد أزرق</option>
+                                                <option value="vintage">كلاسيكي</option>
+                                                <option value="bw">أبيض وأسود</option>
+                                            </select>
+                                        </div>
+                                    </div>
+                                </section>
+
+                                <!-- المجموعة 3: خيارات إضافية وتخصيص متقدم -->
+                                <section class="i2v-settings-group" aria-labelledby="i2vGroupOptionalTitle">
+                                    <div class="i2v-group-header">
+                                        <h4 id="i2vGroupOptionalTitle">🎛️ العنوان والصوت والتخصيص المتقدم</h4>
+                                        <span>إضافات اختيارية للشرائح والمقدمة</span>
+                                    </div>
+
+                                    <div class="field">
+                                        <label for="i2vCaption">عنوان عام يظهر على الشرائح (أو خصّص لكل شريحة بالأعلى)</label>
+                                        <input type="text" id="i2vCaption" maxlength="90" placeholder="مثال: ملخص مشروع العلوم - الفصل الأول" />
+                                    </div>
+
+                                    <div class="field">
+                                        <label for="i2vAudioInput">ملف صوتي أو موسيقى خلفية (اختياري)</label>
+                                        <div class="i2v-audio-picker">
+                                            <label for="i2vAudioInput" class="i2v-audio-pick-btn">🎵 اختيار ملف صوتي</label>
+                                            <span id="i2vAudioFileName" class="i2v-audio-filename">لم يتم اختيار ملف صوتي</span>
+                                            <button type="button" id="i2vAudioClearBtn" class="i2v-audio-clear-btn hidden" title="إزالة الملف الصوتي" aria-label="إزالة الملف الصوتي">✕</button>
+                                            <input type="file" id="i2vAudioInput" accept="audio/*" class="i2v-sr-file" />
+                                        </div>
+                                    </div>
+
+                                    <details class="i2v-advanced-group">
+                                        <summary>🎨 تخصيص متقدم للنصوص والألوان والمقدمة والصوت</summary>
+                                        <div class="controls-grid" style="margin-top: 12px;">
+                                            <div class="field">
+                                                <label for="i2vBrightness">السطوع (<span id="i2vBrightVal">100%</span>)</label>
+                                                <input type="range" id="i2vBrightness" min="70" max="140" value="100" />
+                                            </div>
+                                            <div class="field">
+                                                <label for="i2vContrast">التباين (<span id="i2vContrastVal">100%</span>)</label>
+                                                <input type="range" id="i2vContrast" min="70" max="140" value="100" />
+                                            </div>
+                                            <div class="field">
+                                                <label for="i2vCaptionPos">موضع النص على الفيديو</label>
+                                                <select id="i2vCaptionPos">
+                                                    <option value="bottom" selected>أسفل الإطار</option>
+                                                    <option value="center">منتصف الإطار</option>
+                                                    <option value="top">أعلى الإطار</option>
+                                                </select>
+                                            </div>
+                                            <div class="field">
+                                                <label for="i2vCaptionSize">حجم خط النص</label>
+                                                <select id="i2vCaptionSize">
+                                                    <option value="sm">صغير</option>
+                                                    <option value="md" selected>متوسط</option>
+                                                    <option value="lg">كبير</option>
+                                                </select>
+                                            </div>
+                                            <div class="field">
+                                                <label for="i2vCaptionColor">لون النص</label>
+                                                <input type="color" id="i2vCaptionColor" value="#ffffff" />
+                                            </div>
+                                            <div class="field">
+                                                <label for="i2vCaptionBgOpacity">شفافية خلفية النص (<span id="i2vCapBgVal">72%</span>)</label>
+                                                <input type="range" id="i2vCaptionBgOpacity" min="0" max="95" value="72" />
+                                            </div>
+                                            <div class="field">
+                                                <label for="i2vIntroTitle">شريحة مقدمة افتتاحية (اختياري)</label>
+                                                <input type="text" id="i2vIntroTitle" maxlength="70" placeholder="مثال: عرض مشروع الفيزياء" />
+                                            </div>
+                                            <div class="field">
+                                                <label for="i2vIntroSec">مدة شريحة المقدمة (ث)</label>
+                                                <select id="i2vIntroSec">
+                                                    <option value="0" selected>بدون مقدمة</option>
+                                                    <option value="2">2 ثانية</option>
+                                                    <option value="3">3 ثوانٍ</option>
+                                                    <option value="4">4 ثوانٍ</option>
+                                                </select>
+                                            </div>
+                                            <div class="field">
+                                                <label for="i2vAudioVolume">مستوى صوت الخلفية (<span id="i2vVolVal">85%</span>)</label>
+                                                <input type="range" id="i2vAudioVolume" min="0" max="100" value="85" />
+                                            </div>
+                                            <div class="field">
+                                                <label for="i2vAudioOffset">بدء الصوت من الثانية</label>
+                                                <input type="number" id="i2vAudioOffset" min="0" max="600" step="1" value="0" />
+                                            </div>
+                                        </div>
+                                        <div class="i2v-advanced-toggles">
+                                            <label class="i2v-check-label">
+                                                <input type="checkbox" id="i2vAudioFade" checked> تدرج ناعم للصوت (Fade In/Out)
+                                            </label>
+                                            <label class="i2v-check-label">
+                                                <input type="checkbox" id="i2vWatermark"> إظهار توقيع الطالب على الفيديو
+                                            </label>
+                                        </div>
+                                    </details>
+                                </section>
+
+                                <div class="btn-row i2v-action-buttons">
                                     <button type="button" class="btn btn-secondary" id="i2vPreviewBtn">معاينة مباشرة</button>
                                     <button type="button" class="btn btn-primary" id="i2vGenerateBtn">توليد الفيديو</button>
                                     <button type="button" class="btn btn-secondary" id="i2vStopBtn" disabled>إيقاف</button>
@@ -923,7 +950,7 @@
                                 </div>
                             </div>
 
-                            <div class="panel">
+                            <div class="panel i2v-panel-preview">
                                 <h3>2. المعاينة والنتيجة</h3>
                                 <div class="stage-box" id="i2vStageBox">
                                     <canvas id="i2vCanvas" width="1280" height="720"></canvas>
@@ -2176,6 +2203,7 @@
     <script src="bot-walker.js"></script>
     <script src="bot-anim.js"></script>
     <script src="bot-academic.js"></script>
+    <script src="img2vid-utils.js"></script>
     <script src="win-img2vid.js"></script>
     <script src="app-hub-pages.js"></script>
     <script src="messenger-send-patch.js"></script>

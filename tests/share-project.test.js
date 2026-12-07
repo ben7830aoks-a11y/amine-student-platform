@@ -1,9 +1,14 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
+    MAX_LOCAL_VIDEO_BYTES,
     computeShareModalViewportLayout,
     parseShareTags,
-    sanitizeShareHttpsUrl
+    sanitizeShareHttpsUrl,
+    sanitizeShareVideoUrl,
+    normalizeShareVideoMeta,
+    canPersistVideoDataUrlLocally,
+    buildVideoShareMetaLines
 } = require('../share-project-utils.js');
 
 test('computeShareModalViewportLayout caps height cleanly on desktop', () => {
@@ -58,4 +63,43 @@ test('sanitizeShareHttpsUrl permits only valid https URLs', () => {
     assert.equal(sanitizeShareHttpsUrl('http://github.com/example/repo'), '');
     assert.equal(sanitizeShareHttpsUrl('javascript:alert(1)'), '');
     assert.equal(sanitizeShareHttpsUrl('not a url'), '');
+});
+
+test('sanitizeShareVideoUrl rejects temporary blob URLs and accepts persistent server/https URLs', () => {
+    assert.equal(sanitizeShareVideoUrl('blob:https://example.com/1234-5678'), '');
+    assert.equal(sanitizeShareVideoUrl('blob:http://localhost:3000/abc', { allowDataUrl: true }), '');
+    assert.equal(sanitizeShareVideoUrl('/api/videos/vid_12345678abcdef'), '/api/videos/vid_12345678abcdef');
+    assert.equal(sanitizeShareVideoUrl('https://cdn.example.com/demo.webm'), 'https://cdn.example.com/demo.webm');
+    assert.equal(sanitizeShareVideoUrl('data:video/webm;base64,AAAA', { allowDataUrl: false }), '');
+    assert.equal(sanitizeShareVideoUrl('data:video/webm;base64,AAAA', { allowDataUrl: true }), 'data:video/webm;base64,AAAA');
+});
+
+test('normalizeShareVideoMeta attaches persistent server video IDs and strips ephemeral blobs', () => {
+    assert.equal(normalizeShareVideoMeta({ url: 'blob:http://localhost:3000/temp', mime: 'video/webm' }, { allowDataUrl: true }), null);
+
+    const serverMeta = normalizeShareVideoMeta({
+        kind: 'id',
+        id: 'vid_abcdef1234567890',
+        mime: 'video/webm;codecs=vp9'
+    }, {
+        resolveById: (id) => 'https://example.com/api/videos/' + id
+    });
+    assert.deepEqual(serverMeta, {
+        kind: 'id',
+        id: 'vid_abcdef1234567890',
+        src: 'https://example.com/api/videos/vid_abcdef1234567890',
+        mime: 'video/webm'
+    });
+
+    assert.deepEqual(buildVideoShareMetaLines(serverMeta), [
+        '[pvideo:vid_abcdef1234567890]',
+        '[pvideomime:video/webm]'
+    ]);
+});
+
+test('canPersistVideoDataUrlLocally enforces safe localStorage byte threshold', () => {
+    assert.equal(canPersistVideoDataUrlLocally(0), false);
+    assert.equal(canPersistVideoDataUrlLocally(512 * 1024), true);
+    assert.equal(canPersistVideoDataUrlLocally(MAX_LOCAL_VIDEO_BYTES), true);
+    assert.equal(canPersistVideoDataUrlLocally(MAX_LOCAL_VIDEO_BYTES + 1), false);
 });

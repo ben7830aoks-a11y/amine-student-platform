@@ -1,12 +1,129 @@
 let activeChatFriendId = '';
 
 /* ==================== مشاركة المشاريع ==================== */
-function initSharedProjects() { const saved = JSON.parse(localStorage.getItem('smartStudentSharedProjects') || 'null'); sharedProjects = Array.isArray(saved) ? saved : [{ id: 101, author: 'سارة منصور', authorId: '#2045', title: 'حاسبة مصفوفات متقدمة بلغة Python', domain: 'الرياضيات والعلوم', content: 'import numpy as np\nA = np.array([[2, 4], [1, 3]])\nprint("Determinant:", np.linalg.det(A))', likes: 5, dislikes: 0, userReactions: {}, comments: [{ author: 'أمين', text: 'شرح واضح ومفيد جداً!' }] }]; saveSharedProjects(false); }
+function resolveLocalProjectVideoUrl(idOrPath) {
+    if (window.ImageServer && typeof window.ImageServer.resolveVideoUrl === 'function') {
+        return window.ImageServer.resolveVideoUrl(idOrPath);
+    }
+    const str = String(idOrPath || '').trim();
+    if (/^vid_[a-zA-Z0-9_-]{8,40}$/.test(str)) {
+        return '/api/videos/' + str;
+    }
+    return str;
+}
+
+function resolveLocalProjectVideo(proj) {
+    if (!proj || typeof proj !== 'object') return null;
+    const raw = proj.video || {
+        id: proj.videoId || '',
+        url: proj.videoUrl || '',
+        mime: proj.videoMime || ''
+    };
+    if (window.ShareProjectUtils && typeof window.ShareProjectUtils.normalizeShareVideoMeta === 'function') {
+        return window.ShareProjectUtils.normalizeShareVideoMeta(raw, {
+            allowDataUrl: true,
+            resolveById: resolveLocalProjectVideoUrl
+        });
+    }
+    const vid = String((raw && (raw.id || raw.videoId)) || '').trim();
+    const mime = String((raw && (raw.mime || raw.videoMime)) || 'video/webm').toLowerCase().split(';')[0].trim();
+    if (/^vid_[a-zA-Z0-9_-]{8,40}$/.test(vid)) {
+        return { kind: 'id', id: vid, src: resolveLocalProjectVideoUrl(vid), mime };
+    }
+    const u = String((raw && (raw.src || raw.url || raw.videoUrl)) || '').trim();
+    if (!u || /^blob:/i.test(u)) return null;
+    if (/^\/api\/videos\/[a-zA-Z0-9_-]{8,40}$/.test(u) || /^https:\/\//i.test(u) || /^data:video\/(webm|mp4|ogg)/i.test(u)) {
+        return { kind: /^data:/i.test(u) ? 'data' : 'url', id: '', src: u, mime };
+    }
+    return null;
+}
+
+function resolveLocalProjectImages(proj) {
+    if (!proj || !Array.isArray(proj.images)) return [];
+    const list = [];
+    proj.images.slice(0, 4).forEach((item) => {
+        if (!item) return;
+        if (item.kind === 'id' && /^[a-zA-Z0-9_-]{8,40}$/.test(String(item.id || ''))) {
+            const src = (window.ImageServer && typeof window.ImageServer.resolveUrl === 'function')
+                ? window.ImageServer.resolveUrl(item.id)
+                : ('/api/images/' + item.id);
+            list.push({ kind: 'id', id: item.id, src });
+        } else if (item.url || item.src) {
+            const raw = String(item.url || item.src || '').trim();
+            if (/^https:\/\//i.test(raw)) list.push({ kind: 'url', src: raw });
+        }
+    });
+    return list;
+}
+
+function sanitizeStoredProjectEntry(proj) {
+    if (!proj || typeof proj !== 'object') return proj;
+    const copy = Object.assign({}, proj);
+    const cleanVid = resolveLocalProjectVideo(copy);
+    if (cleanVid) {
+        copy.video = cleanVid;
+        copy.videoId = cleanVid.id || '';
+        copy.videoUrl = cleanVid.src || '';
+        copy.videoMime = cleanVid.mime || '';
+        copy.mediaType = 'video';
+    } else {
+        if (copy.video && typeof copy.video === 'object' && /^blob:/i.test(String(copy.video.url || copy.video.src || ''))) {
+            copy.video = null;
+        }
+        if (/^blob:/i.test(String(copy.videoUrl || ''))) {
+            copy.videoUrl = '';
+        }
+    }
+    return copy;
+}
+
+function initSharedProjects() {
+    let saved = null;
+    try {
+        saved = JSON.parse(localStorage.getItem('smartStudentSharedProjects') || 'null');
+    } catch (_) {
+        saved = null;
+    }
+    sharedProjects = Array.isArray(saved)
+        ? saved.map(sanitizeStoredProjectEntry)
+        : [{ id: 101, author: 'سارة منصور', authorId: '#2045', title: 'حاسبة مصفوفات متقدمة بلغة Python', domain: 'الرياضيات والعلوم', content: 'import numpy as np\nA = np.array([[2, 4], [1, 3]])\nprint("Determinant:", np.linalg.det(A))', likes: 5, dislikes: 0, userReactions: {}, comments: [{ author: 'أمين', text: 'شرح واضح ومفيد جداً!' }] }];
+    saveSharedProjects(false);
+}
+
 function saveSharedProjects(pushRemote = true) {
-    localStorage.setItem('smartStudentSharedProjects', JSON.stringify(sharedProjects));
+    try {
+        localStorage.setItem('smartStudentSharedProjects', JSON.stringify(sharedProjects));
+    } catch (err) {
+        // Handle QuotaExceededError gracefully by stripping inline base64 videos first
+        const stripped = sharedProjects.map((p) => {
+            if (!p || typeof p !== 'object') return p;
+            const c = Object.assign({}, p);
+            if (c.video && /^data:/i.test(String(c.video.src || c.video.url || ''))) c.video = null;
+            if (/^data:/i.test(String(c.videoUrl || ''))) c.videoUrl = '';
+            return c;
+        });
+        try {
+            localStorage.setItem('smartStudentSharedProjects', JSON.stringify(stripped));
+            if (typeof showToast === 'function') showToast('مساحة التخزين المحلي ممتلئة — تم حفظ المشروع بدون فيديو مضمّن', true);
+        } catch (_) {}
+    }
     if (syncChannel) syncChannel.postMessage({ type: 'shared_projects_updated', projects: sharedProjects });
     if (pushRemote && freeDbUrl && firebaseAuthToken) syncSharedProjectsWithFreeDb(true);
 }
+
+window.addLocalSharedProject = function addLocalSharedProject(proj) {
+    if (!Array.isArray(sharedProjects)) sharedProjects = [];
+    const clean = sanitizeStoredProjectEntry(proj);
+    sharedProjects.unshift(clean);
+    saveSharedProjects(true);
+    if (typeof window.renderSharedProjects === 'function') {
+        window.renderSharedProjects();
+    } else {
+        renderSharedProjects();
+    }
+    return clean;
+};
+
 let __shareModalViewportCleanup = null;
 
 function syncShareModalViewport() {
@@ -123,7 +240,7 @@ function submitSharedProject() {
     saveSharedProjects(true); closeShareModal(); renderSharedProjects(); showToast('تم نشر مشروعك بنجاح 🚀');
 }
 function toggleProjectReaction(projectId, reactionType) {
-    const proj = sharedProjects.find(p => p.id === projectId); if (!proj) return;
+    const proj = sharedProjects.find(p => String(p.id) === String(projectId)); if (!proj) return;
     const actorKey = (currentUser && currentUser.id) ? currentUser.id : 'guest_user';
     if (!proj.userReactions || typeof proj.userReactions !== 'object') proj.userReactions = {};
     const prev = proj.userReactions[actorKey] || null;
@@ -136,56 +253,230 @@ function toggleProjectReaction(projectId, reactionType) {
 function toggleCommentsDrawer(projectId) { if (openCommentsDrawerIds.has(projectId)) openCommentsDrawerIds.delete(projectId); else openCommentsDrawerIds.add(projectId); renderSharedProjects(); }
 function addProjectComment(projectId) {
     const inp = document.getElementById(`commentInput-${projectId}`), text = inp ? inp.value.trim() : ''; if (!text) { showToast('اكتب تعليقاً أولاً', true); return; }
-    const proj = sharedProjects.find(p => p.id === projectId); if (!proj) return;
+    const proj = sharedProjects.find(p => String(p.id) === String(projectId)); if (!proj) return;
     if (!Array.isArray(proj.comments)) proj.comments = [];
     proj.comments.push({ author: currentUser ? currentUser.username : 'طالب', text }); openCommentsDrawerIds.add(projectId);
     saveSharedProjects(true); renderSharedProjects(); showToast('تم إضافة تعليقك 💬');
 }
+
 function renderSharedProjects() {
-    const feed = document.getElementById('sharedProjectsFeed'); feed.innerHTML = '';
+    const feed = document.getElementById('sharedProjectsFeed');
+    if (!feed) return;
+    feed.innerHTML = '';
     const actorKey = (currentUser && currentUser.id) ? currentUser.id : 'guest_user';
+
     sharedProjects.forEach(proj => {
-        const commentsCount = Array.isArray(proj.comments) ? proj.comments.length : 0, isDrawerOpen = openCommentsDrawerIds.has(proj.id), myReaction = (proj.userReactions && proj.userReactions[actorKey]) || null;
-        const card = document.createElement('div'); card.className = 'sp-card project-feed-card';
-        let commentsHtml = '';
-        if (isDrawerOpen) {
-            const listHtml = (proj.comments || []).map(c => `<div class="comment-item-box sp-comment-row"><div class="sp-comment-body"><strong style="color:var(--accent);">${escapeHtml(c.author)}:</strong> <span>${escapeHtml(c.text)}</span></div></div>`).join('') || `<div style="font-size:12px;color:#64748b;margin-bottom:8px;">لا توجد تعليقات بعد.</div>`;
-            commentsHtml = `<div class="comments-drawer">${listHtml}<div class="sp-comment-form"><input type="text" id="commentInput-${proj.id}" class="sp-comment-input" placeholder="اكتب تعليقك..." onkeypress="if(event.key==='Enter') addProjectComment(${proj.id})"><button type="button" class="sp-comment-submit" onclick="addProjectComment(${proj.id})">إرسال</button></div></div>`;
+        const videoMeta = resolveLocalProjectVideo(proj);
+        const images = resolveLocalProjectImages(proj);
+        const commentsCount = Array.isArray(proj.comments) ? proj.comments.length : 0;
+        const isDrawerOpen = openCommentsDrawerIds.has(proj.id);
+        const myReaction = (proj.userReactions && proj.userReactions[actorKey]) || null;
+
+        const card = document.createElement('article');
+        card.className = 'sp-card project-feed-card';
+
+        const topRow = document.createElement('div');
+        topRow.className = 'sp-card-top';
+
+        const authorWrap = document.createElement('div');
+        authorWrap.className = 'sp-author-wrap';
+        const authorMeta = document.createElement('div');
+        authorMeta.className = 'sp-author-meta';
+
+        const titleRow = document.createElement('div');
+        titleRow.className = 'sp-card-title-row';
+        const titleEl = document.createElement('strong');
+        titleEl.className = 'sp-card-title';
+        titleEl.style.cursor = 'pointer';
+        titleEl.textContent = proj.title || 'مشروع بدون عنوان';
+        titleEl.onclick = () => openProjectPreview(proj.id);
+        titleRow.appendChild(titleEl);
+        const statusWrap = document.createElement('span');
+        statusWrap.innerHTML = getProjectStatusBadge(proj);
+        if (statusWrap.firstElementChild) titleRow.appendChild(statusWrap.firstElementChild);
+
+        const authorSub = document.createElement('div');
+        authorSub.className = 'sp-author-sub';
+        authorSub.append('بواسطة: ');
+        const authorSpan = document.createElement('span');
+        authorSpan.className = 'sensitive-content';
+        authorSpan.style.cssText = 'cursor:pointer; color:var(--accent); font-weight:700;';
+        authorSpan.textContent = proj.author || 'طالب';
+        authorSpan.onclick = () => showStudentProfileModal(proj.author || 'طالب', proj.authorId || '#1001');
+        const idPill = document.createElement('span');
+        idPill.className = 'player-id-pill';
+        idPill.style.cursor = 'pointer';
+        idPill.textContent = proj.authorId || '#1001';
+        idPill.onclick = () => showStudentProfileModal(proj.author || 'طالب', proj.authorId || '#1001');
+        authorSub.append(authorSpan, ' ', idPill);
+
+        authorMeta.append(titleRow, authorSub);
+        authorWrap.appendChild(authorMeta);
+
+        const badgesWrap = document.createElement('div');
+        badgesWrap.className = 'sp-card-badges';
+
+        if (videoMeta && videoMeta.src) {
+            const vBadge = document.createElement('span');
+            vBadge.className = 'sp-video-badge';
+            vBadge.textContent = '🎬 فيديو';
+            badgesWrap.appendChild(vBadge);
         }
-        card.innerHTML = `
-            <div class="sp-card-top">
-                <div class="sp-author-wrap">
-                    <div class="sp-author-meta">
-                        <div class="sp-card-title-row">
-                            <strong class="sp-card-title" style="cursor:pointer;" onclick="openProjectPreview(${proj.id})">${escapeHtml(proj.title)}</strong>
-                            ${getProjectStatusBadge(proj)}
-                        </div>
-                        <div class="sp-author-sub">
-                            بواسطة: <span class="sensitive-content" style="cursor:pointer; color:var(--accent); font-weight:700;" onclick="showStudentProfileModal('${escapeHtml(proj.author)}', '${escapeHtml(proj.authorId || '#1001')}')">${escapeHtml(proj.author)}</span>
-                            <span class="player-id-pill" style="cursor:pointer;" onclick="showStudentProfileModal('${escapeHtml(proj.author)}', '${escapeHtml(proj.authorId || '#1001')}')">${escapeHtml(proj.authorId || '#1001')}</span>
-                        </div>
-                    </div>
-                </div>
-                <div class="sp-card-badges">
-                    <span class="domain-badge">${escapeHtml(proj.domain)}</span>
-                    <button type="button" class="copy-mini-btn" onclick="openProjectPreview(${proj.id})" style="font-size:11px; padding:4px 8px;">👁️ معاينة مباشرة</button>
-                    <button type="button" class="copy-mini-btn" onclick="openProjectInNotebook(${proj.id})" style="font-size:11px; padding:4px 8px; background:var(--primary); color:#fff; border:none;">📝 للمستندات</button>
-                </div>
-            </div>
-            <div class="code-preview-box sensitive-content" style="direction:ltr; unicode-bidi:plaintext; text-align:left; max-height:160px; overflow-y:auto;">${escapeHtml(proj.content)}</div>
-            <div class="reaction-actions-row sp-actions-split">
-                <div class="sp-actions-group">
-                    <button type="button" class="reaction-btn ${myReaction === 'like' ? 'active-like' : ''}" onclick="toggleProjectReaction(${proj.id}, 'like')">👍 إعجاب <span>${proj.likes || 0}</span></button>
-                    <button type="button" class="reaction-btn ${myReaction === 'dislike' ? 'active-dislike' : ''}" onclick="toggleProjectReaction(${proj.id}, 'dislike')">👎 ديسلايك <span>${proj.dislikes || 0}</span></button>
-                    <button type="button" class="reaction-btn" onclick="toggleCommentsDrawer(${proj.id})">💬 تعليقات <span>${commentsCount}</span></button>
-                </div>
-                <div class="sp-actions-group">
-                    <button type="button" class="copy-mini-btn" onclick="markProjectUseful(${proj.id})" style="font-size:11px;">مفيد 👍</button>
-                    <button type="button" class="copy-mini-btn" onclick="reportProject(${proj.id})" style="font-size:11px; color:#ef4444; border-color:rgba(239,68,68,0.3);">إبلاغ ⚠️</button>
-                </div>
-            </div>
-            ${commentsHtml}
-        `;
+
+        const domBadge = document.createElement('span');
+        domBadge.className = 'domain-badge';
+        domBadge.textContent = proj.domain || 'أخرى';
+
+        const previewBtn = document.createElement('button');
+        previewBtn.type = 'button';
+        previewBtn.className = 'copy-mini-btn';
+        previewBtn.style.cssText = 'font-size:11px; padding:4px 8px;';
+        previewBtn.textContent = '👁️ معاينة مباشرة';
+        previewBtn.onclick = () => openProjectPreview(proj.id);
+
+        const noteBtn = document.createElement('button');
+        noteBtn.type = 'button';
+        noteBtn.className = 'copy-mini-btn';
+        noteBtn.style.cssText = 'font-size:11px; padding:4px 8px; background:var(--primary); color:#fff; border:none;';
+        noteBtn.textContent = '📝 للمستندات';
+        noteBtn.onclick = () => openProjectInNotebook(proj.id);
+
+        badgesWrap.append(domBadge, previewBtn, noteBtn);
+        topRow.append(authorWrap, badgesWrap);
+        card.appendChild(topRow);
+
+        if (videoMeta && videoMeta.src) {
+            const videoWrap = document.createElement('div');
+            videoWrap.className = 'sp-video-wrap';
+            const videoEl = document.createElement('video');
+            videoEl.className = 'sp-video-player';
+            videoEl.controls = true;
+            videoEl.playsInline = true;
+            videoEl.setAttribute('playsinline', '');
+            videoEl.preload = 'metadata';
+            videoEl.src = videoMeta.src;
+            if (images[0] && images[0].src) videoEl.poster = images[0].src;
+            videoEl.setAttribute('aria-label', proj.title || 'فيديو المشروع');
+            const fallbackNote = document.createElement('div');
+            fallbackNote.className = 'sp-video-error hidden';
+            fallbackNote.textContent = 'تعذر تشغيل ملف الفيديو حالياً.';
+            videoEl.addEventListener('error', () => fallbackNote.classList.remove('hidden'));
+            videoWrap.append(videoEl, fallbackNote);
+            card.appendChild(videoWrap);
+        }
+
+        const extraImages = videoMeta ? images.slice(1) : images;
+        if (extraImages.length) {
+            const gallery = document.createElement('div');
+            gallery.className = 'sp-gallery ' + (extraImages.length === 1 ? 'sp-gallery-single' : 'sp-gallery-grid');
+            extraImages.forEach((imgObj, idx) => {
+                const fig = document.createElement('div');
+                fig.className = 'sp-gallery-item';
+                const imgEl = document.createElement('img');
+                imgEl.src = imgObj.src;
+                imgEl.loading = 'lazy';
+                imgEl.alt = `${proj.title || 'صورة'} (${idx + 1})`;
+                fig.appendChild(imgEl);
+                gallery.appendChild(fig);
+            });
+            card.appendChild(gallery);
+        }
+
+        const codeBox = document.createElement('div');
+        codeBox.className = 'code-preview-box sensitive-content';
+        codeBox.style.cssText = 'direction:ltr; unicode-bidi:plaintext; text-align:left; max-height:160px; overflow-y:auto;';
+        codeBox.textContent = proj.content || '';
+        card.appendChild(codeBox);
+
+        const actionsRow = document.createElement('div');
+        actionsRow.className = 'reaction-actions-row sp-actions-split';
+        const leftGrp = document.createElement('div');
+        leftGrp.className = 'sp-actions-group';
+
+        const likeBtn = document.createElement('button');
+        likeBtn.type = 'button';
+        likeBtn.className = `reaction-btn ${myReaction === 'like' ? 'active-like' : ''}`;
+        likeBtn.textContent = `👍 إعجاب ${proj.likes || 0}`;
+        likeBtn.onclick = () => toggleProjectReaction(proj.id, 'like');
+
+        const dislikeBtn = document.createElement('button');
+        dislikeBtn.type = 'button';
+        dislikeBtn.className = `reaction-btn ${myReaction === 'dislike' ? 'active-dislike' : ''}`;
+        dislikeBtn.textContent = `👎 ديسلايك ${proj.dislikes || 0}`;
+        dislikeBtn.onclick = () => toggleProjectReaction(proj.id, 'dislike');
+
+        const cmtBtn = document.createElement('button');
+        cmtBtn.type = 'button';
+        cmtBtn.className = 'reaction-btn';
+        cmtBtn.textContent = `💬 تعليقات ${commentsCount}`;
+        cmtBtn.onclick = () => toggleCommentsDrawer(proj.id);
+
+        leftGrp.append(likeBtn, dislikeBtn, cmtBtn);
+
+        const rightGrp = document.createElement('div');
+        rightGrp.className = 'sp-actions-group';
+        const usefulBtn = document.createElement('button');
+        usefulBtn.type = 'button';
+        usefulBtn.className = 'copy-mini-btn';
+        usefulBtn.style.fontSize = '11px';
+        usefulBtn.textContent = 'مفيد 👍';
+        usefulBtn.onclick = () => markProjectUseful(proj.id);
+
+        const reportBtn = document.createElement('button');
+        reportBtn.type = 'button';
+        reportBtn.className = 'copy-mini-btn';
+        reportBtn.style.cssText = 'font-size:11px; color:#ef4444; border-color:rgba(239,68,68,0.3);';
+        reportBtn.textContent = 'إبلاغ ⚠️';
+        reportBtn.onclick = () => reportProject(proj.id);
+
+        rightGrp.append(usefulBtn, reportBtn);
+        actionsRow.append(leftGrp, rightGrp);
+        card.appendChild(actionsRow);
+
+        if (isDrawerOpen) {
+            const drawer = document.createElement('div');
+            drawer.className = 'comments-drawer';
+            if (Array.isArray(proj.comments) && proj.comments.length) {
+                proj.comments.forEach(c => {
+                    const row = document.createElement('div');
+                    row.className = 'comment-item-box sp-comment-row';
+                    const body = document.createElement('div');
+                    body.className = 'sp-comment-body';
+                    const st = document.createElement('strong');
+                    st.style.color = 'var(--accent)';
+                    st.textContent = `${c.author || 'طالب'}: `;
+                    const sp = document.createElement('span');
+                    sp.textContent = c.text || '';
+                    body.append(st, sp);
+                    row.appendChild(body);
+                    drawer.appendChild(row);
+                });
+            } else {
+                const emptyC = document.createElement('div');
+                emptyC.style.cssText = 'font-size:12px;color:#64748b;margin-bottom:8px;';
+                emptyC.textContent = 'لا توجد تعليقات بعد.';
+                drawer.appendChild(emptyC);
+            }
+            const form = document.createElement('div');
+            form.className = 'sp-comment-form';
+            const inp = document.createElement('input');
+            inp.type = 'text';
+            inp.id = `commentInput-${proj.id}`;
+            inp.className = 'sp-comment-input';
+            inp.placeholder = 'اكتب تعليقك...';
+            inp.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') addProjectComment(proj.id);
+            });
+            const sendB = document.createElement('button');
+            sendB.type = 'button';
+            sendB.className = 'sp-comment-submit';
+            sendB.textContent = 'إرسال';
+            sendB.onclick = () => addProjectComment(proj.id);
+            form.append(inp, sendB);
+            drawer.appendChild(form);
+            card.appendChild(drawer);
+        }
+
         feed.appendChild(card);
     });
 }
@@ -220,8 +511,11 @@ function showStudentProfileModal(author, authorId) {
 }
 
 function openProjectPreview(projectId) {
-    const proj = sharedProjects.find(p => p.id === projectId);
+    const proj = sharedProjects.find(p => String(p.id) === String(projectId));
     if (!proj) return;
+    const videoMeta = resolveLocalProjectVideo(proj);
+    const images = resolveLocalProjectImages(proj);
+
     let modal = document.getElementById('projectPreviewModal');
     if (!modal) {
         modal = document.createElement('div');
@@ -230,31 +524,111 @@ function openProjectPreview(projectId) {
         modal.onclick = (e) => { if (e.target === modal) modal.classList.add('hidden'); };
         document.body.appendChild(modal);
     }
-    modal.innerHTML = `
-        <div class="modal-box" onclick="event.stopPropagation()" style="max-width:600px; max-height:85vh; overflow-y:auto;">
-            <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px; margin-bottom:12px;">
-                <h3 style="color:var(--accent); margin:0; min-width:0; flex:1; overflow-wrap:anywhere; word-break:break-word;" class="sensitive-content">${escapeHtml(proj.title)}</h3>
-                <button type="button" onclick="document.getElementById('projectPreviewModal').classList.add('hidden')" class="word-tool-btn" style="flex-shrink:0;">✕</button>
-            </div>
-            <div style="display:flex; gap:10px; align-items:center; margin-bottom:12px; font-size:12px; color:#64748b; flex-wrap:wrap; min-width:0;">
-                <span>بواسطة: <strong class="sensitive-content">${escapeHtml(proj.author)}</strong> (${escapeHtml(proj.authorId || '#1001')})</span>
-                <span>•</span>
-                <span class="domain-badge">${escapeHtml(proj.domain)}</span>
-                ${getProjectStatusBadge(proj)}
-            </div>
-            <div class="code-preview-box sensitive-content" style="max-height:300px; overflow-y:auto; margin-bottom:14px;">${escapeHtml(proj.content)}</div>
-            <div style="display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap;">
-                <button type="button" class="btn" onclick="openProjectInNotebook(${proj.id}); document.getElementById('projectPreviewModal').classList.add('hidden');" style="background:var(--primary); font-size:12px;">📝 فتح في المستندات</button>
-                <button type="button" class="btn" onclick="document.getElementById('projectPreviewModal').classList.add('hidden')" style="background:#cbd5e1; color:#0f172a; font-size:12px;">إغلاق</button>
-            </div>
-        </div>
-    `;
+    modal.innerHTML = '';
+
+    const box = document.createElement('div');
+    box.className = 'modal-box';
+    box.style.cssText = 'max-width:640px; max-height:85vh; overflow-y:auto;';
+    box.onclick = (e) => e.stopPropagation();
+
+    const header = document.createElement('div');
+    header.style.cssText = 'display:flex; justify-content:space-between; align-items:flex-start; gap:10px; margin-bottom:12px;';
+    const h3 = document.createElement('h3');
+    h3.className = 'sensitive-content';
+    h3.style.cssText = 'color:var(--accent); margin:0; min-width:0; flex:1; overflow-wrap:anywhere; word-break:break-word;';
+    h3.textContent = proj.title || '';
+    const closeX = document.createElement('button');
+    closeX.type = 'button';
+    closeX.className = 'word-tool-btn';
+    closeX.style.flexShrink = '0';
+    closeX.textContent = '✕';
+    closeX.onclick = () => modal.classList.add('hidden');
+    header.append(h3, closeX);
+
+    const metaRow = document.createElement('div');
+    metaRow.style.cssText = 'display:flex; gap:10px; align-items:center; margin-bottom:12px; font-size:12px; color:#64748b; flex-wrap:wrap; min-width:0;';
+    const bySpan = document.createElement('span');
+    bySpan.innerHTML = `بواسطة: <strong class="sensitive-content">${escapeHtml(proj.author || 'طالب')}</strong> (${escapeHtml(proj.authorId || '#1001')})`;
+    const domSpan = document.createElement('span');
+    domSpan.className = 'domain-badge';
+    domSpan.textContent = proj.domain || 'أخرى';
+    metaRow.append(bySpan, '•', domSpan);
+    if (videoMeta && videoMeta.src) {
+        const vb = document.createElement('span');
+        vb.className = 'sp-video-badge';
+        vb.textContent = '🎬 فيديو';
+        metaRow.appendChild(vb);
+    }
+    const statusHolder = document.createElement('span');
+    statusHolder.innerHTML = getProjectStatusBadge(proj);
+    if (statusHolder.firstElementChild) metaRow.appendChild(statusHolder.firstElementChild);
+
+    box.append(header, metaRow);
+
+    if (videoMeta && videoMeta.src) {
+        const vWrap = document.createElement('div');
+        vWrap.className = 'sp-video-wrap';
+        vWrap.style.marginBottom = '14px';
+        const vEl = document.createElement('video');
+        vEl.className = 'sp-video-player';
+        vEl.controls = true;
+        vEl.playsInline = true;
+        vEl.setAttribute('playsinline', '');
+        vEl.preload = 'metadata';
+        vEl.src = videoMeta.src;
+        if (images[0] && images[0].src) vEl.poster = images[0].src;
+        vWrap.appendChild(vEl);
+        box.appendChild(vWrap);
+    } else if (images.length) {
+        const gal = document.createElement('div');
+        gal.className = 'sp-gallery ' + (images.length === 1 ? 'sp-gallery-single' : 'sp-gallery-grid');
+        gal.style.marginBottom = '14px';
+        images.forEach((imgObj) => {
+            const fig = document.createElement('div');
+            fig.className = 'sp-gallery-item';
+            const img = document.createElement('img');
+            img.src = imgObj.src;
+            img.alt = proj.title || 'صورة المشروع';
+            fig.appendChild(img);
+            gal.appendChild(fig);
+        });
+        box.appendChild(gal);
+    }
+
+    const codeBox = document.createElement('div');
+    codeBox.className = 'code-preview-box sensitive-content';
+    codeBox.style.cssText = 'max-height:300px; overflow-y:auto; margin-bottom:14px;';
+    codeBox.textContent = proj.content || '';
+    box.appendChild(codeBox);
+
+    const footer = document.createElement('div');
+    footer.style.cssText = 'display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap;';
+    const openNoteBtn = document.createElement('button');
+    openNoteBtn.type = 'button';
+    openNoteBtn.className = 'btn';
+    openNoteBtn.style.cssText = 'background:var(--primary); font-size:12px;';
+    openNoteBtn.textContent = '📝 فتح في المستندات';
+    openNoteBtn.onclick = () => {
+        openProjectInNotebook(proj.id);
+        modal.classList.add('hidden');
+    };
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'btn';
+    closeBtn.style.cssText = 'background:#cbd5e1; color:#0f172a; font-size:12px;';
+    closeBtn.textContent = 'إغلاق';
+    closeBtn.onclick = () => modal.classList.add('hidden');
+    footer.append(openNoteBtn, closeBtn);
+
+    box.appendChild(footer);
+    modal.appendChild(box);
     modal.classList.remove('hidden');
 }
 
 function openProjectInNotebook(projectId) {
-    const proj = sharedProjects.find(p => p.id === projectId);
+    const proj = sharedProjects.find(p => String(p.id) === String(projectId));
     if (!proj) return;
+    const videoMeta = resolveLocalProjectVideo(proj);
     if (typeof jumpToSection === 'function') jumpToSection('projects', 'notes');
     if (typeof createNewNote === 'function') createNewNote();
     const titleEl = document.getElementById('activeNoteTitle');
@@ -264,7 +638,10 @@ function openProjectInNotebook(projectId) {
     }
     const editor = document.getElementById('wordRichEditor');
     if (editor) {
-        editor.innerHTML = `<h2>${escapeHtml(proj.title)}</h2><p><b>المجال:</b> ${escapeHtml(proj.domain)} | <b>بواسطة:</b> ${escapeHtml(proj.author)} (${escapeHtml(proj.authorId || '#1001')})</p><pre style="background:#f1f5f9; padding:12px; border-radius:8px; direction:ltr; text-align:left;">${escapeHtml(proj.content)}</pre>`;
+        const videoSnippet = (videoMeta && videoMeta.src && !/^data:/i.test(videoMeta.src))
+            ? `<p><b>رابط الفيديو:</b> ${escapeHtml(videoMeta.src)}</p>`
+            : (videoMeta ? `<p><b>نوع المشروع:</b> مشروع فيديو</p>` : '');
+        editor.innerHTML = `<h2>${escapeHtml(proj.title)}</h2><p><b>المجال:</b> ${escapeHtml(proj.domain)} | <b>بواسطة:</b> ${escapeHtml(proj.author)} (${escapeHtml(proj.authorId || '#1001')})</p>${videoSnippet}<pre style="background:#f1f5f9; padding:12px; border-radius:8px; direction:ltr; text-align:left;">${escapeHtml(proj.content)}</pre>`;
         if (typeof updateCurrentNoteContent === 'function') updateCurrentNoteContent();
     }
     showToast('تم فتح المشروع في دفتر الملاحظات بنجاح 📝');

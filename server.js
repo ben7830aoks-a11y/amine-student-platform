@@ -432,7 +432,7 @@ function handleImageGetRequest(req, res) {
   return res.send(item.buffer);
 }
 
-app.use(['/api/images', '/api/chat-images'], applyImageCors);
+app.use(['/api/images', '/api/chat-images', '/api/videos'], applyImageCors);
 app.get('/api/images/health', (req, res) => {
   res.json({
     ok: true,
@@ -446,6 +446,247 @@ app.post('/api/images', rawImageParser, handleImageUploadRequest);
 app.post('/api/chat-images', rawImageParser, handleImageUploadRequest);
 app.get('/api/images/:id', handleImageGetRequest);
 app.get('/api/chat-images/:id', handleImageGetRequest);
+
+/* ---------- Persistent disk-backed project video upload server ---------- */
+const ALLOWED_VIDEO_MIMES = new Set(['video/webm', 'video/mp4', 'video/ogg']);
+const VIDEO_MIME_TO_EXT = {
+  'video/webm': 'webm',
+  'video/mp4': 'mp4',
+  'video/ogg': 'ogv'
+};
+const VIDEO_EXT_TO_MIME = {
+  webm: 'video/webm',
+  mp4: 'video/mp4',
+  ogv: 'video/ogg'
+};
+const MAX_PROJECT_VIDEO_BYTES = 24 * 1024 * 1024;
+const MAX_PERSISTED_VIDEOS = 120;
+const VID_ID_RE = /^vid_[a-zA-Z0-9_-]{8,40}$/;
+
+const VIDEO_STORE_DIR = path.resolve(
+  process.env.VIDEO_STORE_DIR || path.join(os.tmpdir(), 'ssp-video-store')
+);
+try {
+  fs.mkdirSync(VIDEO_STORE_DIR, { recursive: true });
+} catch (err) {
+  console.error('[video-server] mkdir failed:', err && err.message ? err.message : err);
+}
+
+const videoIndex = new Map(); // id -> { id, mime, scope, createdAt, ext, size, fileName }
+
+function safeVideoStorePath(fileName) {
+  const cleanName = path.basename(String(fileName || ''));
+  const resolved = path.resolve(VIDEO_STORE_DIR, cleanName);
+  if (!resolved.startsWith(VIDEO_STORE_DIR + path.sep)) {
+    throw new Error('Invalid video storage path');
+  }
+  return resolved;
+}
+
+function hydrateVideoIndexFromDisk() {
+  try {
+    const entries = fs.readdirSync(VIDEO_STORE_DIR);
+    const recovered = [];
+    for (const entry of entries) {
+      if (!entry.endsWith('.json')) continue;
+      const id = entry.slice(0, -5);
+      if (!VID_ID_RE.test(id)) continue;
+      try {
+        const meta = JSON.parse(fs.readFileSync(safeVideoStorePath(entry), 'utf8'));
+        if (!meta || !ALLOWED_VIDEO_MIMES.has(meta.mime) || !meta.fileName) continue;
+        const binPath = safeVideoStorePath(meta.fileName);
+        if (!fs.existsSync(binPath)) continue;
+        const stat = fs.statSync(binPath);
+        recovered.push({
+          id,
+          mime: meta.mime,
+          scope: String(meta.scope || 'projects'),
+          createdAt: Number(meta.createdAt) || 0,
+          ext: meta.ext || VIDEO_MIME_TO_EXT[meta.mime] || 'webm',
+          size: Number(meta.size) || stat.size,
+          fileName: path.basename(meta.fileName)
+        });
+      } catch (_) {}
+    }
+    recovered.sort((a, b) => a.createdAt - b.createdAt);
+    for (const rec of recovered.slice(-MAX_PERSISTED_VIDEOS)) {
+      videoIndex.set(rec.id, rec);
+    }
+  } catch (err) {
+    console.error('[video-server] index load failed:', err && err.message ? err.message : err);
+  }
+}
+hydrateVideoIndexFromDisk();
+
+function verifyVideoMagicBytes(buf, mime) {
+  if (!buf || buf.length < 12) return false;
+  if (mime === 'video/webm') {
+    return buf[0] === 0x1a && buf[1] === 0x45 && buf[2] === 0xdf && buf[3] === 0xa3;
+  }
+  if (mime === 'video/mp4') {
+    return buf.slice(4, 8).toString('ascii') === 'ftyp';
+  }
+  if (mime === 'video/ogg') {
+    return buf.slice(0, 4).toString('ascii') === 'OggS';
+  }
+  return false;
+}
+
+function persistUploadedVideo(buffer, normalizedMime, scope) {
+  const id = 'vid_' + crypto.randomBytes(8).toString('hex');
+  const ext = VIDEO_MIME_TO_EXT[normalizedMime] || 'webm';
+  const fileName = `${id}.${ext}`;
+  const metaName = `${id}.json`;
+  const createdAt = Date.now();
+  const cleanScope = String(scope || 'projects').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32) || 'projects';
+
+  while (videoIndex.size >= MAX_PERSISTED_VIDEOS) {
+    const oldestKey = videoIndex.keys().next().value;
+    if (!oldestKey) break;
+    const oldMeta = videoIndex.get(oldestKey);
+    videoIndex.delete(oldestKey);
+    try {
+      if (oldMeta && oldMeta.fileName) fs.unlinkSync(safeVideoStorePath(oldMeta.fileName));
+      fs.unlinkSync(safeVideoStorePath(`${oldestKey}.json`));
+    } catch (_) {}
+  }
+
+  const record = {
+    id,
+    mime: normalizedMime,
+    scope: cleanScope,
+    createdAt,
+    ext,
+    size: buffer.length,
+    fileName
+  };
+
+  fs.writeFileSync(safeVideoStorePath(fileName), buffer);
+  fs.writeFileSync(safeVideoStorePath(metaName), JSON.stringify(record));
+  videoIndex.set(id, record);
+  return record;
+}
+
+function resolveStoredVideoMeta(id) {
+  if (!VID_ID_RE.test(id)) return null;
+  let meta = videoIndex.get(id);
+  if (!meta) {
+    try {
+      const metaPath = safeVideoStorePath(`${id}.json`);
+      if (fs.existsSync(metaPath)) {
+        meta = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
+        if (meta && ALLOWED_VIDEO_MIMES.has(meta.mime)) {
+          videoIndex.set(id, meta);
+        }
+      }
+    } catch (_) {
+      meta = null;
+    }
+  }
+  if (!meta || !meta.fileName) return null;
+  try {
+    const binPath = safeVideoStorePath(meta.fileName);
+    if (!fs.existsSync(binPath)) return null;
+    const stat = fs.statSync(binPath);
+    const mime = meta.mime || VIDEO_EXT_TO_MIME[meta.ext] || 'video/webm';
+    return { ...meta, mime, size: stat.size, binPath };
+  } catch (_) {
+    return null;
+  }
+}
+
+const rawVideoParser = express.raw({
+  type: (req) => {
+    const ct = String((req && req.headers && req.headers['content-type']) || '').toLowerCase().split(';')[0].trim();
+    return ALLOWED_VIDEO_MIMES.has(ct);
+  },
+  limit: MAX_PROJECT_VIDEO_BYTES
+});
+
+app.post('/api/videos', rawVideoParser, (req, res) => {
+  let buffer = null;
+  let normalizedMime = '';
+  let scope = 'projects';
+
+  if (Buffer.isBuffer(req.body)) {
+    normalizedMime = String(req.headers['content-type'] || '').toLowerCase().split(';')[0].trim();
+    buffer = req.body;
+    scope = String((req.query && req.query.scope) || 'projects');
+  } else {
+    normalizedMime = String((req.body && req.body.mime) || '').toLowerCase().split(';')[0].trim();
+    const dataBase64 = String((req.body && req.body.dataBase64) || '').replace(/^data:[^;]+;base64,/, '').trim();
+    if (!dataBase64) {
+      return res.status(400).json({ error: 'بيانات الفيديو فارغة' });
+    }
+    buffer = Buffer.from(dataBase64, 'base64');
+    scope = String((req.body && req.body.scope) || 'projects');
+  }
+
+  if (!ALLOWED_VIDEO_MIMES.has(normalizedMime)) {
+    return res.status(400).json({ error: 'صيغة الفيديو غير مدعومة (WebM, MP4, OGG فقط)' });
+  }
+  if (!buffer || !buffer.length || buffer.length > MAX_PROJECT_VIDEO_BYTES) {
+    return res.status(413).json({ error: 'حجم الفيديو يتجاوز الحد المسموح (24MB)' });
+  }
+  if (!verifyVideoMagicBytes(buffer, normalizedMime)) {
+    return res.status(400).json({ error: 'توقيع ملف الفيديو غير صالح' });
+  }
+
+  try {
+    const saved = persistUploadedVideo(buffer, normalizedMime, scope);
+    return res.json({
+      ok: true,
+      id: saved.id,
+      url: '/api/videos/' + saved.id,
+      mime: saved.mime,
+      size: saved.size,
+      scope: saved.scope
+    });
+  } catch (err) {
+    console.error('[video-server] save failed:', err && err.message ? err.message : err);
+    return res.status(500).json({ error: 'تعذر حفظ الفيديو على الخادم' });
+  }
+});
+
+app.get('/api/videos/:id', (req, res) => {
+  const id = String(req.params.id || '');
+  if (!VID_ID_RE.test(id)) {
+    return res.status(400).json({ error: 'Invalid video ID' });
+  }
+  const item = resolveStoredVideoMeta(id);
+  if (!item) {
+    return res.status(404).json({ error: 'Video not found or expired' });
+  }
+
+  const total = item.size;
+  const range = req.headers.range;
+  res.setHeader('Content-Type', item.mime);
+  res.setHeader('Accept-Ranges', 'bytes');
+  res.setHeader('Content-Disposition', 'inline');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Cache-Control', 'public, max-age=604800, immutable');
+
+  if (range) {
+    const match = String(range).match(/^bytes=(\d*)-(\d*)$/);
+    if (!match) {
+      res.setHeader('Content-Range', `bytes */${total}`);
+      return res.status(416).end();
+    }
+    const start = match[1] ? parseInt(match[1], 10) : 0;
+    const end = match[2] ? Math.min(total - 1, parseInt(match[2], 10)) : (total - 1);
+    if (!Number.isFinite(start) || !Number.isFinite(end) || start > end || start >= total) {
+      res.setHeader('Content-Range', `bytes */${total}`);
+      return res.status(416).end();
+    }
+    res.status(206);
+    res.setHeader('Content-Range', `bytes ${start}-${end}/${total}`);
+    res.setHeader('Content-Length', String(end - start + 1));
+    return fs.createReadStream(item.binPath, { start, end }).pipe(res);
+  }
+
+  res.setHeader('Content-Length', String(total));
+  return fs.createReadStream(item.binPath).pipe(res);
+});
 
 // Transcribe audio using gemini-3.5-transcribe
 app.post('/api/ai-transcribe', async (req, res) => {
