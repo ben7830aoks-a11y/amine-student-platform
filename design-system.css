@@ -3430,3 +3430,605 @@ body.in-chat-room #section-groups.chat-open {
         animation-duration: 0.01ms !important;
     }
 }
+
+/* ---------- 12. Project Sharing Modal & Feed Cards (Notion / GitHub Craft) ---------- */
+#section-sharing,
+#section-sharing > .card,
+.sp-toolbar,
+.sp-feed-list {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+}
+
+.sp-header-row {
+    align-items: center;
+    margin-bottom: 16px;
+}
+
+.sp-toolbar {
+    background: var(--ds-surface);
+    border: 1px solid var(--ds-border);
+    border-radius: var(--ds-radius-md);
+    padding: 12px;
+}
+
+.sp-search-input,
+.sp-sort-select {
+    min-width: 0;
+    background: var(--ds-card);
+    border-color: var(--ds-border);
+    color: var(--ds-text);
+}
+
+.sp-search-input {
+    flex: 1 1 200px;
+}
+
+.sp-modal-overlay {
+    padding: 16px;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+}
+
+.sp-modal-box {
+    width: 100%;
+    max-width: 660px;
+    max-height: min(90dvh, 780px);
+    display: flex;
+    flex-direction: column;
+    padding: 0 !important;
+    overflow: hidden !important;
+    background: var(--ds-card);
+    border: 1px solid var(--ds-border);
+    border-radius: var(--ds-radius-lg);
+    box-shadow: var(--ds-shadow-float);
+}
+
+.sp-modal-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 18px 22px 14px;
+    border-bottom: 1px solid var(--ds-border);
+    background: var(--ds-card);
+    flex-shrink: 0;
+}
+
+.sp-modal-heading {
+    min-width: 0;
+    flex: 1;
+}
+
+#shareProjModalTitle {
+    margin: 0 0 4px;
+    font-size: 17px;
+    font-weight: 700;
+    color: var(--ds-text);
+    line-height: 1.35;
+}
+
+.sp-modal-subtitle {
+    margin: 0;
+    font-size: 12.5px;
+    color: var(--ds-muted);
+    line-height: 1.5;
+}
+
+.sp-modal-close {
+    width: 34px;
+    height: 34px;
+    border-radius: var(--ds-radius-sm);
+    border: 1px solid var(--ds-border);
+    background: var(--ds-surface);
+    color: var(--ds-text-secondary);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 14px;
+    font-weight: 700;
+    flex-shrink: 0;
+}
+
+.sp-modal-close:hover {
+    background: var(--ds-border);
+    color: var(--ds-text);
+}
+
+.sp-modal-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 18px 22px;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    -webkit-overflow-scrolling: touch;
+}
+
+.sp-form-section {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding-bottom: 18px;
+    border-bottom: 1px solid var(--ds-border);
+    min-width: 0;
+}
+
+.sp-form-section-last {
+    padding-bottom: 4px;
+    border-bottom: none;
+}
+
+.sp-section-head {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    min-width: 0;
+}
+
+.sp-section-head-text {
+    min-width: 0;
+    flex: 1;
+}
+
+.sp-section-index {
+    width: 24px;
+    height: 24px;
+    border-radius: 7px;
+    background: var(--ds-accent-soft);
+    border: 1px solid rgba(37, 99, 235, 0.22);
+    color: var(--ds-accent);
+    font-size: 12px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    margin-top: 1px;
+}
+
+.sp-section-title {
+    margin: 0 0 2px;
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--ds-text);
+}
+
+.sp-section-desc {
+    margin: 0;
+    font-size: 12px;
+    color: var(--ds-muted);
+    line-height: 1.5;
+}
+
+.sp-modal-body .input-group {
+    margin-bottom: 0;
+    min-width: 0;
+}
+
+.sp-modal-body .input-group label {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--ds-text-secondary);
+    margin-bottom: 6px;
+}
+
+.sp-modal-body .input-group input,
+.sp-modal-body .input-group select,
+.sp-modal-body .input-group textarea {
+    background: var(--ds-canvas);
+    border: 1px solid var(--ds-border-strong);
+    border-radius: var(--ds-radius-sm);
+    color: var(--ds-text);
+    font-size: 14px;
+    line-height: 1.55;
+    padding: 10px 12px;
+    box-sizing: border-box;
+    max-width: 100%;
+    min-width: 0;
+}
+
+.sp-modal-body .input-group input:focus,
+.sp-modal-body .input-group select:focus,
+.sp-modal-body .input-group textarea:focus {
+    background: var(--ds-card);
+    border-color: var(--ds-accent);
+}
+
+.sp-modal-body textarea#shareProjContent {
+    font-family: var(--ds-font-sans);
+    min-height: 118px;
+    resize: vertical;
+}
+
+.sp-field-hint {
+    margin-top: 6px;
+    font-size: 12px;
+    color: var(--ds-muted);
+    line-height: 1.5;
+}
+
+.sp-field-hint kbd {
+    display: inline-block;
+    padding: 1px 6px;
+    font-size: 11px;
+    background: var(--ds-surface);
+    border: 1px solid var(--ds-border-strong);
+    border-radius: 4px;
+    color: var(--ds-text-secondary);
+}
+
+.sp-modal-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.sp-img-dropzone {
+    border: 1.5px dashed var(--ds-border-strong);
+    border-radius: var(--ds-radius-md);
+    padding: 12px;
+    background: var(--ds-canvas);
+    gap: 10px;
+}
+
+.sp-modal-footer {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 10px;
+    padding: 14px 22px;
+    border-top: 1px solid var(--ds-border);
+    background: var(--ds-card);
+    flex-shrink: 0;
+}
+
+.sp-modal-cancel-btn {
+    min-height: 40px;
+    padding: 8px 18px;
+    border-radius: var(--ds-radius-sm);
+    border: 1px solid var(--ds-border-strong);
+    background: var(--ds-card);
+    color: var(--ds-text-secondary);
+    font-size: 13.5px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.sp-modal-cancel-btn:hover {
+    background: var(--ds-surface);
+    color: var(--ds-text);
+}
+
+.sp-modal-submit-btn {
+    min-height: 40px;
+    padding: 8px 22px;
+    border-radius: var(--ds-radius-sm);
+    border: none;
+    background: var(--ds-success);
+    color: #ffffff;
+    font-size: 13.5px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.sp-modal-submit-btn:hover:not(:disabled) {
+    background: #047857;
+}
+
+.sp-modal-submit-btn:disabled {
+    opacity: 0.65;
+    cursor: wait;
+}
+
+/* Feed Cards & Overflow Protection */
+.sp-card,
+.project-feed-card {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    overflow: hidden;
+    background: var(--ds-card);
+    border: 1px solid var(--ds-border);
+    border-radius: var(--ds-radius-lg);
+    padding: 18px;
+    margin-bottom: 14px;
+    box-shadow: var(--ds-shadow-sm);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.sp-card:hover,
+.project-feed-card:hover {
+    border-color: var(--ds-border-strong);
+}
+
+.sp-card-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 0;
+    min-width: 0;
+    max-width: 100%;
+}
+
+.sp-author-wrap {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    flex: 1 1 220px;
+    min-width: 0;
+    max-width: 100%;
+}
+
+.sp-author-meta {
+    flex: 1 1 0%;
+    min-width: 0;
+    max-width: 100%;
+}
+
+.sp-card-title-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    flex-wrap: wrap;
+    min-width: 0;
+    max-width: 100%;
+}
+
+.sp-card-title {
+    display: block;
+    max-width: 100%;
+    min-width: 0;
+    margin: 0 0 3px;
+    color: var(--ds-text);
+    font-size: 16px;
+    font-weight: 700;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+}
+
+.sp-author-sub {
+    font-size: 12.5px;
+    color: var(--ds-muted);
+    line-height: 1.5;
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+}
+
+.sp-card-badges {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    min-width: 0;
+    max-width: 100%;
+}
+
+.sp-tags-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 0;
+    min-width: 0;
+    max-width: 100%;
+}
+
+.sp-tag-chip {
+    background: var(--ds-surface);
+    color: var(--ds-accent);
+    border: 1px solid var(--ds-border);
+    padding: 4px 10px;
+    border-radius: var(--ds-radius-sm);
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    max-width: 100%;
+    min-width: 0;
+    white-space: normal;
+    text-align: start;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+}
+
+.sp-tag-chip:hover {
+    border-color: var(--ds-accent);
+    background: var(--ds-accent-soft);
+    color: var(--ds-text);
+}
+
+.sp-gallery {
+    display: grid;
+    gap: 10px;
+    margin-bottom: 0;
+    min-width: 0;
+    max-width: 100%;
+}
+
+.sp-gallery-single {
+    grid-template-columns: minmax(0, 1fr);
+}
+
+.sp-gallery-grid {
+    grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
+}
+
+.sp-gallery-item {
+    position: relative;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    border-radius: var(--ds-radius-md);
+    overflow: hidden;
+    border: 1px solid var(--ds-border);
+    background: var(--ds-surface);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 6px;
+    box-sizing: border-box;
+}
+
+.sp-gallery-item img,
+.sp-gallery-grid .sp-gallery-item img {
+    display: block;
+    width: auto;
+    max-width: 100%;
+    height: auto;
+    max-height: 320px;
+    object-fit: contain;
+    margin: 0 auto;
+    border-radius: 6px;
+    cursor: zoom-in;
+}
+
+.sp-gallery-grid .sp-gallery-item img {
+    max-height: 220px;
+}
+
+.sp-content-box,
+.code-preview-box {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    background: var(--ds-surface);
+    border: 1px solid var(--ds-border);
+    border-radius: var(--ds-radius-md);
+    padding: 12px 14px;
+    color: var(--ds-text);
+    font-family: var(--ds-font-mono);
+    font-size: 13px;
+    line-height: 1.65;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+    overflow-x: hidden;
+    unicode-bidi: plaintext;
+    text-align: start;
+    margin: 0;
+}
+
+.sp-expand-btn {
+    align-self: flex-start;
+    margin-bottom: 0;
+}
+
+.sp-actions-row,
+.project-feed-card .reaction-actions-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    padding-top: 10px;
+    border-top: 1px solid var(--ds-border);
+    margin-top: 2px;
+    min-width: 0;
+    max-width: 100%;
+}
+
+.sp-actions-split {
+    justify-content: space-between;
+}
+
+.sp-actions-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+    min-width: 0;
+    max-width: 100%;
+}
+
+.sp-comment-row,
+.sp-comment-body {
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+}
+
+.sp-comment-body {
+    flex: 1 1 0%;
+}
+
+.sp-comment-form {
+    display: flex;
+    gap: 8px;
+    margin-top: 8px;
+    min-width: 0;
+    max-width: 100%;
+}
+
+.sp-comment-input {
+    flex: 1 1 0%;
+    min-width: 0;
+    padding: 8px 10px;
+    background: var(--ds-card);
+    color: var(--ds-text);
+    border: 1px solid var(--ds-border);
+    border-radius: var(--ds-radius-sm);
+    font-size: 13px;
+}
+
+.sp-comment-submit {
+    background: var(--ds-accent);
+    color: #ffffff;
+    border: none;
+    padding: 8px 14px;
+    border-radius: var(--ds-radius-sm);
+    cursor: pointer;
+    font-size: 12.5px;
+    font-weight: 700;
+    flex-shrink: 0;
+}
+
+@media (max-width: 640px) {
+    .sp-modal-overlay {
+        padding: 8px;
+    }
+    .sp-modal-box {
+        border-radius: var(--ds-radius-md);
+    }
+    .sp-modal-header {
+        padding: 14px 16px 12px;
+    }
+    .sp-modal-body {
+        padding: 14px 16px;
+        gap: 14px;
+    }
+    .sp-modal-grid {
+        grid-template-columns: 1fr;
+        gap: 10px;
+    }
+    .sp-modal-footer {
+        padding: 12px 16px;
+    }
+    .sp-modal-cancel-btn,
+    .sp-modal-submit-btn {
+        flex: 1 1 0%;
+        text-align: center;
+    }
+    .sp-card,
+    .project-feed-card {
+        padding: 14px;
+    }
+    .sp-gallery-grid {
+        grid-template-columns: repeat(auto-fit, minmax(min(140px, 100%), 1fr));
+    }
+}
+

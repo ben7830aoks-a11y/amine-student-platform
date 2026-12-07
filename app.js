@@ -3337,8 +3337,10 @@ ${sciCtx}`;
                 }
                 const tagsMatch = trimmed.match(/^\[ptags:([^\]\n]+)\]$/);
                 if (tagsMatch) {
-                    tagsMatch[1].split(/[,،]+/).forEach((t) => {
-                        const cleanTag = t.replace(/[\[\]]/g, "").trim().slice(0, 24);
+                    const parsedTags = (window.ShareProjectUtils && typeof window.ShareProjectUtils.parseShareTags === "function")
+                        ? window.ShareProjectUtils.parseShareTags(tagsMatch[1], 6)
+                        : tagsMatch[1].split(/[,،]+/).map((t) => t.replace(/[\[\]]/g, "").trim().slice(0, 24)).filter(Boolean);
+                    parsedTags.forEach((cleanTag) => {
                         if (cleanTag && tags.length < 6 && !tags.includes(cleanTag)) tags.push(cleanTag);
                     });
                     return;
@@ -3374,14 +3376,19 @@ ${sciCtx}`;
                 }
             });
 
-            const rawTags = Array.isArray(options.tags)
-                ? options.tags
-                : String(options.tags || "").split(/[,،]+/);
-            const cleanTags = [];
-            rawTags.forEach((t) => {
-                const s = String(t || "").replace(/[\[\]\r\n]/g, "").trim().slice(0, 24);
-                if (s && cleanTags.length < 6 && !cleanTags.includes(s)) cleanTags.push(s);
-            });
+            const cleanTags = (window.ShareProjectUtils && typeof window.ShareProjectUtils.parseShareTags === "function")
+                ? window.ShareProjectUtils.parseShareTags(options.tags, 6)
+                : (() => {
+                    const rawTags = Array.isArray(options.tags)
+                        ? options.tags
+                        : String(options.tags || "").split(/[,،]+/);
+                    const arr = [];
+                    rawTags.forEach((t) => {
+                        const s = String(t || "").replace(/[\[\]\r\n]/g, "").trim().slice(0, 24);
+                        if (s && arr.length < 6 && !arr.includes(s)) arr.push(s);
+                    });
+                    return arr;
+                })();
             if (cleanTags.length) metaLines.push(`[ptags:${cleanTags.join(", ")}]`);
 
             const safeLink = sanitizeHttpsUrl(options.link);
@@ -3894,6 +3901,7 @@ ${sciCtx}`;
                 avatar.textContent = String(proj.authorName || "ط").trim().charAt(0).toUpperCase() || "ط";
 
                 const authorMeta = document.createElement("div");
+                authorMeta.className = "sp-author-meta";
                 const titleEl = document.createElement("h4");
                 titleEl.className = "sp-card-title";
                 titleEl.textContent = proj.title || "مشروع بدون عنوان";
@@ -4138,6 +4146,7 @@ ${sciCtx}`;
                             const cRow = document.createElement("div");
                             cRow.className = "sp-comment-row";
                             const cBody = document.createElement("div");
+                            cBody.className = "sp-comment-body";
                             const cAuthor = document.createElement("strong");
                             cAuthor.style.color = "#2563eb";
                             cAuthor.textContent = `${c.authorName || "طالب"}: `;
@@ -4160,17 +4169,17 @@ ${sciCtx}`;
                     }
 
                     const commentForm = document.createElement("div");
-                    commentForm.style.cssText = "display:flex; gap:8px; margin-top:8px;";
+                    commentForm.className = "sp-comment-form";
 
                     const cInput = document.createElement("input");
                     cInput.type = "text";
+                    cInput.className = "sp-comment-input";
                     cInput.placeholder = "أضف تعليقاً...";
-                    cInput.style.cssText = "flex:1; padding:8px 10px; background:var(--card-bg); color:#0f172a; border:1px solid var(--border); border-radius:8px; font-size:12px;";
 
                     const cBtn = document.createElement("button");
                     cBtn.type = "button";
+                    cBtn.className = "sp-comment-submit";
                     cBtn.textContent = "تعليق";
-                    cBtn.style.cssText = "background:var(--primary); color:#fff; border:none; padding:8px 14px; border-radius:8px; cursor:pointer; font-size:12px; font-weight:bold;";
 
                     const submitComment = () => {
                         const txt = String(cInput.value || "").trim().slice(0, 300);

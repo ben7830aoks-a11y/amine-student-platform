@@ -354,7 +354,7 @@
             .note-page-sheet { width: 100%; min-width: 0; }
         }
 
-        .project-feed-card { background: var(--bg-dark); border: 1px solid var(--border); border-radius: 12px; padding: 18px; margin-bottom: 16px; }
+        .project-feed-card { background: var(--bg-dark); border: 1px solid var(--border); border-radius: 12px; padding: 18px; margin-bottom: 16px; min-width: 0; max-width: 100%; box-sizing: border-box; overflow: hidden; }
         .domain-badge {
             background: rgba(37, 99, 235, 0.15); color: var(--accent); border: 1px solid var(--accent);
             padding: 3px 10px; border-radius: 20px; font-size: 11px; font-weight: bold;
@@ -362,7 +362,8 @@
         .code-preview-box {
             background: #f1f5f9; color: #0f172a; padding: 12px; border-radius: 8px;
             font-family: monospace; font-size: 13px; margin: 12px 0; white-space: pre-wrap;
-            max-height: 180px; overflow-y: auto; border: 1px solid #e2e8f0; direction: ltr; text-align: left;
+            overflow-wrap: anywhere; word-break: break-word; min-width: 0; max-width: 100%; box-sizing: border-box;
+            max-height: 180px; overflow-y: auto; overflow-x: hidden; border: 1px solid #e2e8f0; direction: ltr; text-align: left;
         }
         .reaction-actions-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 8px; }
         .reaction-btn {

@@ -2056,55 +2056,98 @@
     </div>
 
     <!-- نافذة نشر مشروع -->
-    <div id="shareProjectModal" class="modal-overlay hidden" onclick="if(event.target === this) closeShareModal()">
+    <div id="shareProjectModal" class="modal-overlay sp-modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="shareProjModalTitle" onclick="if(event.target === this) closeShareModal()">
         <div class="modal-box sp-modal-box" onclick="event.stopPropagation()">
-            <h3 style="color:var(--accent); margin-bottom:14px;">🚀 نشر ومشاركة مشروعك مع الطلاب</h3>
-            <div class="input-group">
-                <label>عنوان المشروع</label>
-                <input type="text" id="shareProjTitle" placeholder="مثال: خوارزمية فرز سريعة">
-            </div>
-            <div class="sp-modal-grid">
-                <div class="input-group">
-                    <label>المجال</label>
-                    <select id="shareProjDomain">
-                        <option value="تطوير الويب">🌐 تطوير الويب</option>
-                        <option value="الذكاء الاصطناعي">🤖 الذكاء الاصطناعي</option>
-                        <option value="الرياضيات والعلوم">🔢 الرياضيات والعلوم</option>
-                        <option value="أنظمة Embedded">⚡ أنظمة Embedded</option>
-                        <option value="أخرى">📌 أخرى</option>
-                    </select>
+            <div class="sp-modal-header">
+                <div class="sp-modal-heading">
+                    <h3 id="shareProjModalTitle">🚀 نشر ومشاركة مشروعك مع الطلاب</h3>
+                    <p class="sp-modal-subtitle">رتّب عنوان مشروعك وشرحه والمرفقات ليظهر بشكل واضح لزملائك.</p>
                 </div>
-                <div class="input-group">
-                    <label>وسوم المشروع (اختياري، مفصولة بفاصلة)</label>
-                    <input type="text" id="shareProjTags" placeholder="مثال: Python، تفاعلي، تلخيص">
-                </div>
+                <button type="button" class="sp-modal-close" onclick="closeShareModal()" aria-label="إلغاء وإغلاق نافذة النشر">✕</button>
             </div>
-            <div class="input-group">
-                <label>محتوى المشروع / الكود / الملخص</label>
-                <textarea id="shareProjContent" rows="5" placeholder="اشرح فكرة مشروعك أو الصق الكود... (يمكنك أيضاً لصق صورة مباشرة بـ Ctrl+V)"></textarea>
-            </div>
-            <div class="input-group">
-                <label>صور المشروع (حتى 4 صور — رفع أو لصق أو رابط HTTPS)</label>
-                <div id="shareProjDropZone" class="sp-img-dropzone">
-                    <div class="sp-img-drop-actions">
-                        <button type="button" id="shareProjPickImgBtn" class="copy-mini-btn">🖼️ اختيار صور من الجهاز</button>
-                        <span class="sp-drop-hint">أو اسحب الصور هنا / الصق بـ Ctrl+V</span>
+
+            <div class="sp-modal-body" id="shareProjModalBody">
+                <!-- القسم 1: بيانات المشروع الأساسية -->
+                <section class="sp-form-section" aria-labelledby="spSection1Title">
+                    <div class="sp-section-head">
+                        <span class="sp-section-index" aria-hidden="true">1</span>
+                        <div class="sp-section-head-text">
+                            <h4 id="spSection1Title" class="sp-section-title">بيانات المشروع الأساسية</h4>
+                            <p class="sp-section-desc">العنوان الواضح والمجال والوسوم تسهل العثور على مشروعك.</p>
+                        </div>
                     </div>
-                    <input type="file" id="shareProjImagesInput" accept="image/png,image/jpeg,image/webp,image/gif" multiple class="hidden">
-                    <div class="sp-img-url-row">
-                        <input type="url" id="shareProjImgUrlInput" placeholder="أو رابط صورة مباشر يبدأ بـ https://..." dir="ltr">
-                        <button type="button" id="shareProjAddImgUrlBtn" class="copy-mini-btn">+ إضافة رابط</button>
+                    <div class="input-group">
+                        <label for="shareProjTitle">عنوان المشروع</label>
+                        <input type="text" id="shareProjTitle" placeholder="مثال: خوارزمية فرز سريعة بلغة Python">
                     </div>
-                    <div id="shareProjImagesPreview" class="sp-modal-img-grid hidden"></div>
-                </div>
+                    <div class="sp-modal-grid">
+                        <div class="input-group sp-input-group-compact">
+                            <label for="shareProjDomain">المجال</label>
+                            <select id="shareProjDomain">
+                                <option value="تطوير الويب">🌐 تطوير الويب</option>
+                                <option value="الذكاء الاصطناعي">🤖 الذكاء الاصطناعي</option>
+                                <option value="الرياضيات والعلوم">🔢 الرياضيات والعلوم</option>
+                                <option value="أنظمة Embedded">⚡ أنظمة Embedded</option>
+                                <option value="أخرى">📌 أخرى</option>
+                            </select>
+                        </div>
+                        <div class="input-group sp-input-group-compact">
+                            <label for="shareProjTags">وسوم المشروع (اختياري، مفصولة بفاصلة)</label>
+                            <input type="text" id="shareProjTags" placeholder="مثال: Python، تفاعلي، تلخيص">
+                        </div>
+                    </div>
+                </section>
+
+                <!-- القسم 2: المحتوى والكود والملخص -->
+                <section class="sp-form-section" aria-labelledby="spSection2Title">
+                    <div class="sp-section-head">
+                        <span class="sp-section-index" aria-hidden="true">2</span>
+                        <div class="sp-section-head-text">
+                            <h4 id="spSection2Title" class="sp-section-title">محتوى المشروع / الكود / الملخص</h4>
+                            <p class="sp-section-desc">اشرح الفكرة أو الصق الكود — يدعم اللصق المباشر للنصوص والصور.</p>
+                        </div>
+                    </div>
+                    <div class="input-group sp-input-group-compact">
+                        <label for="shareProjContent">الوصف أو الكود</label>
+                        <textarea id="shareProjContent" rows="5" placeholder="اشرح فكرة مشروعك أو الصق الكود... (يمكنك أيضاً لصق صورة مباشرة بـ Ctrl+V)"></textarea>
+                        <div class="sp-field-hint">💡 تلميح: يدعم اللصق السريع بـ <kbd>Ctrl+V</kbd> لإدراج النصوص أو لقطات الشاشة مباشرة.</div>
+                    </div>
+                </section>
+
+                <!-- القسم 3: الصور والروابط -->
+                <section class="sp-form-section sp-form-section-last" aria-labelledby="spSection3Title">
+                    <div class="sp-section-head">
+                        <span class="sp-section-index" aria-hidden="true">3</span>
+                        <div class="sp-section-head-text">
+                            <h4 id="spSection3Title" class="sp-section-title">صور المشروع والروابط</h4>
+                            <p class="sp-section-desc">أرفق حتى 4 صور (رفع أو رابط HTTPS) وأضف رابط المعاينة أو المستودع اختيارياً.</p>
+                        </div>
+                    </div>
+                    <div class="input-group">
+                        <label>صور المشروع (حتى 4 صور — رفع أو لصق أو رابط HTTPS)</label>
+                        <div id="shareProjDropZone" class="sp-img-dropzone">
+                            <div class="sp-img-drop-actions">
+                                <button type="button" id="shareProjPickImgBtn" class="copy-mini-btn">🖼️ اختيار صور من الجهاز</button>
+                                <span class="sp-drop-hint">أو اسحب الصور هنا / الصق بـ Ctrl+V</span>
+                            </div>
+                            <input type="file" id="shareProjImagesInput" accept="image/png,image/jpeg,image/webp,image/gif" multiple class="hidden">
+                            <div class="sp-img-url-row">
+                                <input type="url" id="shareProjImgUrlInput" placeholder="أو رابط صورة مباشر يبدأ بـ https://..." dir="ltr">
+                                <button type="button" id="shareProjAddImgUrlBtn" class="copy-mini-btn">+ إضافة رابط</button>
+                            </div>
+                            <div id="shareProjImagesPreview" class="sp-modal-img-grid hidden"></div>
+                        </div>
+                    </div>
+                    <div class="input-group sp-input-group-compact">
+                        <label for="shareProjLink">رابط معاينة أو مستودع المشروع (اختياري — https://)</label>
+                        <input type="url" id="shareProjLink" placeholder="https://github.com/..." dir="ltr">
+                    </div>
+                </section>
             </div>
-            <div class="input-group">
-                <label>رابط معاينة أو مستودع المشروع (اختياري — https://)</label>
-                <input type="url" id="shareProjLink" placeholder="https://github.com/..." dir="ltr">
-            </div>
-            <div style="display:flex; gap:10px; justify-content:flex-end; margin-top:15px;">
-                <button type="button" onclick="closeShareModal()" style="background:#cbd5e1; color:#0f172a; border:none; padding:10px 18px; border-radius:8px; cursor:pointer; font-weight:bold;">إلغاء</button>
-                <button type="button" id="shareProjSubmitBtn" onclick="submitSharedProject()" style="background:#10b981; color:#fff; border:none; padding:10px 20px; border-radius:8px; cursor:pointer; font-weight:bold;">نشر الآن ✅</button>
+
+            <div class="sp-modal-footer">
+                <button type="button" class="sp-modal-cancel-btn" onclick="closeShareModal()">إلغاء</button>
+                <button type="button" id="shareProjSubmitBtn" class="sp-modal-submit-btn" onclick="submitSharedProject()">نشر الآن ✅</button>
             </div>
         </div>
     </div>
@@ -2126,6 +2169,7 @@
     <script src="win-notes.js"></script>
     <script src="note-pdf.js"></script>
     <script src="win-workshop.js"></script>
+    <script src="share-project-utils.js"></script>
     <script src="win-social-study.js"></script>
     <script src="win-ai-ocr.js"></script>
     <script src="shell-bot.js"></script>
