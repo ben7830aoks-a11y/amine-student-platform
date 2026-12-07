@@ -181,7 +181,7 @@
             note.content = updatedPlain;
             saveNotesToStorage();
             loadNoteIntoEditor(note);
-            renderNotesSidebar();
+            if (typeof refreshDocSwitcherIfOpen === 'function') refreshDocSwitcherIfOpen();
             showToast(successMessage || 'تم إرسال النص إلى ملاحظتك بنجاح 📝');
         }
         function sendCalcToNote() { const val = document.getElementById('calcScreen').value.trim(); if (!val) { showToast('لا توجد نتيجة لإرسالها', true); return; } appendToActiveNote(`🔢 نتيجة الآلة الحاسبة: ${val}`, 'تم إرسال النتيجة إلى ملاحظتك 📝'); }

@@ -88,7 +88,6 @@
             const savedTheme = localStorage.getItem('smartStudentNotePaperTheme');
             if (savedTheme) notePaperTheme = savedTheme;
             applyNotePaperTheme();
-            renderNotesSidebar();
             loadNoteIntoEditor(notesList[0]);
             if (noteViewMode === 'preview') renderFormattedNotePreview();
             updateNoteStats();
@@ -103,60 +102,18 @@
             }
         }
 
-        function renderNotesSidebar() {
-            const container = document.getElementById('notesListContainer');
-            if (!container) return;
-            const query = (document.getElementById('noteSearchInput')?.value || '').trim().toLowerCase();
-            container.innerHTML = '';
-
-            const filtered = notesList
-                .filter(note => {
-                    if (!query) return true;
-                    return (note.title || '').toLowerCase().includes(query) ||
-                        (note.content || '').toLowerCase().includes(query) ||
-                        (note.tag || '').toLowerCase().includes(query);
-                })
-                .sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0));
-
-            if (!filtered.length) {
-                container.innerHTML = `<div style="font-size:12px; color:#64748b; text-align:center; padding:12px;">لا توجد مستندات مطابقة</div>`;
-                return;
+        function refreshDocSwitcherIfOpen() {
+            const modal = document.getElementById('docSwitcherModal');
+            if (modal && !modal.classList.contains('hidden')) {
+                renderDocSwitcherList();
             }
-
-            filtered.forEach((note) => {
-                const btn = document.createElement('button');
-                btn.type = 'button';
-                btn.className = 'note-item-btn ' + (note.id === activeNoteId ? 'active-note' : '');
-                btn.onclick = () => selectNote(note.id);
-
-                const titleSpan = document.createElement('span');
-                titleSpan.style.overflow = 'hidden';
-                titleSpan.style.textOverflow = 'ellipsis';
-                titleSpan.style.whiteSpace = 'nowrap';
-                titleSpan.textContent = `${note.pinned ? '📌 ' : ''}${note.tag || '📝'} ${note.title || 'بدون عنوان'}`;
-                btn.appendChild(titleSpan);
-
-                if (notesList.length > 1) {
-                    const delBtn = document.createElement('span');
-                    delBtn.textContent = '🗑️';
-                    delBtn.style.fontSize = '12px';
-                    delBtn.style.opacity = '0.75';
-                    delBtn.title = 'حذف المستند';
-                    delBtn.onclick = (e) => {
-                        e.stopPropagation();
-                        deleteNote(note.id);
-                    };
-                    btn.appendChild(delBtn);
-                }
-                container.appendChild(btn);
-            });
         }
 
         function selectNote(id) {
             const note = notesList.find(n => n.id === id);
             if (!note) return;
             activeNoteId = note.id;
-            renderNotesSidebar();
+            refreshDocSwitcherIfOpen();
             loadNoteIntoEditor(note);
             if (noteViewMode === 'preview') renderFormattedNotePreview();
             updateNoteStats();
@@ -185,7 +142,7 @@
             const pinBtn = document.getElementById('notePinBtn');
             if (pinBtn) pinBtn.textContent = note.pinned ? '📌 مثبّت' : '📌 تثبيت';
             saveNotesToStorage();
-            renderNotesSidebar();
+            refreshDocSwitcherIfOpen();
             showToast(note.pinned ? 'تم تثبيت المستند في أعلى القائمة 📌' : 'تم إلغاء تثبيت المستند');
         }
 
@@ -202,7 +159,7 @@
             notesList.unshift(newNote);
             activeNoteId = newNote.id;
             saveNotesToStorage();
-            renderNotesSidebar();
+            refreshDocSwitcherIfOpen();
             loadNoteIntoEditor(newNote);
             if (noteViewMode === 'preview') renderFormattedNotePreview();
             const el = getEditorElement();
@@ -215,7 +172,7 @@
             notesList = notesList.filter(n => n.id !== id);
             if (activeNoteId === id) activeNoteId = notesList[0].id;
             saveNotesToStorage();
-            renderNotesSidebar();
+            refreshDocSwitcherIfOpen();
             loadNoteIntoEditor(notesList.find(n => n.id === activeNoteId));
             if (noteViewMode === 'preview') renderFormattedNotePreview();
         }
@@ -236,7 +193,7 @@
             note.title = titleVal;
             const headerTitle = document.getElementById('wordDocHeaderTitle');
             if (headerTitle) headerTitle.textContent = titleVal.trim() || 'مستند الطالب الذكي';
-            renderNotesSidebar();
+            refreshDocSwitcherIfOpen();
             scheduleWordAutoSave();
         }
 
@@ -244,7 +201,7 @@
             const note = notesList.find(n => n.id === activeNoteId);
             if (!note) return;
             note.tag = document.getElementById('activeNoteTag').value;
-            renderNotesSidebar();
+            refreshDocSwitcherIfOpen();
             scheduleWordAutoSave();
         }
 
@@ -935,18 +892,37 @@
             if (!container) return;
             const query = (document.getElementById('docSwitcherSearch')?.value || '').trim().toLowerCase();
             container.innerHTML = '';
-            const filtered = (notesList || []).filter(n => !query || (n.title || '').toLowerCase().includes(query) || (n.tag || '').toLowerCase().includes(query));
+            const filtered = (notesList || [])
+                .filter(n => !query || (n.title || '').toLowerCase().includes(query) || (n.tag || '').toLowerCase().includes(query) || (n.content || '').toLowerCase().includes(query))
+                .sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0));
             if (!filtered.length) {
                 container.innerHTML = '<div style="font-size:12px; color:#64748b; text-align:center; padding:12px;">لا توجد مستندات مطابقة</div>';
                 return;
             }
             filtered.forEach(note => {
-                const item = document.createElement('button');
-                item.type = 'button';
-                item.style.cssText = `display:flex; justify-content:space-between; align-items:center; padding:10px 12px; border-radius:8px; border:1px solid ${note.id === activeNoteId ? 'var(--accent)' : 'var(--border)'}; background:${note.id === activeNoteId ? 'rgba(37,99,235,0.1)' : 'var(--card-bg)'}; cursor:pointer; text-align:right; width:100%; font-size:13px;`;
-                item.innerHTML = `<span style="font-weight:700; color:#0f172a;">${note.pinned ? '📌 ' : ''}${escapeHtml(note.tag || '📝')} ${escapeHtml(note.title || 'بدون عنوان')}</span><span style="font-size:11px; color:#64748b;">اختر ↵</span>`;
-                item.onclick = () => { selectNote(note.id); closeDocSwitcherModal(); showToast(`تم فتح المستند: ${note.title || ''}`); };
-                container.appendChild(item);
+                const row = document.createElement('div');
+                row.className = 'doc-switcher-row' + (note.id === activeNoteId ? ' is-active' : '');
+
+                const pickBtn = document.createElement('button');
+                pickBtn.type = 'button';
+                pickBtn.className = 'doc-switcher-pick';
+                pickBtn.innerHTML = `<span class="doc-switcher-title">${note.pinned ? '📌 ' : ''}${escapeHtml(note.tag || '📝')} ${escapeHtml(note.title || 'بدون عنوان')}</span><span class="doc-switcher-hint">${note.id === activeNoteId ? 'مفتوح حالياً' : 'فتح ↵'}</span>`;
+                pickBtn.onclick = () => { selectNote(note.id); closeDocSwitcherModal(); showToast(`تم فتح المستند: ${note.title || ''}`); };
+                row.appendChild(pickBtn);
+
+                if (notesList.length > 1) {
+                    const delBtn = document.createElement('button');
+                    delBtn.type = 'button';
+                    delBtn.className = 'doc-switcher-del';
+                    delBtn.title = 'حذف المستند';
+                    delBtn.textContent = '🗑️';
+                    delBtn.onclick = (e) => {
+                        e.stopPropagation();
+                        deleteNote(note.id);
+                    };
+                    row.appendChild(delBtn);
+                }
+                container.appendChild(row);
             });
         }
 
@@ -984,20 +960,4 @@
                 });
             });
         }
-
-        function ensureMobileDocButton() {
-            const startDiv = document.querySelector('.doc-header-start');
-            if (startDiv && !document.getElementById('mobileAddDocBtn')) {
-                const btn = document.createElement('button');
-                btn.id = 'mobileAddDocBtn';
-                btn.type = 'button';
-                btn.className = 'doc-icon-btn';
-                btn.onclick = () => openDocSwitcherModal();
-                btn.title = 'إدارة المستندات ومستند جديد';
-                btn.style.cssText = 'background:var(--primary); color:#fff; padding:6px 10px; font-size:12px; font-weight:bold; border-radius:8px; display:inline-flex; align-items:center; gap:4px; white-space:nowrap; margin-inline-start:6px;';
-                btn.textContent = '+ مستند';
-                startDiv.insertBefore(btn, startDiv.children[1] || null);
-            }
-        }
-        setTimeout(ensureMobileDocButton, 400);
 

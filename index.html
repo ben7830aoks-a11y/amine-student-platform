@@ -367,24 +367,13 @@
                 <div id="subtab-notes" class="subtab-content hidden">
                     <div class="card">
                         <div class="notes-grid">
-                            <div class="note-sidebar-panel">
-                                <div class="note-sidebar-head">
-                                    <span class="note-sidebar-title">المستندات</span>
-                                    <button type="button" class="note-new-btn" onclick="createNewNote()">
-                                        <svg class="ds-svg-icon" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
-                                        <span>مستند جديد</span>
-                                    </button>
-                                </div>
-                                <input type="text" id="noteSearchInput" class="note-search-input" placeholder="ابحث في المستندات..." oninput="renderNotesSidebar()">
-                                <div id="notesListContainer" class="sensitive-content" style="max-height:560px; overflow-y:auto;"></div>
-                            </div>
-
                             <div class="word-workspace-shell">
                                 <!-- شريط المستند البسيط -->
                                 <div class="doc-minimal-header">
                                     <div class="doc-header-start">
-                                        <button type="button" id="toggleDocsDrawerBtn" class="doc-icon-btn is-active" onclick="toggleDocsSidebar()" aria-expanded="true" title="إخفاء/إظهار قائمة المستندات">
-                                            <svg class="ds-svg-icon" viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h16"/></svg>
+                                        <button type="button" id="topBarDocSwitcherBtn" class="doc-add-btn" onclick="openDocSwitcherModal()" title="إدارة المستندات ومستند جديد">
+                                            <svg class="ds-svg-icon" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+                                            <span>مستند</span>
                                         </button>
                                         <input type="text" id="activeNoteTitle" class="doc-title-input sensitive-content" placeholder="عنوان المستند..." oninput="updateCurrentNoteTitle(); notifyWatcherActivity('notes')">
                                         <select id="activeNoteTag" class="doc-tag-select" onchange="updateCurrentNoteTag()">
@@ -2146,6 +2135,7 @@
     <script src="win-img2vid.js"></script>
     <script src="app-hub-pages.js"></script>
     <script src="messenger-send-patch.js"></script>
+    <script src="selection-toolbar-layout.js"></script>
     <script src="contextual-ai-editor.js"></script>
 
     <!-- مكتبات Firebase Realtime Database (نسخة Compat) ونظام الأصدقاء بالـ ID -->

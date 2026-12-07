@@ -217,18 +217,13 @@
         }
         .subnav-btn.active-sub { background: var(--primary); color: #fff; border-color: var(--accent); }
 
-        .notes-grid { display: grid; grid-template-columns: 265px minmax(0, 1fr); gap: 15px; align-items: start; }
-        .note-sidebar-panel { background: var(--bg-dark); padding: 12px; border-radius: 10px; border: 1px solid var(--border); }
-        .note-search-input {
-            width: 100%; padding: 8px 10px; background: var(--card-bg); color: #0f172a;
-            border: 1px solid var(--border); border-radius: 7px; font-size: 12px; margin-bottom: 8px; outline: none;
-        }
-        .note-search-input:focus { border-color: var(--accent); }
+        .notes-grid { display: block; width: 100%; max-width: 100%; min-width: 0; }
 
         /* Word-like Document Workspace */
         .word-workspace-shell {
             background: #ffffff; border: 1px solid var(--border); border-radius: 12px;
-            overflow: hidden; display: flex; flex-direction: column;
+            width: 100%; max-width: 100%; min-width: 0;
+            overflow: visible; display: flex; flex-direction: column;
             box-shadow: 0 12px 32px rgba(15, 23, 42, 0.12);
         }
         .word-workspace-shell.word-fullscreen-mode {
@@ -251,23 +246,6 @@
             max-width: 920px;
             min-height: calc(100vh - 200px);
         }
-        .word-title-bar {
-            background: #1d4ed8; color: #fff; padding: 8px 14px;
-            display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;
-        }
-        body.female-theme .word-title-bar { background: #be185d; }
-        .word-doc-title-input {
-            background: rgba(15, 23, 42, 0.16); border: 1px solid rgba(15, 23, 42, 0.32);
-            color: #0f172a; padding: 5px 10px; border-radius: 6px; font-size: 14px; font-weight: bold;
-            min-width: 180px; flex: 1; outline: none;
-        }
-        .word-doc-title-input::placeholder { color: rgba(255,255,255,0.75); }
-        .word-doc-title-input:focus { background: rgba(255,255,255,0.24); border-color: #fff; }
-        .word-tag-select {
-            background: rgba(248, 250, 252, 0.45); color: #0f172a; border: 1px solid rgba(15, 23, 42, 0.3);
-            padding: 5px 8px; border-radius: 6px; font-size: 12px; font-weight: bold; outline: none;
-        }
-        .word-tag-select option { background: #0f172a; color: #fff; }
         .word-autosave-badge {
             font-size: 11px; background: rgba(16,185,129,0.22); color: #0f172a;
             border: 1px solid rgba(16,185,129,0.45); padding: 3px 9px; border-radius: 12px; font-weight: bold;
@@ -372,19 +350,9 @@
         .kanban-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-top: 10px; }
         .study-grid { display: grid; grid-template-columns: 280px 1fr; gap: 15px; }
         @media(max-width: 768px) {
-            .notes-grid { grid-template-columns: minmax(0, 1fr); }
-            .notes-grid .note-sidebar-panel { display: none !important; }
             .kanban-grid, .study-grid { grid-template-columns: 1fr; }
-            .note-page-sheet { min-width: 100%; }
+            .note-page-sheet { width: 100%; min-width: 0; }
         }
-
-        .note-item-btn {
-            width: 100%; text-align: right; background: var(--card-bg); color: #334155;
-            border: 1px solid var(--border); padding: 10px; border-radius: 7px; margin-bottom: 6px;
-            cursor: pointer; display: flex; justify-content: space-between; align-items: center; font-size: 13px; gap: 6px;
-        }
-        [dir="ltr"] .note-item-btn { text-align: left; }
-        .note-item-btn.active-note { border-color: var(--accent); background: rgba(37, 99, 235, 0.15); color: #0f172a; font-weight: bold; }
 
         .project-feed-card { background: var(--bg-dark); border: 1px solid var(--border); border-radius: 12px; padding: 18px; margin-bottom: 16px; }
         .domain-badge {

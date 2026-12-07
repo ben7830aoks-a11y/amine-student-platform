@@ -9,7 +9,6 @@
    ========================================================================== */
 (function () {
     const STORAGE_SIDEBAR = 'ssp_sidebar_collapsed';
-    const STORAGE_DOCS = 'ssp_docs_collapsed';
     const STORAGE_RIBBON = 'ssp_ribbon_collapsed';
 
     let savedEditorRange = null;
@@ -19,7 +18,7 @@
     const $ = (id) => document.getElementById(id);
     const getEditor = () => $('wordRichEditor');
 
-    /* ---------- 1. Collapsible Main Sidebar & Docs List ---------- */
+    /* ---------- 1. Collapsible Main Sidebar ---------- */
     function updateSidebarToggleUi() {
         const collapsed = document.body.classList.contains('sidebar-collapsed');
         const btn = $('toggleSidebarBtn');
@@ -39,28 +38,6 @@
         document.body.classList.toggle('sidebar-collapsed', next);
         try { localStorage.setItem(STORAGE_SIDEBAR, next ? '1' : '0'); } catch (_) {}
         updateSidebarToggleUi();
-    };
-
-    function updateDocsToggleUi() {
-        const grid = document.querySelector('#subtab-notes .notes-grid');
-        const collapsed = !!(grid && grid.classList.contains('docs-collapsed'));
-        const btn = $('toggleDocsDrawerBtn');
-        if (btn) {
-            btn.classList.toggle('is-active', !collapsed);
-            btn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
-            btn.title = collapsed ? 'إظهار قائمة المستندات' : 'إخفاء قائمة المستندات';
-        }
-    }
-
-    window.toggleDocsSidebar = function (forceCollapsed) {
-        const grid = document.querySelector('#subtab-notes .notes-grid');
-        if (!grid) return;
-        const next = typeof forceCollapsed === 'boolean'
-            ? forceCollapsed
-            : !grid.classList.contains('docs-collapsed');
-        grid.classList.toggle('docs-collapsed', next);
-        try { localStorage.setItem(STORAGE_DOCS, next ? '1' : '0'); } catch (_) {}
-        updateDocsToggleUi();
     };
 
     /* ---------- 2. Distraction-Free Focus Mode ---------- */
@@ -165,7 +142,8 @@
     function hideSelectionToolbar() {
         const tb = $('editorSelectionToolbar');
         if (!tb) return;
-        tb.classList.remove('is-visible');
+        tb.classList.remove('is-visible', 'est-flip-up');
+        tb.removeAttribute('data-placement');
         const sub = $('estTranslateMenu');
         if (sub) sub.classList.add('hidden');
     }
@@ -181,20 +159,53 @@
         return true;
     }
 
+    function isMobileSelectionViewport() {
+        if (window.innerWidth <= 768) return true;
+        try {
+            return Boolean(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+        } catch (_) {
+            return false;
+        }
+    }
+
     function positionSelectionToolbar(rect) {
         const tb = $('editorSelectionToolbar');
         if (!tb || !rect) return;
         tb.classList.add('is-visible');
-        const tbRect = tb.getBoundingClientRect();
-        const pad = 10;
-        let top = rect.top - tbRect.height - 10;
-        if (top < 10) {
-            top = rect.bottom + 10;
+        const tbWidth = tb.offsetWidth || tb.getBoundingClientRect().width || 280;
+        const tbHeight = tb.offsetHeight || tb.getBoundingClientRect().height || 44;
+        const vv = window.visualViewport;
+        const vpMeta = {
+            width: window.innerWidth,
+            height: window.innerHeight,
+            vvTop: vv ? vv.offsetTop : 0,
+            vvHeight: vv ? vv.height : window.innerHeight,
+            isMobile: isMobileSelectionViewport()
+        };
+
+        let pos;
+        if (window.SelectionToolbarLayout && typeof window.SelectionToolbarLayout.computeSelectionToolbarPosition === 'function') {
+            pos = window.SelectionToolbarLayout.computeSelectionToolbarPosition({
+                rect,
+                toolbar: { width: tbWidth, height: tbHeight },
+                viewport: vpMeta
+            });
+        } else {
+            const pad = 8;
+            const rawTop = vpMeta.isMobile ? (rect.bottom + 18) : (rect.top - tbHeight - 10 < 10 ? rect.bottom + 10 : rect.top - tbHeight - 10);
+            const maxTop = Math.max(pad, vpMeta.vvTop + vpMeta.vvHeight - tbHeight - pad);
+            pos = {
+                top: Math.round(Math.max(pad, Math.min(maxTop, rawTop))),
+                left: Math.round(Math.max(pad, Math.min(vpMeta.width - tbWidth - pad, rect.left + (rect.width / 2) - (tbWidth / 2)))),
+                placement: vpMeta.isMobile ? 'below' : 'above',
+                flipTranslateMenuUp: false
+            };
         }
-        let left = rect.left + (rect.width / 2) - (tbRect.width / 2);
-        left = Math.max(pad, Math.min(window.innerWidth - tbRect.width - pad, left));
-        tb.style.top = Math.round(top) + 'px';
-        tb.style.left = Math.round(left) + 'px';
+
+        tb.style.top = pos.top + 'px';
+        tb.style.left = pos.left + 'px';
+        tb.dataset.placement = pos.placement || '';
+        tb.classList.toggle('est-flip-up', Boolean(pos.flipTranslateMenuUp));
     }
 
     function checkSelectionToolbar() {
@@ -604,7 +615,7 @@
                 const extras = [
                     { title: '🎯 تبديل وضع التركيز الخالي من التشتيت', tag: 'Ctrl+Shift+F', keywords: 'تركيز كتابة focus mode', run: () => window.toggleFocusWritingMode() },
                     { title: '🧭 إظهار / إخفاء القائمة الجانبية', tag: 'تخطيط', keywords: 'قائمة جانبية sidebar collapse', run: () => window.toggleMainSidebar() },
-                    { title: '📄 إظهار / إخفاء قائمة المستندات', tag: 'الملاحظات', keywords: 'مستندات قائمة docs', run: () => { if (typeof jumpToSection === 'function') jumpToSection('projects', 'notes'); window.toggleDocsSidebar(); } },
+                    { title: '📚 فتح قائمة المستندات والتبديل بينها', tag: 'الملاحظات', keywords: 'مستندات قائمة تبديل docs', run: () => { if (typeof jumpToSection === 'function') jumpToSection('projects', 'notes'); if (typeof openDocSwitcherModal === 'function') openDocSwitcherModal(); } },
                     { title: '➕ إنشاء مستند جديد', tag: 'الملاحظات', keywords: 'جديد مستند ملاحظة new note', run: () => { if (typeof jumpToSection === 'function') jumpToSection('projects', 'notes'); if (typeof createNewNote === 'function') createNewNote(); } },
                     { title: '✨ تحسين النص بالذكاء الاصطناعي', tag: 'AI', keywords: 'تحسين صياغة ذكاء اصطناعي', run: () => typeof runNoteAiAssistant === 'function' && runNoteAiAssistant('improve') },
                     { title: '📝 تلخيص الملاحظة بالذكاء الاصطناعي', tag: 'AI', keywords: 'تلخيص ملخص ذكاء اصطناعي', run: () => typeof runNoteAiAssistant === 'function' && runNoteAiAssistant('summarize') },
@@ -673,9 +684,6 @@
             if (localStorage.getItem(STORAGE_SIDEBAR) === '1') {
                 document.body.classList.add('sidebar-collapsed');
             }
-            if (localStorage.getItem(STORAGE_DOCS) === '1') {
-                document.querySelector('#subtab-notes .notes-grid')?.classList.add('docs-collapsed');
-            }
             if (localStorage.getItem(STORAGE_RIBBON) === '1') {
                 $('docRibbonShell')?.classList.add('is-collapsed');
             } else {
@@ -684,7 +692,6 @@
         } catch (_) {}
 
         updateSidebarToggleUi();
-        updateDocsToggleUi();
         extendQuickCommands();
         syncWorkspaceTitle();
 
@@ -730,6 +737,17 @@
         document.addEventListener('selectionchange', () => {
             setTimeout(checkSelectionToolbar, 10);
         });
+        const repositionVisibleToolbar = () => {
+            const tb = $('editorSelectionToolbar');
+            if (!tb || !tb.classList.contains('is-visible')) return;
+            checkSelectionToolbar();
+        };
+        if (window.visualViewport) {
+            window.visualViewport.addEventListener('resize', repositionVisibleToolbar);
+            window.visualViewport.addEventListener('scroll', repositionVisibleToolbar);
+        }
+        window.addEventListener('resize', repositionVisibleToolbar, { passive: true });
+        window.addEventListener('scroll', repositionVisibleToolbar, { passive: true });
 
         const editor = getEditor();
         if (editor) {

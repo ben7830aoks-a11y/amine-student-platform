@@ -414,7 +414,14 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
     color: var(--ds-border-strong);
 }
 
-/* ---------- 4. Minimalist Document Editor & Collapsible Docs List ---------- */
+/* ---------- 4. Minimalist Document Editor & Top-Bar Document Switcher ---------- */
+#subtab-notes,
+#subtab-notes > .card {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+}
+
 #subtab-notes > .card {
     background: transparent !important;
     border: none !important;
@@ -424,85 +431,17 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 }
 
 .notes-grid {
-    display: grid;
-    grid-template-columns: 256px minmax(0, 1fr);
-    gap: 18px;
-    align-items: start;
-    transition: grid-template-columns 0.22s var(--ds-ease);
-}
-
-.notes-grid.docs-collapsed {
-    grid-template-columns: minmax(0, 1fr);
-}
-
-.notes-grid.docs-collapsed .note-sidebar-panel {
-    display: none !important;
-}
-
-.note-sidebar-panel {
-    background: var(--ds-card);
-    border: 1px solid var(--ds-border);
-    border-radius: var(--ds-radius-lg);
-    padding: 14px;
-    box-shadow: var(--ds-shadow-sm);
-}
-
-.note-sidebar-head {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 10px;
-}
-
-.note-sidebar-title {
-    font-size: 13px;
-    font-weight: 700;
-    color: var(--ds-text);
-}
-
-.note-new-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    padding: 5px 10px;
-    border-radius: var(--ds-radius-sm);
-    background: var(--ds-accent);
-    color: #fff;
-    border: none;
-    font-size: 12px;
-    font-weight: 600;
-    cursor: pointer;
-    white-space: nowrap;
-}
-
-.note-new-btn:hover {
-    background: var(--ds-accent-hover);
-}
-
-.note-item-btn {
-    background: transparent;
-    border: 1px solid transparent;
-    padding: 9px 10px;
-    border-radius: var(--ds-radius-sm);
-    font-size: 13px;
-    font-weight: 500;
-    color: var(--ds-text-secondary);
-}
-
-.note-item-btn:hover {
-    background: var(--ds-surface);
-    color: var(--ds-text);
-}
-
-.note-item-btn.active-note {
-    background: var(--ds-accent-soft);
-    border-color: transparent;
-    color: var(--ds-accent);
-    font-weight: 700;
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
 }
 
 /* Central Document Workspace Shell */
 .word-workspace-shell {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
     background: var(--ds-card);
     border: 1px solid var(--ds-border);
     border-radius: var(--ds-radius-lg);
@@ -515,20 +454,27 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
-    padding: 10px 16px;
+    gap: 10px 12px;
+    padding: 10px 14px;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
     background: var(--ds-card);
     border-bottom: 1px solid var(--ds-border);
     border-radius: var(--ds-radius-lg) var(--ds-radius-lg) 0 0;
     flex-wrap: wrap;
+    box-sizing: border-box;
 }
 
 .doc-header-start {
     display: flex;
     align-items: center;
-    gap: 10px;
-    flex: 1;
-    min-width: 220px;
+    flex-wrap: wrap;
+    gap: 8px;
+    flex: 1 1 320px;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
 }
 
 .doc-header-end {
@@ -536,6 +482,31 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
     align-items: center;
     gap: 8px;
     flex-wrap: wrap;
+    max-width: 100%;
+    min-width: 0;
+}
+
+.doc-add-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    min-height: 34px;
+    padding: 6px 12px;
+    background: var(--ds-accent);
+    color: #ffffff;
+    border: 1px solid var(--ds-accent);
+    border-radius: var(--ds-radius-sm);
+    font-size: 12.5px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.doc-add-btn:hover {
+    background: var(--ds-accent-hover);
+    border-color: var(--ds-accent-hover);
 }
 
 .doc-icon-btn {
@@ -553,6 +524,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
     font-weight: 600;
     cursor: pointer;
     white-space: nowrap;
+    flex-shrink: 0;
 }
 
 .doc-icon-btn:hover {
@@ -568,8 +540,9 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 }
 
 .doc-title-input {
-    flex: 1;
-    min-width: 160px;
+    flex: 1 1 140px;
+    min-width: 0;
+    max-width: 100%;
     background: transparent;
     border: 1px solid transparent;
     border-radius: var(--ds-radius-sm);
@@ -590,10 +563,13 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 }
 
 .doc-tag-select {
-    background: transparent;
-    border: 1px solid transparent;
-    color: var(--ds-muted);
-    padding: 5px 8px;
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 100%;
+    background: var(--ds-surface);
+    border: 1px solid var(--ds-border);
+    color: var(--ds-text-secondary);
+    padding: 6px 10px;
     border-radius: var(--ds-radius-sm);
     font-size: 12px;
     font-weight: 600;
@@ -602,8 +578,106 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 
 .doc-tag-select:hover,
 .doc-tag-select:focus {
-    background: var(--ds-surface);
+    background: var(--ds-card);
+    border-color: var(--ds-accent);
     color: var(--ds-text);
+}
+
+@media (max-width: 640px) {
+    .doc-minimal-header {
+        padding: 10px 12px;
+        gap: 8px;
+    }
+    .doc-header-start {
+        flex: 1 1 100%;
+        gap: 6px;
+    }
+    .doc-title-input {
+        flex: 1 1 120px;
+        font-size: 15px;
+        padding: 6px;
+    }
+    .doc-tag-select {
+        flex: 0 1 auto;
+        max-width: 100%;
+        padding: 6px 8px;
+        font-size: 12px;
+    }
+    .doc-header-end {
+        width: 100%;
+        justify-content: flex-start;
+        gap: 6px;
+    }
+    .doc-header-end .word-autosave-badge,
+    .doc-header-end .doc-ai-status-inline:not(:empty) {
+        flex: 1 1 100%;
+        order: 2;
+    }
+}
+
+.doc-switcher-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    border: 1px solid var(--ds-border);
+    background: var(--ds-card);
+    border-radius: var(--ds-radius-sm);
+    padding: 4px;
+}
+
+.doc-switcher-row.is-active {
+    border-color: var(--ds-accent);
+    background: var(--ds-accent-soft);
+}
+
+.doc-switcher-pick {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 7px 8px;
+    background: transparent;
+    border: none;
+    color: var(--ds-text);
+    font-size: 13px;
+    text-align: start;
+    cursor: pointer;
+}
+
+.doc-switcher-title {
+    font-weight: 700;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.doc-switcher-hint {
+    font-size: 11px;
+    color: var(--ds-muted);
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.doc-switcher-del {
+    width: 32px;
+    height: 32px;
+    flex-shrink: 0;
+    border: 1px solid transparent;
+    background: transparent;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 13px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.doc-switcher-del:hover {
+    background: rgba(220, 38, 38, 0.1);
+    border-color: rgba(220, 38, 38, 0.25);
 }
 
 .doc-meta-sep {
@@ -819,7 +893,6 @@ body.focus-writing-mode #navDirectGroupBar,
 body.focus-writing-mode #navTabs,
 body.focus-writing-mode #studentWelcomeBanner,
 body.focus-writing-mode .project-subnav,
-body.focus-writing-mode .note-sidebar-panel,
 body.focus-writing-mode #floatingBotWrapper {
     display: none !important;
 }
@@ -830,7 +903,6 @@ body.focus-writing-mode .main-area {
 }
 
 body.focus-writing-mode .notes-grid {
-    grid-template-columns: minmax(0, 1fr) !important;
     max-width: 880px;
     margin: 0 auto;
 }
@@ -853,6 +925,8 @@ body.focus-writing-mode .word-desk-canvas {
     align-items: center;
     gap: 2px;
     padding: 5px 6px;
+    max-width: calc(100vw - 16px);
+    box-sizing: border-box;
     background: #0f172a;
     color: #f8fafc;
     border: 1px solid rgba(255, 255, 255, 0.12);
@@ -863,6 +937,16 @@ body.focus-writing-mode .word-desk-canvas {
     pointer-events: none;
     transition: opacity 0.14s var(--ds-ease), transform 0.14s var(--ds-ease);
     white-space: nowrap;
+}
+
+@media (max-width: 767px) {
+    .editor-selection-toolbar {
+        flex-wrap: wrap;
+        justify-content: center;
+        row-gap: 4px;
+        padding: 6px;
+        white-space: normal;
+    }
 }
 
 .editor-selection-toolbar.is-visible {
@@ -926,6 +1010,11 @@ body.focus-writing-mode .word-desk-canvas {
     display: flex;
     flex-direction: column;
     gap: 2px;
+}
+
+.editor-selection-toolbar.est-flip-up .est-translate-menu {
+    top: auto;
+    bottom: calc(100% + 6px);
 }
 
 .est-translate-menu button {
