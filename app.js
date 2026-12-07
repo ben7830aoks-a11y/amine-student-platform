@@ -291,6 +291,9 @@
                         name: target.name || 'طالب',
                         addedAt: Date.now()
                     });
+                    if (window.BellNotifications && typeof window.BellNotifications.sendFriendRequestNotification === 'function') {
+                        window.BellNotifications.sendFriendRequestNotification({ recipientUid: target.uid }).catch(() => {});
+                    }
                     if (foundBox) {
                         foundBox.classList.add('hidden');
                         foundBox.innerHTML = '';
@@ -4797,6 +4800,9 @@ ${sciCtx}`;
                     name: userObj.username,
                     addedAt: firebase.database.ServerValue.TIMESTAMP
                 }).then(() => {
+                    if (window.BellNotifications && typeof window.BellNotifications.sendFriendRequestNotification === 'function') {
+                        window.BellNotifications.sendFriendRequestNotification({ recipientUid: userObj.uid }).catch(() => {});
+                    }
                     if (typeof showToast === "function") showToast("تمت إضافة الصديق ✅");
                 }).catch((err) => {
                     if (typeof showToast === "function") showToast("تعذر حفظ الصديق: " + ((err && err.code) || "خطأ"), true);

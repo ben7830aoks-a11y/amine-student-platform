@@ -14,6 +14,7 @@
     let onlineMap = {};
     let unreadMap = {};
     let watchedLastMsg = {};
+    let directPeers = {};
     let activeFriend = null;
     let activeConvId = null;
     let activeFilter = 'all'; // 'all' | 'friends' | 'groups'
@@ -44,6 +45,9 @@
             unreadMap[activeFriend.uid] = 0;
             renderFriends();
         }
+        if (window.BellNotifications && typeof window.BellNotifications.markConversationNotificationsRead === 'function') {
+            window.BellNotifications.markConversationNotificationsRead(convId, activeFriend ? activeFriend.uid : '').catch(() => {});
+        }
     }
 
     function convIdWith(otherUid) {
@@ -70,6 +74,12 @@
                 }
             });
         }
+        Object.keys(directPeers).forEach((pUid) => {
+            const p = directPeers[pUid];
+            if (p && p.uid && p.uid !== me() && !list.some((x) => x.uid === p.uid)) {
+                list.push({ uid: p.uid, name: p.name || 'طالب', isDirectPeer: true });
+            }
+        });
         return list;
     }
 
@@ -524,6 +534,9 @@
                 name,
                 addedAt: Date.now()
             });
+            if (window.BellNotifications && typeof window.BellNotifications.sendFriendRequestNotification === 'function') {
+                window.BellNotifications.sendFriendRequestNotification({ recipientUid: targetUid }).catch(() => {});
+            }
             const inp = $('pmAddFriendInput');
             if (inp) inp.value = '';
             window.toggleInlineAddFriend(false);
@@ -748,13 +761,19 @@
         }
     }
 
-    // ---- open a 1-on-1 conversation with a friend ----
+    // ---- open a 1-on-1 conversation with a friend or direct peer ----
     async function openChat(friend) {
         const d = db();
         if (!d || !me()) { toast('سجّل الدخول أولاً', true); return; }
         window.closeInlineCreateGroup();
-        activeFriend = friend;
-        activeConvId = convIdWith(friend.uid);
+        const fUid = String((friend && friend.uid) || '').trim();
+        if (!fUid) return;
+        const resolvedName = String((friend && friend.name) || (directPeers[fUid] && directPeers[fUid].name) || 'طالب').trim() || 'طالب';
+        activeFriend = { uid: fUid, name: resolvedName };
+        if (!friends.some((x) => x.uid === fUid)) {
+            directPeers[fUid] = { uid: fUid, name: resolvedName };
+        }
+        activeConvId = (friend && friend.convId) || convIdWith(fUid);
         clearPendingReply();
         markConvRead(activeConvId);
 
@@ -776,12 +795,28 @@
             if (typingCtrl) typingCtrl.registerRoom(activeConvId);
         }
 
+        if (resolvedName === 'طالب' || resolvedName === 'صديق') {
+            d.ref('publicProfiles/' + fUid).get().then((s) => {
+                if (!s.exists()) return;
+                const prof = s.val() || {};
+                const realName = String(prof.username || prof.name || '').trim().slice(0, 40);
+                if (realName) {
+                    if (directPeers[fUid]) directPeers[fUid].name = realName;
+                    if (activeFriend && activeFriend.uid === fUid) {
+                        activeFriend.name = realName;
+                        renderPmHeader();
+                    }
+                    renderFriends();
+                }
+            }).catch(() => {});
+        }
+
         try {
             await d.ref('conversations/' + activeConvId).set({
                 type: 'direct',
                 createdBy: me(),
                 createdAt: firebase.database.ServerValue.TIMESTAMP,
-                members: { [me()]: true, [friend.uid]: true }
+                members: { [me()]: true, [fUid]: true }
             });
         } catch (_) { /* already exists */ }
         listenMessages();
@@ -844,6 +879,15 @@
                 text,
                 createdAt: firebase.database.ServerValue.TIMESTAMP
             });
+            if (activeFriend && activeFriend.uid && activeFriend.uid !== me()
+                && window.BellNotifications && typeof window.BellNotifications.sendMessageNotification === 'function') {
+                window.BellNotifications.sendMessageNotification({
+                    recipientUid: activeFriend.uid,
+                    chatId: activeConvId,
+                    conversationId: activeConvId,
+                    rawText: text
+                }).catch(() => {});
+            }
             clearPendingReply();
             markConvRead(activeConvId);
             if (window.VoiceComms) window.VoiceComms.sendWs({ type: 'chat:typing', typing: false });
@@ -863,6 +907,30 @@
         if (!ok) input.value = text;
     }
 
+    function syncDirectPeersFromBell(items) {
+        const list = Array.isArray(items) ? items : (window.BellNotifications ? window.BellNotifications.getItems() : []);
+        let changed = false;
+        list.forEach((n) => {
+            if (!n || n.type !== 'message' || !n.senderId || n.senderId === me()) return;
+            const prev = directPeers[n.senderId];
+            if (!prev || (n.senderName && prev.name === 'طالب')) {
+                directPeers[n.senderId] = { uid: n.senderId, name: n.senderName || 'طالب' };
+                changed = true;
+            }
+            if (window.NotificationUtils && window.NotificationUtils.isNotificationUnread(n)) {
+                if (!unreadMap[n.senderId]) {
+                    unreadMap[n.senderId] = 1;
+                    changed = true;
+                }
+            }
+        });
+        if (changed) renderFriends();
+    }
+
+    window.addEventListener('ssp:notifications-updated', (e) => {
+        syncDirectPeersFromBell(e && e.detail ? e.detail.items : null);
+    });
+
     window.openPrivateMessages = function openPrivateMessages(btnEl) {
         if (typeof showMainSection === 'function') showMainSection('messages', btnEl || $('navMessages'));
         else {
@@ -873,6 +941,7 @@
         document.getElementById('appScreen')?.classList.add('in-messenger-view');
         ensureEnhancedUi();
         window.closeInlineCreateGroup();
+        syncDirectPeersFromBell();
         const wrap = document.querySelector('#section-messages .pm-wrap');
         if (wrap && !activeFriend) {
             wrap.classList.remove('view-chat');
@@ -885,10 +954,10 @@
         listenFriends();
     };
 
-    window.openPrivateChatWithFriend = async function openPrivateChatWithFriend(uid, name) {
+    window.openPrivateChatWithFriend = async function openPrivateChatWithFriend(uid, name, convId) {
         window.openPrivateMessages($('navMessages'));
         if (uid) {
-            await openChat({ uid, name: name || 'صديق' });
+            await openChat({ uid, name: name || 'طالب', convId: convId || '' });
         }
     };
 

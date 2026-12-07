@@ -726,6 +726,9 @@ async function submitAddFriend() {
                 name: name || `طالب #${cleanSid}`,
                 addedAt: Date.now()
             });
+            if (window.BellNotifications && typeof window.BellNotifications.sendFriendRequestNotification === 'function') {
+                window.BellNotifications.sendFriendRequestNotification({ recipientUid: matchedUid }).catch(() => {});
+            }
         } catch (_) {}
     }
 
