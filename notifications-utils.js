@@ -190,12 +190,13 @@
         const n = item || {};
         const sender = n.senderName || 'طالب';
         if (n.type === 'message') {
+            const senderName = String(n.senderName || '').trim() || 'شخص';
             return {
                 icon: '💬',
-                titleText: `رسالة من ${sender}`,
+                titleText: `أرسل لك ${senderName} محادثة`,
                 snippetText: n.preview || 'أرسل لك رسالة جديدة',
                 actionHint: 'انقر لفتح المحادثة',
-                toastText: `💬 رسالة جديدة من ${sender}`
+                toastText: `💬 رسالة جديدة من ${senderName}`
             };
         }
         if (n.type === 'friend_request') {

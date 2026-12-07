@@ -1438,10 +1438,15 @@
 
             <div id="section-exams" class="main-section hidden">
                 <div class="ex-wrap">
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
+                        <h3 style="margin:0; font-size:18px; color:var(--c-accent);">📚 التمارين والاختبارات الذكية</h3>
+                        <button type="button" id="exTeacherToggleBtn" class="ex-teacher-toggle" onclick="toggleTeacherMode()">👑 التبديل لوضع الأستاذ</button>
+                    </div>
                     <div class="ex-tabs">
                         <button type="button" class="ex-tab active" data-view="list" onclick="exSetView('list')">📚 التمارين</button>
                         <button type="button" class="ex-tab" data-view="correct" onclick="exSetView('correct')">📷 تصحيح بالصور</button>
                         <button type="button" class="ex-tab" data-view="history" onclick="exSetView('history')">📊 سجلّي</button>
+                        <button type="button" class="ex-tab hidden" id="exTabTeacher" data-view="teacher" onclick="exSetView('teacher')">👑 أستاذ وتصحيح</button>
                     </div>
                     <div class="ex-filters">
                         <select id="exYear" class="ex-select" onchange="exLoad()"></select>
@@ -1457,6 +1462,7 @@
                                 <option value="all">الكل</option>
                                 <option value="todo">لم أحلّها</option>
                                 <option value="done">حللتها</option>
+                                <option value="pending">بانتظار المراجعة</option>
                                 <option value="mine">شاركتها أنا</option>
                             </select>
                         </div>
@@ -1474,7 +1480,7 @@
                                 <input type="file" accept="image/*" multiple hidden onchange="exShareAddImgs('solution', this.files); this.value=''">
                             </label>
                             <div id="exShSoThumbs" class="ex-thumbs"></div>
-                            <button type="button" class="word-tool-btn" onclick="exShare()">مشاركة</button>
+                            <button type="button" class="word-tool-btn" onclick="exShare()">مشاركة التمرين</button>
                         </details>
                     </div>
 
@@ -1483,20 +1489,61 @@
                             <label class="ex-label">اختر التمرين</label>
                             <select id="exPickEx" class="ex-select"></select>
                             <textarea id="exTypedStatement" class="ex-input" rows="3" placeholder="أو اكتب نص التمرين هنا إن لم يكن في القائمة"></textarea>
-                            <label class="ex-pick">📷 اختر صور حلّك أو التقطها
+                            <label class="ex-pick">📷 اختر صور حلّك المكتوب بخط اليد أو التقطها
                                 <input type="file" accept="image/*" capture="environment" multiple hidden onchange="exAddPhotos(this.files); this.value=''">
                             </label>
-                            <div class="ex-hint">لقطة لكل صفحة، بخط واضح وإضاءة جيدة (حتى 3 صور). الصور الفارغة أو غير المتعلقة بالتمرين تأخذ 0.</div>
+                            <div class="ex-hint">صوّر كل صفحة بوضوح وإضاءة جيدة (حتى 3 صور).</div>
                             <div id="exThumbs" class="ex-thumbs"></div>
-                            <button id="exReadBtn" type="button" class="word-tool-btn" onclick="exRead()" disabled>1) اقرأ الصور</button>
+                            <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:10px;">
+                                <button id="exSubmitTeacherBtn" type="button" class="vc-btn vc-btn-ok" onclick="exSubmitDirectToTeacher()" disabled style="flex:1; min-width:180px; padding:12px; font-size:14px; font-weight:700;">📤 إرسال الحل للأستاذ للتصحيح</button>
+                                <button id="exReadBtn" type="button" class="word-tool-btn" onclick="exRead()" disabled style="flex:1; min-width:180px; padding:12px; font-size:14px;">🤖 تصحيح فوري بالذكاء الاصطناعي</button>
+                            </div>
                             <div id="exReading" class="ex-grade-out"></div>
-                            <button id="exGradeBtn" type="button" class="ex-grade" onclick="exGrade()" disabled>2) نعم، هذا حلّي، صحّح</button>
+                            <button id="exGradeBtn" type="button" class="ex-grade" onclick="exGrade()" disabled style="margin-top:10px;">2) اعتماد الحل والتصحيح الآلي الفوري</button>
                             <div id="exResult" class="ex-grade-out"></div>
                         </div>
                     </div>
 
                     <div id="exViewHistory" class="hidden">
                         <div id="exHistory" class="ex-panel"></div>
+                    </div>
+
+                    <div id="exViewTeacher" class="hidden">
+                        <div class="ex-panel">
+                            <h3 style="margin:0 0 10px; color:#2563eb;">👑 لوحة تحكم الأستاذ (تصحيح ومراجعة الحلول)</h3>
+                            <p style="font-size:13px; color:var(--c-muted); margin-bottom:12px;">راجع حلول الطلاب المرسلة، امنح الدرجات، واكتب التعليقات لتصل مباشرة إلى سجل الطالب وإشعاراته.</p>
+                            
+                            <div class="ex-sub-filter-row">
+                                <button type="button" class="ex-sub-pill active" id="tchFilterPendingBtn" onclick="exTeacherSetFilter('all_pending')">⏳ بانتظار التصحيح (الكل)</button>
+                                <button type="button" class="ex-sub-pill" id="tchFilterCurrentBtn" onclick="exTeacherSetFilter('current_subject')">🎯 حسب المادة الحالية</button>
+                                <button type="button" class="ex-sub-pill" id="tchFilterGradedBtn" onclick="exTeacherSetFilter('graded')">✅ المصححة</button>
+                                <button type="button" class="ex-sub-pill" id="tchFilterAllBtn" onclick="exTeacherSetFilter('all')">📋 كل الأوراق</button>
+                                <span id="tchSubCountBadge" style="margin-inline-start:auto; font-size:12px; font-weight:700; color:var(--c-accent);"></span>
+                            </div>
+
+                            <div id="exTeacherList"></div>
+                        </div>
+                    </div>
+
+                    <!-- نافذة تفاصيل وتصحيح ورقة إجابة الطالب (Modal) -->
+                    <div id="exGradingModal" class="ex-grading-modal hidden" role="dialog" aria-modal="true" aria-label="نافذة تصحيح ورقة الطالب">
+                        <div class="ex-grading-dialog">
+                            <div class="ex-dialog-head">
+                                <div style="font-weight:800; font-size:15px; color:#2563eb;" id="gradingModalTitle">تصحيح ورقة إجابة</div>
+                                <button type="button" class="word-tool-btn" onclick="closeExGradingModal()" style="padding:4px 8px; font-size:12px;">✕ إغلاق</button>
+                            </div>
+                            <div class="ex-dialog-body" id="gradingModalBody"></div>
+                            <div class="ex-dialog-foot">
+                                <button type="button" class="word-tool-btn" onclick="closeExGradingModal()" style="background:#e2e8f0; color:#0f172a;">إلغاء</button>
+                                <button type="button" id="gradingModalSubmitBtn" class="vc-btn vc-btn-ok" style="font-size:13px; font-weight:700; padding:9px 16px;">💾 حفظ واعتماد التصحيح</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- عارض الصور المكبر (Lightbox) -->
+                    <div id="exImageLightbox" class="ex-img-lightbox hidden" onclick="closeExImageLightbox()">
+                        <button type="button" class="ex-img-lightbox-close" onclick="closeExImageLightbox()">✕</button>
+                        <img id="exLightboxImg" src="" alt="ورقة الحل بالحجم الكامل" onclick="event.stopPropagation()">
                     </div>
                 </div>
             </div>
@@ -2250,6 +2297,7 @@
     <script src="nav-social.js"></script>
     <script src="nav-tabs.js"></script>
     <script src="notes-sync.js"></script>
+    <script src="exams-utils.js"></script>
     <script src="exams.js"></script>
     <script src="presence.js"></script>
     <script src="nav-hub.js"></script>

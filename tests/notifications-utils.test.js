@@ -138,7 +138,7 @@ test('formatNotificationDisplay and formatRelativeTime produce clean Arabic labe
         preview: 'راجع السؤال الثالث'
     });
     assert.equal(msgDisp.icon, '💬');
-    assert.equal(msgDisp.titleText, 'رسالة من يوسف');
+    assert.equal(msgDisp.titleText, 'أرسل لك يوسف محادثة');
     assert.equal(msgDisp.snippetText, 'راجع السؤال الثالث');
 
     const frDisp = formatNotificationDisplay({
