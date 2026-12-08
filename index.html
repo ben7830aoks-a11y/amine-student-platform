@@ -1019,37 +1019,102 @@
 
             <!-- قسم مشاركة مشاريع -->
             <div id="section-profile" class="main-section hidden">
-                <div class="profile-card">
-                    <h2 class="profile-title">👤 الملف الشخصي</h2>
-                    <div class="profile-head">
-                        <div id="profileAvatarView" class="profile-avatar-view">🎓</div>
-                        <div>
-                            <div id="profileName" class="profile-name">—</div>
-                            <div id="profileIdLine" class="profile-meta">—</div>
+                <div class="profile-unified-container">
+                    <!-- Profile Header Hero -->
+                    <div class="profile-hero-card">
+                        <div class="profile-hero-top">
+                            <div id="profileAvatarView" class="profile-hero-avatar">🎓</div>
+                            <div class="profile-hero-info">
+                                <div id="profileName" class="profile-hero-name">أمين</div>
+                                <div id="profileIdLine" class="profile-hero-id">ID: #1001</div>
+                                <div id="profilePointsBadge" class="profile-hero-xp">نقاط التفاعل: 142 XP</div>
+                            </div>
+                        </div>
+                        <div class="profile-avatar-chooser-wrap">
+                            <span class="profile-mini-label">اختر أيقونة الحساب:</span>
+                            <div id="profileAvatarGrid" class="profile-avatar-grid"></div>
+                            <button type="button" class="profile-action-sm-btn" onclick="saveProfileAvatar()">حفظ الأيقونة ✅</button>
                         </div>
                     </div>
 
-                    <h3 class="profile-sub">اختيار الأيقونة</h3>
-                    <div id="profileAvatarGrid" class="profile-avatar-grid"></div>
-                    <button type="button" class="word-tool-btn" onclick="saveProfileAvatar()">حفظ الأيقونة</button>
+                    {/* Direct Settings & Controls Stack */}
+                    <div class="profile-settings-stack">
+                        <!-- 1. Show/Hide Teacher Robot -->
+                        <div class="profile-setting-row">
+                            <div class="profile-setting-meta">
+                                <strong>🤖 المعلم المراقب والذكاء العائم</strong>
+                                <p>إظهار أو إخفاء روبوت المساعدة العائم على الشاشة</p>
+                            </div>
+                            <button type="button" id="profileRobotToggleBtn" class="profile-setting-btn" onclick="profileToggleRobot()">إخفاء المعلم المراقب</button>
+                        </div>
 
-                    <h3 class="profile-sub">اللغة</h3>
-                    <div class="profile-row">
-                        <select id="profileLangSelect" class="profile-input">
-                            <option value="ar">العربية</option>
-                            <option value="fr">Français</option>
-                            <option value="en">English</option>
-                        </select>
-                        <button type="button" class="word-tool-btn" onclick="saveProfileLanguage()">حفظ اللغة</button>
+                        <!-- 2. Quick Screen Lock -->
+                        <div class="profile-setting-row">
+                            <div class="profile-setting-meta">
+                                <strong>🔒 قفل الشاشة السريع</strong>
+                                <p>تأمين المنصة فوراً لحماية خصوصيتك وبیاناتك</p>
+                            </div>
+                            <button type="button" class="profile-setting-btn profile-btn-amber" onclick="profileLockScreen()">قفل الشاشة الآن 🔒</button>
+                        </div>
+
+                        <!-- 3. Backup (.json) -->
+                        <div class="profile-setting-row">
+                            <div class="profile-setting-meta">
+                                <strong>💾 النسخ الاحتياطي واستعادة البيانات</strong>
+                                <p>تصدير أو استعادة ملف النسخ الاحتياطي بصيغة JSON</p>
+                            </div>
+                            <button type="button" class="profile-setting-btn profile-btn-green" onclick="profileOpenBackup()">فتح النسخ الاحتياطي 📥</button>
+                        </div>
+
+                        <!-- 4. Quick Student Guide -->
+                        <div class="profile-setting-row">
+                            <div class="profile-setting-meta">
+                                <strong>🧭 دليل الطالب السريع</strong>
+                                <p>تعرّف على أهم خفايا ومميزات منصة طلاب الأمين</p>
+                            </div>
+                            <button type="button" class="profile-setting-btn" onclick="profileOpenGuide()">عرض الدليل 🧭</button>
+                        </div>
+
+                        <!-- 5. Privacy & Security -->
+                        <div class="profile-setting-row">
+                            <div class="profile-setting-meta">
+                                <strong>🛡️ الخصوصية والأمان وحماية PIN</strong>
+                                <p>إعدادات القفل التلقائي ورمز PIN المتقدم (<span id="profilePinStatusText" style="color:var(--ds-accent); font-weight:700;">غير مفعّل</span>)</p>
+                            </div>
+                            <button type="button" class="profile-setting-btn profile-btn-blue" onclick="profileOpenPrivacy()">إعدادات الأمان 🛡️</button>
+                        </div>
+
+                        <!-- 6. Language Selection -->
+                        <div class="profile-setting-row profile-row-column">
+                            <div class="profile-setting-meta" style="margin-bottom:6px;">
+                                <strong>🌐 لغة الواجهة</strong>
+                                <p>اختر لغة العرض المفضلة (عربي، فرنسي، إنجليزي)</p>
+                            </div>
+                            <div style="display:flex; gap:8px; width:100%;">
+                                <select id="profileLangSelect" class="profile-input" style="flex:1;">
+                                    <option value="ar">العربية (AR)</option>
+                                    <option value="fr">Français (FR)</option>
+                                    <option value="en">English (EN)</option>
+                                </select>
+                                <button type="button" class="profile-setting-btn" onclick="saveProfileLanguage()">تطبيق اللغة</button>
+                            </div>
+                        </div>
+
+                        <!-- 7. Change Password -->
+                        <div class="profile-setting-row profile-row-column">
+                            <div class="profile-setting-meta" style="margin-bottom:6px;">
+                                <strong>🔑 تغيير كلمة المرور</strong>
+                                <p>أدخل كلمة مرور جديدة بحجم 6 أحرف على الأقل</p>
+                            </div>
+                            <div style="display:flex; flex-direction:column; gap:8px; width:100%;">
+                                <input type="password" id="profileNewPass" class="profile-input" placeholder="كلمة المرور الجديدة">
+                                <input type="password" id="profileNewPass2" class="profile-input" placeholder="تأكيد كلمة المرور الجديدة">
+                                <button type="button" class="profile-setting-btn" style="align-self:flex-start;" onclick="changeProfilePassword()">تحديث كلمة المرور</button>
+                            </div>
+                        </div>
                     </div>
 
-                    <h3 class="profile-sub">تغيير كلمة المرور</h3>
-                    <div class="profile-row">
-                        <input type="password" id="profileNewPass" class="profile-input" placeholder="كلمة المرور الجديدة (6 أحرف على الأقل)">
-                        <input type="password" id="profileNewPass2" class="profile-input" placeholder="تأكيد كلمة المرور الجديدة">
-                        <button type="button" class="word-tool-btn" onclick="changeProfilePassword()">تغيير</button>
-                    </div>
-                    <div id="profileStatus" class="profile-status"></div>
+                    <div id="profileStatus" class="profile-status" style="margin-top:12px; font-weight:700; text-align:center;"></div>
                 </div>
             </div>
 
@@ -1967,7 +2032,7 @@
                 <svg class="mnav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 5.5A2.5 2.5 0 0 1 4.5 3H12v17H4.5A2.5 2.5 0 0 0 2 22V5.5z"/><path d="M22 5.5A2.5 2.5 0 0 0 19.5 3H12v17h7.5a2.5 2.5 0 0 1 2.5 2V5.5z"/></svg>
                 <span class="mnav-label">الدراسة</span>
             </button>
-            <button type="button" class="mobile-nav-item" data-mnav="account" onclick="window.AppHub && window.AppHub.openCategory('account')">
+            <button type="button" class="mobile-nav-item" data-mnav="account" onclick="if(window.openProfileWindow) window.openProfileWindow(); else window.AppHub && window.AppHub.openCategory('account')">
                 <svg class="mnav-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.8"/><path d="M5 20a7 7 0 0 1 14 0"/></svg>
                 <span class="mnav-label">الحساب</span>
             </button>

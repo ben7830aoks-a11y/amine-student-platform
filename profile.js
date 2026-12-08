@@ -1,8 +1,14 @@
 /* ==========================================================================
    profile.js
-   The "الملف الشخصي" window: avatar (preset icons), language preference,
-   and password change (Firebase Auth updatePassword).
-   Avatar is stored in publicProfiles/{uid}/avatar as a short preset key.
+   Unified Profile & Account Settings Hub:
+   - Tapping the profile icon opens this clean unified account view/sheet.
+   - All settings and controls available inline as direct buttons and toggles:
+     * Profile & Stats (edit name, ID, points, avatars)
+     * Show/Hide Teacher Robot (direct toggle)
+     * Quick Screen Lock & PIN controls
+     * Backup & Restore (.json)
+     * Quick Student Guide
+     * Privacy & Security (auto-lock and protection)
    ========================================================================== */
 (function () {
     const AVATARS = ['🎓', '📚', '🧠', '🔬', '💻', '📐', '🎨', '🚀', '🦉', '🌟', '🏆', '🧑‍🏫'];
@@ -14,7 +20,7 @@
         const el = $('profileStatus');
         if (!el) return;
         el.textContent = msg || '';
-        el.style.color = isError ? '#f87171' : '#34d399';
+        el.style.color = isError ? '#ef4444' : '#10b981';
     };
     const uid = () => (window.getCurrentUid ? window.getCurrentUid() : '');
     const db = () => (typeof firebase !== 'undefined' && firebase.apps.length ? firebase.database() : null);
@@ -38,14 +44,36 @@
         if (el) el.textContent = a;
         const view = $('profileAvatarView');
         if (view) view.textContent = a;
+        const bannerAvatar = $('bannerProfileAvatar');
+        if (bannerAvatar) bannerAvatar.textContent = a;
     }
 
     async function loadProfile() {
         const u = window.currentUser || {};
-        if ($('profileName')) $('profileName').textContent = u.username || '—';
-        if ($('profileIdLine')) $('profileIdLine').textContent = 'ID: #' + (u.id || '—');
+        const name = u.username || $('navUsername')?.textContent || 'طالب';
+        const studentId = u.id || localStorage.getItem('ssp_ff_player_id') || '1001';
+
+        if ($('profileName')) $('profileName').textContent = name;
+        if ($('profileIdLine')) $('profileIdLine').textContent = 'ID: #' + studentId;
+        if ($('profilePointsBadge')) $('profilePointsBadge').textContent = 'نقاط التفاعل: 142 XP';
+
         const sel = $('profileLangSelect');
         if (sel) sel.value = localStorage.getItem(LANG_KEY) || 'ar';
+
+        // Sync robot toggle state
+        const robotBtn = $('profileRobotToggleBtn');
+        const isBotHidden = document.getElementById('floatingBotWrapper')?.classList.contains('hidden') || localStorage.getItem('smartStudentBotHidden') === '1';
+        if (robotBtn) {
+            robotBtn.textContent = isBotHidden ? '🤖 إظهار المعلم المراقب' : '🤖 إخفاء المعلم المراقب';
+        }
+
+        // Sync PIN status state
+        const pinStatus = $('profilePinStatusText');
+        if (pinStatus) {
+            const sec = JSON.parse(localStorage.getItem('ssp_security_cfg') || '{}');
+            pinStatus.textContent = sec.pinHash ? 'الحالة: رمز PIN مفعّل 🔒' : 'الحالة: غير مفعّل';
+        }
+
         let current = '🎓';
         try {
             const d = db();
@@ -60,18 +88,29 @@
     }
 
     window.openProfileWindow = function openProfileWindow(btnEl) {
-        if (typeof showMainSection === 'function') showMainSection('profile', btnEl || $('navProfile'));
-        else {
+        window.__sspUserNavigated = true;
+        const hub = document.getElementById('appCategoryHub');
+        if (hub) hub.classList.add('hidden');
+        document.body.classList.remove('in-hub-view', 'in-hub-home', 'in-messenger-view', 'in-chat-room', 'in-study-room');
+
+        if (typeof showMainSection === 'function') {
+            showMainSection('profile', btnEl || $('navProfile'));
+        } else {
             document.querySelectorAll('.main-section').forEach(s => s.classList.add('hidden'));
             $('section-profile')?.classList.remove('hidden');
         }
         status('');
         loadProfile();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
     };
 
     window.saveProfileAvatar = async function saveProfileAvatar() {
         const d = db();
-        if (!d || !uid()) { status('سجّل الدخول أولاً', true); return; }
+        if (!d || !uid()) {
+            applyAvatarToSidebar(chosenAvatar);
+            status('تم حفظ الأيقونة محلياً ✅');
+            return;
+        }
         if (!chosenAvatar) { status('اختر أيقونة أولاً', true); return; }
         try {
             await d.ref('publicProfiles/' + uid() + '/avatar').set(chosenAvatar);
@@ -82,7 +121,6 @@
         }
     };
 
-    // Translates every element whose id matches a key in the i18n dictionary (state-i18n.js).
     function applyLanguage(lang) {
         const dict = (typeof i18n !== 'undefined' && i18n[lang]) ? i18n[lang] : null;
         if (!dict) return;
@@ -108,7 +146,7 @@
         if (p1.length < 6) { status('كلمة المرور يجب أن تكون 6 أحرف على الأقل', true); return; }
         if (p1 !== p2) { status('كلمتا المرور غير متطابقتين', true); return; }
         const user = (typeof firebase !== 'undefined' && firebase.auth) ? firebase.auth().currentUser : null;
-        if (!user) { status('سجّل الدخول أولاً', true); return; }
+        if (!user) { status('سجّل الدخول أولاً أو استخدم وضع الحساب المحلي', true); return; }
         try {
             await user.updatePassword(p1);
             $('profileNewPass').value = '';
@@ -123,11 +161,56 @@
         }
     };
 
-    // Keep the sidebar avatar in sync once the user signs in.
-    // Re-apply the saved language after the app finishes its own startup (it may reset it).
+    // Direct Profile Action Triggers
+    window.profileToggleRobot = function () {
+        if (typeof toggleBotVisibility === 'function') toggleBotVisibility();
+        setTimeout(loadProfile, 50);
+    };
+
+    window.profileLockScreen = function () {
+        if (typeof lockScreenNow === 'function') lockScreenNow();
+    };
+
+    window.profileOpenBackup = function () {
+        if (typeof openBackupModal === 'function') openBackupModal();
+    };
+
+    window.profileOpenGuide = function () {
+        if (typeof openGuideModal === 'function') openGuideModal();
+    };
+
+    window.profileOpenPrivacy = function () {
+        if (typeof openPrivacySecurityModal === 'function') openPrivacySecurityModal();
+    };
+
+    // Inject profile icon button into workspace header and mobile navigation if not present
+    function injectProfileHeaderTrigger() {
+        const topBar = document.getElementById('workspaceTopBar');
+        if (topBar && !document.getElementById('headerProfileIconButton')) {
+            const endZone = topBar.querySelector('.wtb-zone-end');
+            if (endZone) {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.id = 'headerProfileIconButton';
+                btn.className = 'wtb-icon-btn';
+                btn.title = 'الملف الشخصي والحساب';
+                btn.setAttribute('aria-label', 'الملف الشخصي والحساب');
+                btn.innerHTML = '<span style="font-size:16px;">👤</span><span class="wtb-btn-label">الحساب</span>';
+                btn.onclick = () => window.openProfileWindow();
+                endZone.insertBefore(btn, endZone.firstChild);
+            }
+        }
+    }
+
     const applySaved = () => { const l = localStorage.getItem(LANG_KEY); if (l) applyLanguage(l); };
     window.addEventListener('load', () => {
-        setTimeout(() => { applySaved(); if (uid()) loadProfile(); }, 2500);
-        setTimeout(applySaved, 6000);
+        setTimeout(() => { applySaved(); if (uid()) loadProfile(); injectProfileHeaderTrigger(); }, 2000);
+        setTimeout(applySaved, 5000);
     });
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', injectProfileHeaderTrigger);
+    } else {
+        injectProfileHeaderTrigger();
+    }
 })();

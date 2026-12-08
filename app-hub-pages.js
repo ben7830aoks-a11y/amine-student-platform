@@ -118,15 +118,10 @@
         {
             id: 'account',
             title: 'إعدادات الحساب والأمان',
-            desc: 'الملف الشخصي، قفل الشاشة، النسخ الاحتياطي، الدليل والخصوصية',
+            desc: 'الملف الشخصي والأمان وإعدادات المنصة',
             accent: '#d97706',
             items: [
-                { id: 'navProfile', label: 'الملف الشخصي وإحصاءاتك', icon: '👤', desc: 'تعديل الاسم، الـ ID والنقاط' },
-                { id: 'botVisibilityNavBtn', label: 'إخفاء/إظهار الروبوت المعلم', icon: '🤖', desc: 'التحكم في ظهور المساعد العائم' },
-                { id: 'lockScreenNow', label: 'قفل الشاشة السريع', icon: '🔒', desc: 'تأمين المنصة بكلمة مرور أو PIN' },
-                { id: 'openBackupModal', label: 'النسخ الاحتياطي (.json)', icon: '💾', desc: 'تصدير واستعادة بياناتك بضغطة زر' },
-                { id: 'openGuideModal', label: 'دليل الطالب السريع', icon: '🧭', desc: 'تعرف على خفايا ومميزات المنصة' },
-                { id: 'openPrivacySecurityModal', label: 'الخصوصية والأمان', icon: '🛡️', desc: 'إعدادات القفل التلقائي وسياسة الحماية' }
+                { id: 'navProfile', label: 'الملف الشخصي والإعدادات', icon: '👤', desc: 'إدارة الحساب، المعلم، القفل والأمان في صفحة واحدة' }
             ]
         }
     ];
@@ -380,6 +375,10 @@
     }
 
     function openCategory(catId) {
+        if (catId === 'account' && typeof window.openProfileWindow === 'function') {
+            window.openProfileWindow();
+            return;
+        }
         const cat = CATEGORIES.find(c => c.id === catId);
         const hub = ensureHubContainer();
         if (!cat || !hub) return;
