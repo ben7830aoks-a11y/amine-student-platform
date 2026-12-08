@@ -49,73 +49,89 @@
     }
 
     async function loadProfile() {
-        const u = window.currentUser || {};
-        const name = u.username || $('navUsername')?.textContent || 'طالب';
-        const studentId = u.id || localStorage.getItem('ssp_ff_player_id') || '1001';
-
-        if ($('profileName')) $('profileName').textContent = name;
-        if ($('profileIdLine')) $('profileIdLine').textContent = 'ID: #' + studentId;
-        if ($('profilePointsBadge')) $('profilePointsBadge').textContent = 'نقاط التفاعل: 142 XP';
-
-        const sel = $('profileLangSelect');
-        if (sel) sel.value = localStorage.getItem(LANG_KEY) || 'ar';
-
-        // Sync robot toggle state
-        const robotBtn = $('profileRobotToggleBtn');
-        const isBotHidden = document.getElementById('floatingBotWrapper')?.classList.contains('hidden') || localStorage.getItem('smartStudentBotHidden') === '1';
-        if (robotBtn) {
-            robotBtn.textContent = isBotHidden ? '🤖 إظهار المعلم المراقب' : '🤖 إخفاء المعلم المراقب';
-        }
-
-        // Sync PIN status state
-        const pinStatus = $('profilePinStatusText');
-        if (pinStatus) {
-            const sec = JSON.parse(localStorage.getItem('ssp_security_cfg') || '{}');
-            pinStatus.textContent = sec.pinHash ? 'الحالة: رمز PIN مفعّل 🔒' : 'الحالة: غير مفعّل';
-        }
-
-        let current = '🎓';
         try {
-            const d = db();
-            if (d && uid()) {
-                const snap = await d.ref('publicProfiles/' + uid() + '/avatar').get();
-                if (snap.exists()) current = String(snap.val());
+            const u = window.currentUser || {};
+            const name = u.username || $('navUsername')?.textContent || 'طالب';
+            const studentId = u.id || localStorage.getItem('ssp_ff_player_id') || '1001';
+
+            if ($('profileName')) $('profileName').textContent = name;
+            if ($('profileIdLine')) $('profileIdLine').textContent = 'ID: #' + studentId;
+            if ($('profilePointsBadge')) $('profilePointsBadge').textContent = 'نقاط التفاعل: 142 XP';
+
+            const sel = $('profileLangSelect');
+            if (sel) sel.value = localStorage.getItem(LANG_KEY) || 'ar';
+
+            // Sync robot toggle state
+            const robotBtn = $('profileRobotToggleBtn');
+            const isBotHidden = document.getElementById('floatingBotWrapper')?.classList.contains('hidden') || localStorage.getItem('smartStudentBotHidden') === '1';
+            if (robotBtn) {
+                robotBtn.textContent = isBotHidden ? '🤖 إظهار المعلم المراقب' : '🤖 إخفاء المعلم المراقب';
             }
-        } catch (_) {}
-        chosenAvatar = current;
-        renderAvatarGrid(current);
-        applyAvatarToSidebar(current);
+
+            // Sync PIN status state
+            const pinStatus = $('profilePinStatusText');
+            if (pinStatus) {
+                const sec = JSON.parse(localStorage.getItem('ssp_security_cfg') || '{}');
+                pinStatus.textContent = sec.pinHash ? 'الحالة: رمز PIN مفعّل 🔒' : 'الحالة: غير مفعّل';
+            }
+
+            let current = '🎓';
+            try {
+                const d = db();
+                if (d && uid()) {
+                    const snap = await d.ref('publicProfiles/' + uid() + '/avatar').get();
+                    if (snap.exists()) current = String(snap.val());
+                }
+            } catch (_) {}
+            chosenAvatar = current;
+            renderAvatarGrid(current);
+            applyAvatarToSidebar(current);
+        } catch (err) {
+            console.error('Error loading profile:', err);
+        }
     }
 
     window.toggleAvatarChooser = function toggleAvatarChooser(forceState) {
-        const wrap = $('profileAvatarChooserWrap');
-        const btn = $('profileToggleAvatarBtn');
-        if (!wrap) return;
-        const shouldOpen = typeof forceState === 'boolean' ? forceState : wrap.classList.contains('hidden');
-        wrap.classList.toggle('hidden', !shouldOpen);
-        if (btn) {
-            btn.setAttribute('aria-expanded', shouldOpen ? 'true' : 'false');
-            btn.textContent = shouldOpen ? 'إخفاء الأيقونات' : 'تغيير الأيقونة';
+        try {
+            const wrap = $('profileAvatarChooserWrap');
+            const btn = $('profileToggleAvatarBtn');
+            if (!wrap) return;
+            const shouldOpen = typeof forceState === 'boolean' ? forceState : wrap.classList.contains('hidden');
+            wrap.classList.toggle('hidden', !shouldOpen);
+            if (btn) {
+                btn.setAttribute('aria-expanded', shouldOpen ? 'true' : 'false');
+                btn.textContent = shouldOpen ? 'إخفاء الأيقونات' : 'تغيير الأيقونة';
+            }
+        } catch (err) {
+            console.error('Error toggling avatar chooser:', err);
         }
     };
 
     window.openProfileWindow = function openProfileWindow(btnEl) {
-        window.__sspUserNavigated = true;
-        const hub = document.getElementById('appCategoryHub');
-        if (hub) hub.classList.add('hidden');
-        document.body.classList.remove('in-hub-view', 'in-hub-home', 'in-messenger-view', 'in-chat-room', 'in-study-room');
+        try {
+            window.__sspUserNavigated = true;
+            const hub = document.getElementById('appCategoryHub');
+            if (hub) hub.classList.add('hidden');
+            document.body.classList.remove('in-hub-view', 'in-hub-home', 'in-messenger-view', 'in-chat-room', 'in-study-room');
 
-        if (typeof showMainSection === 'function') {
-            showMainSection('profile', btnEl || $('navProfile'));
-        } else {
-            document.querySelectorAll('.main-section').forEach(s => s.classList.add('hidden'));
-            $('section-profile')?.classList.remove('hidden');
-            document.body.classList.add('in-profile-view');
+            if (typeof showMainSection === 'function') {
+                showMainSection('profile', btnEl || $('navProfile'));
+            } else {
+                document.querySelectorAll('.main-section').forEach(s => s.classList.add('hidden'));
+                $('section-profile')?.classList.remove('hidden');
+                document.body.classList.add('in-profile-view');
+            }
+            if (typeof window.toggleAvatarChooser === 'function') {
+                window.toggleAvatarChooser(false);
+            }
+            status('');
+            if (typeof loadProfile === 'function') {
+                loadProfile();
+            }
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        } catch (err) {
+            console.error('Error opening profile window:', err);
         }
-        window.toggleAvatarChooser(false);
-        status('');
-        loadProfile();
-        window.scrollTo({ top: 0, behavior: 'smooth' });
     };
 
     window.saveProfileAvatar = async function saveProfileAvatar() {
