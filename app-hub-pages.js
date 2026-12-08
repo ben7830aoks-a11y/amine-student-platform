@@ -194,6 +194,13 @@
         if (hub) hub.dataset.hubView = viewMode || 'home';
         document.body.classList.toggle('in-hub-view', isOpen);
         document.body.classList.toggle('in-hub-home', isOpen && viewMode === 'home');
+        if (isOpen) {
+            const titleEl = document.getElementById('workspaceActiveTitle');
+            if (titleEl) {
+                const cat = viewMode && viewMode !== 'home' ? CATEGORIES.find(c => c.id === viewMode) : null;
+                titleEl.textContent = cat ? cat.title : 'الرئيسية';
+            }
+        }
         if (typeof window.updateMobileNavActive === 'function') {
             window.updateMobileNavActive();
         }

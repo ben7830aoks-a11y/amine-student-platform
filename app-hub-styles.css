@@ -598,7 +598,48 @@
     cursor: pointer;
 }
 
-/* ==================== 4. Dark Navy Bottom Navigation Bar (Mobile) ==================== */
+/* ==================== 4. Desktop Refinement (>= 768px): Single Top Utility Bar & 2x2 Card Grid ==================== */
+@media (min-width: 768px) {
+    /* Avoid repeating sidebar group links above content when the desktop sidebar is open */
+    body:not(.sidebar-collapsed) #navDirectGroupBar {
+        display: none !important;
+    }
+
+    /* Keep only #workspaceTopBar above the blue hero banner on the desktop Home/Hub screen */
+    body.in-hub-view #navDirectGroupBar,
+    body.in-hub-view #navTabs,
+    body.in-hub-view #studentWelcomeBanner,
+    body.in-hub-home #invBell {
+        display: none !important;
+    }
+
+    body.in-hub-view .workspace-top-bar {
+        margin-bottom: 16px;
+    }
+
+    .app-category-hub {
+        padding: 0 0 36px;
+    }
+
+    .hub-royal-banner {
+        padding: 24px 28px 26px;
+        margin-bottom: 18px;
+    }
+
+    .hub-feature-list {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 16px;
+        align-items: stretch;
+    }
+
+    .hub-feature-card {
+        height: 100%;
+        min-height: 132px;
+        padding: 22px;
+    }
+}
+
+/* ==================== 5. Dark Navy Bottom Navigation Bar (Mobile) ==================== */
 @media (max-width: 767px) {
     .app-layout .main-area {
         padding-bottom: calc(84px + env(safe-area-inset-bottom)) !important;
