@@ -15,6 +15,33 @@
 
     const history = []; // { role: 'user'|'model', text }
     const box = () => document.getElementById('aiChatMessages');
+    let isSending = false;
+    let lastFailedQuery = '';
+
+    function renderWelcomeEmpty() {
+        const b = box();
+        if (!b || b.children.length > 0) return;
+        const wrap = document.createElement('div');
+        wrap.className = 'ai-welcome-empty';
+        wrap.id = 'aiWelcomeEmpty';
+        wrap.innerHTML = `
+            <h4>👋 مرحباً بك في المساعد الأكاديمي</h4>
+            <p>اسألني عن مفهوم غير واضح، اطلب خطة مراجعة سريعة، أو لخّص ملاحظتك الحالية خطوة بخطوة.</p>
+            <div class="ai-starter-list">
+                <button type="button" class="ai-starter-btn" data-q="اشرح لي مفهوم الفضاءات الشعاعية بأسلوب مبسط مع مثال">💡 شرح مفهوم مع مثال</button>
+                <button type="button" class="ai-starter-btn" data-q="ساعدني في إعداد خطة مراجعة عملية للامتحان في 3 أيام">📅 خطة مراجعة للامتحان</button>
+                <button type="button" class="ai-starter-btn" data-q="أعطني 3 أسئلة تدريبية لاختبار فهمي خطوة بخطوة">🎯 أسئلة تدريبية سريعة</button>
+            </div>
+        `;
+        wrap.querySelectorAll('.ai-starter-btn').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                const inp = document.getElementById('aiChatInput');
+                if (inp) inp.value = btn.getAttribute('data-q') || '';
+                window.sendAiMessage();
+            });
+        });
+        b.appendChild(wrap);
+    }
 
     function getStudentContext() {
         const parts = [];
@@ -34,18 +61,21 @@
         return parts.join('\n\n');
     }
 
-    function bubble(who, html, isUser, rawPlain) {
+    function bubble(who, html, isUser, rawPlain, retryQuery) {
         const b = box();
         if (!b) return null;
+        const welcome = document.getElementById('aiWelcomeEmpty');
+        if (welcome) welcome.remove();
+
         const row = document.createElement('div');
         row.className = 'chat-msg ' + (isUser ? 'user' : 'ai');
-        row.style.cssText = 'margin:8px 0; padding:10px 12px; border-radius:10px; font-size:13px; line-height:1.7; '
+        row.style.cssText = 'margin:8px 0; padding:10px 14px; border-radius:12px; font-size:13.5px; line-height:1.75; max-width:65ch; '
             + (isUser
-                ? 'background:rgba(37,99,235,0.22); color:#0f172a;'
-                : 'background:rgba(248, 250, 252, 0.92); color:#0f172a; border:1px solid rgba(100, 116, 139, 0.4);');
+                ? 'background:rgba(37,99,235,0.14); color:#0f172a; margin-inline-start:auto;'
+                : 'background:var(--ds-card, #ffffff); color:#0f172a; border:1px solid var(--ds-border, rgba(100,116,139,0.28));');
 
         const label = document.createElement('strong');
-        label.style.color = isUser ? '#38bdf8' : '#34d399';
+        label.style.color = isUser ? '#1d4ed8' : '#059669';
         label.textContent = who + ': ';
 
         const body = document.createElement('span');
@@ -53,6 +83,21 @@
         else body.innerHTML = html;
 
         row.append(label, body);
+
+        if (retryQuery) {
+            const retryBtn = document.createElement('button');
+            retryBtn.type = 'button';
+            retryBtn.className = 'ai-retry-inline';
+            retryBtn.textContent = '↻ إعادة المحاولة';
+            retryBtn.onclick = () => {
+                row.remove();
+                const inp = document.getElementById('aiChatInput');
+                if (inp) inp.value = retryQuery;
+                window.sendAiMessage();
+            };
+            row.appendChild(document.createElement('br'));
+            row.appendChild(retryBtn);
+        }
 
         if (!isUser && rawPlain) {
             const acts = document.createElement('div');
@@ -95,7 +140,9 @@
     }
 
     window.sendAiMessage = async function sendAiMessage() {
+        if (isSending) return;
         const input = document.getElementById('aiChatInput');
+        const sendBtn = document.getElementById('aiSendBtn');
         const q = String((input && input.value) || '').trim();
         if (!q) return;
         input.value = '';
@@ -115,7 +162,10 @@
             return;
         }
 
-        const thinking = bubble('المساعد', '<em>جاري التفكير...</em>', false);
+        isSending = true;
+        lastFailedQuery = q;
+        if (sendBtn) { sendBtn.disabled = true; sendBtn.textContent = '⏳...'; }
+        const thinking = bubble('المساعد', '<em>⏳ جاري التفكير وإعداد الشرح...</em>', false);
         const ctx = getStudentContext();
         const sys = ctx ? (SYSTEM + '\n\n' + ctx) : SYSTEM;
 
@@ -129,12 +179,23 @@
             history.push({ role: 'user', text: q });
             history.push({ role: 'model', text: cleanReply });
             if (history.length > 20) history.splice(0, history.length - 20);
+            lastFailedQuery = '';
 
             bubble('المساعد', window.Platform.markdownToSafeHtml(cleanReply), false, cleanReply);
         } catch (err) {
             console.error('[ai-window]', err);
             if (thinking) thinking.remove();
-            bubble('المساعد', (err && err.message) ? err.message : 'تعذر الحصول على الرد الآن. تحقق من الاتصال أو من الخادم.', false);
+            const errMsg = (err && err.message) ? err.message : 'تعذر الحصول على الرد الآن. تحقق من الاتصال أو من الخادم.';
+            bubble('المساعد', errMsg, false, '', lastFailedQuery);
+        } finally {
+            isSending = false;
+            if (sendBtn) { sendBtn.disabled = false; sendBtn.textContent = 'اسأل AI ✨'; }
         }
     };
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', renderWelcomeEmpty);
+    } else {
+        renderWelcomeEmpty();
+    }
 })();

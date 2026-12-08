@@ -251,19 +251,14 @@
             </div>
 
             <div id="studentWelcomeBanner" class="student-welcome-banner hidden">
-                <div>
-                    <strong style="color:var(--accent); font-size:14px;">👋 أهلاً بك في منصتك الطلابية!</strong>
-                    <div class="welcome-steps-mini">
-                        <span class="welcome-chip">1️⃣ شارك معرّفك <strong id="welcomeUserIdBadge" style="color:var(--accent);">#1001</strong> أو اربط قاعدة بيانات مجانية للبحث بالـ ID</span>
-                        <span class="welcome-chip">2️⃣ جرّب مكتبات <strong>TensorFlow.js / Brain.js</strong> في قسم AI</span>
-                        <span class="welcome-chip">3️⃣ ثبّت المنصة على هاتفك بضغطة واحدة</span>
-                    </div>
+                <div class="welcome-compact-info">
+                    <strong style="color:var(--accent); font-size:13.5px;">👋 أهلاً بك</strong>
+                    <span class="ex-meta-sep">·</span>
+                    <span style="font-size:12.5px; color:var(--c-muted);">معرّفك الفريد: <strong id="welcomeUserIdBadge" style="color:var(--accent); font-family:var(--ds-font-mono, monospace);">#1001</strong></span>
                 </div>
-                <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
-                    <button type="button" onclick="triggerPwaInstall()" class="copy-mini-btn" style="border-color:#10b981; color:#0f172a;">📲 تثبيت</button>
-                    <button type="button" onclick="togglePrivacyMask()" id="topPrivacyMaskBtn" class="copy-mini-btn">🙈 إخفاء المحتوى</button>
+                <div class="welcome-compact-actions">
                     <button type="button" onclick="copyTextToClipboard(currentUser ? currentUser.id : '#1001', 'تم نسخ معرّفك ID')" class="copy-mini-btn">📋 نسخ الـ ID</button>
-                    <button type="button" onclick="dismissWelcomeBanner()" style="background:transparent; border:1px solid var(--border); color:#334155; padding:6px 10px; border-radius:7px; cursor:pointer; font-size:12px;">إخفاء ✕</button>
+                    <button type="button" onclick="dismissWelcomeBanner()" class="copy-mini-btn" aria-label="إخفاء الترحيب">✕</button>
                 </div>
             </div>
 
@@ -1438,27 +1433,44 @@
 
             <div id="section-exams" class="main-section hidden">
                 <div class="ex-wrap">
-                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
-                        <h3 style="margin:0; font-size:18px; color:var(--c-accent);">📚 التمارين والاختبارات الذكية</h3>
-                        <button type="button" id="exTeacherToggleBtn" class="ex-teacher-toggle" onclick="toggleTeacherMode()">👑 التبديل لوضع الأستاذ</button>
+                    <div class="ex-section-head">
+                        <h3 class="ex-section-title">📚 التمارين والاختبارات</h3>
+                        <div class="ex-head-actions">
+                            <button type="button" class="ex-publish-cta" onclick="openExPublishModal()">➕ نشر تمرين</button>
+                            <button type="button" id="exTeacherToggleBtn" class="ex-teacher-toggle" aria-pressed="false" onclick="toggleTeacherMode()">🎓 وضع الأستاذ</button>
+                        </div>
                     </div>
-                    <div class="ex-tabs">
-                        <button type="button" class="ex-tab active" data-view="list" onclick="exSetView('list')">📚 التمارين</button>
-                        <button type="button" class="ex-tab" data-view="correct" onclick="exSetView('correct')">📷 تصحيح بالصور</button>
-                        <button type="button" class="ex-tab" data-view="history" onclick="exSetView('history')">📊 سجلّي</button>
-                        <button type="button" class="ex-tab hidden" id="exTabTeacher" data-view="teacher" onclick="exSetView('teacher')">👑 أستاذ وتصحيح</button>
+                    <div class="ex-tabs" role="tablist" aria-label="أقسام التمارين والاختبارات">
+                        <button type="button" class="ex-tab active" role="tab" aria-selected="true" data-view="list" onclick="exSetView('list')">📚 التمارين</button>
+                        <button type="button" class="ex-tab" role="tab" aria-selected="false" data-view="correct" onclick="exSetView('correct')">📷 تصحيح بالصور</button>
+                        <button type="button" class="ex-tab" role="tab" aria-selected="false" data-view="history" onclick="exSetView('history')">📊 سجلّي</button>
+                        <button type="button" class="ex-tab hidden" role="tab" aria-selected="false" id="exTabTeacher" data-view="teacher" onclick="exSetView('teacher')">👑 أستاذ وتصحيح</button>
                     </div>
-                    <div class="ex-filters">
-                        <select id="exYear" class="ex-select" onchange="exLoad()"></select>
-                        <select id="exSpec" class="ex-select" onchange="exLoad()"></select>
-                        <select id="exSubject" class="ex-select" onchange="exLoad()"></select>
+                    <div class="ex-filters ex-filters-academic">
+                        <select id="exYear" class="ex-select" aria-label="السنة الدراسية" onchange="exLoad()"></select>
+                        <select id="exSpec" class="ex-select" aria-label="التخصص" onchange="exLoad()"></select>
+                        <select id="exSubject" class="ex-select" aria-label="المادة" onchange="exLoad()"></select>
                     </div>
-                    <div id="exStatus" class="ex-status"></div>
+                    <div id="exPersonSearchBar" class="ex-id-search-bar ex-person-search-bar">
+                        <div class="ex-id-search-wrap">
+                            <span class="ex-id-search-icon" aria-hidden="true">🆔</span>
+                            <input id="exPersonIdInput" type="text" class="ex-id-search-input" maxlength="6" aria-label="بحث عن شخص بالمعرّف ID" placeholder="ابحث بمعرّف شخص (6 رموز)..." oninput="onExPersonIdInput(this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();searchExPersonById();}">
+                            <button type="button" id="exPersonIdClearBtn" class="ex-id-clear-btn hidden" aria-label="مسح بحث المعرّف" onclick="clearExPersonId()">✕</button>
+                        </div>
+                        <button type="button" class="ex-id-search-btn" onclick="searchExPersonById()">🔍 بحث</button>
+                    </div>
+                    <div id="exPersonSummaryBar" class="ex-person-summary hidden" aria-live="polite"></div>
+                    <div id="exNetworkBanner" class="ex-network-banner hidden" role="alert">
+                        <span id="exNetworkMsg">⚠️ الاتصال بالشبكة بطيء أو متقطع — قد لا تظهر أحدث البيانات.</span>
+                        <button type="button" class="word-tool-btn" onclick="exRetryLoad()">↻ إعادة المحاولة</button>
+                    </div>
+                    <div id="exStatus" class="ex-status" role="status" aria-live="polite"></div>
 
                     <div id="exViewList">
-                        <div class="ex-filters">
-                            <input id="exSearch" class="ex-select" placeholder="🔍 ابحث في التمارين" oninput="exFilterChanged()">
-                            <select id="exFilter" class="ex-select" onchange="exFilterChanged()">
+                        <div id="exProgressBanner" class="ex-progress-banner hidden"></div>
+                        <div class="ex-toolbar-row">
+                            <input id="exSearch" class="ex-select ex-search-input" aria-label="ابحث في التمارين" placeholder="🔍 ابحث بالعنوان أو النص..." oninput="exFilterChanged()">
+                            <select id="exFilter" class="ex-select ex-filter-select" aria-label="تصفية التمارين" onchange="exFilterChanged()">
                                 <option value="all">الكل</option>
                                 <option value="todo">لم أحلّها</option>
                                 <option value="done">حللتها</option>
@@ -1466,122 +1478,151 @@
                                 <option value="mine">شاركتها أنا</option>
                             </select>
                         </div>
+
                         <div id="exList" class="ex-list"></div>
-                        <details class="ex-add">
-                            <summary>➕ شارك تمرينك مع الطلاب</summary>
-                            <input id="exNewTitle" class="ex-input" maxlength="120" placeholder="عنوان التمرين">
-                            <textarea id="exNewStatement" class="ex-input" rows="5" placeholder="نص التمرين كاملاً"></textarea>
-                            <textarea id="exNewSolution" class="ex-input" rows="3" placeholder="الحل (اختياري)"></textarea>
-                            <label class="ex-pick">📷 أضف صوراً للتمرين (حتى 2)
-                                <input type="file" accept="image/*" multiple hidden onchange="exShareAddImgs('statement', this.files); this.value=''">
-                            </label>
-                            <div id="exShStThumbs" class="ex-thumbs"></div>
-                            <label class="ex-pick">📷 أضف صوراً للحل (حتى 2)
-                                <input type="file" accept="image/*" multiple hidden onchange="exShareAddImgs('solution', this.files); this.value=''">
-                            </label>
-                            <div id="exShSoThumbs" class="ex-thumbs"></div>
-                            <button type="button" class="word-tool-btn" onclick="exShare()">مشاركة التمرين</button>
-                        </details>
+
+                        <!-- نافذة نشر تمرين جديد (Modal) -->
+                        <div id="exPublishModal" class="ex-grading-modal hidden" role="dialog" aria-modal="true" aria-labelledby="exPublishModalTitle" onclick="if(event.target === this) closeExPublishModal()">
+                            <div class="ex-grading-dialog" onclick="event.stopPropagation()">
+                                <div class="ex-dialog-head">
+                                    <div id="exPublishModalTitle" style="font-weight:800; font-size:15px; color:#059669;">🚀 نشر تمرين جديد مع الطلاب</div>
+                                    <button type="button" class="word-tool-btn" onclick="closeExPublishModal()" style="min-height:38px; padding:6px 12px; font-size:12px;">✕ إغلاق</button>
+                                </div>
+                                <div class="ex-dialog-body">
+                                    <div class="input-group" style="margin-bottom:12px;">
+                                        <label class="ex-label" for="exModalNewTitle">عنوان التمرين:</label>
+                                        <input type="text" id="exModalNewTitle" class="ex-input" maxlength="120" placeholder="مثال: مبرهنة القيم المتوسطة وتطبيقاتها" style="margin:0;">
+                                    </div>
+                                    <div class="input-group" style="margin-bottom:12px;">
+                                        <label class="ex-label" for="exModalNewStatement">نص أو شرح التمرين:</label>
+                                        <textarea id="exModalNewStatement" class="ex-input" rows="5" placeholder="اكتب نص التمرين كاملاً هنا..." style="margin:0;"></textarea>
+                                    </div>
+                                    <div class="input-group" style="margin-bottom:12px;">
+                                        <label class="ex-label" for="exModalNewSolution">الحل المرجعي أو تلميحات (اختياري):</label>
+                                        <textarea id="exModalNewSolution" class="ex-input" rows="3" placeholder="اكتب الحل المرجعي للأستاذ أو خطوات الحل..." style="margin:0;"></textarea>
+                                    </div>
+
+                                    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:12px; margin-bottom:12px;">
+                                        <div>
+                                            <label class="ex-pick">📷 صور نص التمرين (من المعرض / الكاميرا)
+                                                <input type="file" accept="image/*" multiple hidden onchange="exShareAddImgs('statement', this.files); this.value=''; drawPublishThumbs();">
+                                            </label>
+                                            <div id="exShStThumbs" class="ex-thumbs" style="margin-top:6px;"></div>
+                                        </div>
+                                        <div>
+                                            <label class="ex-pick">📷 صور الحل المرجعي (اختياري)
+                                                <input type="file" accept="image/*" multiple hidden onchange="exShareAddImgs('solution', this.files); this.value=''; drawPublishThumbs();">
+                                            </label>
+                                            <div id="exShSoThumbs" class="ex-thumbs" style="margin-top:6px;"></div>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="ex-dialog-foot">
+                                    <button type="button" class="word-tool-btn" onclick="closeExPublishModal()" style="background:#e2e8f0; color:#0f172a;">إلغاء</button>
+                                    <button type="button" id="exPublishSubmitBtn" class="vc-btn vc-btn-ok" onclick="submitExPublishModal()" style="background:#059669; color:#fff; font-weight:700; padding:10px 20px;">نشر التمرين الآن 🚀</button>
+                                </div>
+                            </div>
+                        </div>
                     </div>
 
                     <div id="exViewCorrect" class="hidden">
                         <div class="ex-panel">
-                            <label class="ex-label">اختر التمرين</label>
-                            <select id="exPickEx" class="ex-select"></select>
-                            <textarea id="exTypedStatement" class="ex-input" rows="3" placeholder="أو اكتب نص التمرين هنا إن لم يكن في القائمة"></textarea>
-
-                            <!-- توجيه الحل إلى أستاذ محدد -->
-                            <div class="ex-teacher-select-box">
-                                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
-                                    <label class="ex-label" style="margin:0; font-weight:700;">👑 توجيه الحل إلى أستاذ (Teacher ID):</label>
-                                    <span id="exTargetTeacherBadge" class="ex-teacher-badge-ok">🌐 عام (متاح لجميع الأساتذة)</span>
-                                </div>
-                                <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:8px;">
-                                    <select id="exTargetTeacherSelect" class="ex-select" style="flex:1 1 180px; margin:0;" onchange="onExTeacherSelectChanged()">
-                                        <option value="">🌐 عام (متاح لأي أستاذ متاح)</option>
-                                        <option value="T-101">أ. أمين (T-101 - خوارزميات وجبر)</option>
-                                        <option value="T-102">د. بلقاسم (T-102 - رياضيات وتحليل)</option>
-                                        <option value="T-103">أ. سارة (T-103 - نظم وهندسة برمجيات)</option>
-                                        <option value="custom">✏️ إدخال معرّف أستاذ آخر...</option>
-                                    </select>
-                                    <input type="text" id="exCustomTeacherIdInput" class="ex-input hidden" placeholder="مثال: T-205" style="width:130px; margin:0; text-transform:uppercase;" oninput="onExCustomTeacherIdInput()">
-                                </div>
-                                <div id="exTeacherFeedbackHint" style="font-size:12px; color:var(--c-muted); margin-top:6px;">سيصل حلّك مباشرة إلى صندوق الأستاذ المحدد ليقوم بتصحيحه وإرجاع ملاحظات الأخطاء والورقة المؤشرة.</div>
+                            <div id="exCorrectStepper" class="ex-stepper" aria-label="خطوات إرسال أو تصحيح الحل">
+                                <div class="ex-step is-active" data-step="1"><span class="ex-step-num">1</span><span>التمرين</span></div>
+                                <div class="ex-step" data-step="2"><span class="ex-step-num">2</span><span>الحل</span></div>
+                                <div class="ex-step" data-step="3"><span class="ex-step-num">3</span><span>الإرسال</span></div>
                             </div>
 
-                            <label class="ex-pick">📷 اختر صور حلّك المكتوب بخط اليد أو التقطها
-                                <input type="file" accept="image/*" capture="environment" multiple hidden onchange="exAddPhotos(this.files); this.value=''">
+                            <div class="ex-acct-inline-field">
+                                <label class="ex-label" for="exSubmitAccountId" style="margin-bottom:0;">🆔 معرّفك (6 رموز):</label>
+                                <input type="text" id="exSubmitAccountId" class="ex-input ex-acct-short-input" maxlength="6" placeholder="A1B2C3" oninput="onExAccountIdInput(this.value)">
+                            </div>
+
+                            <label class="ex-label" for="exPickEx">1) اختر التمرين أو اكتب نصاً حراً</label>
+                            <div id="exCorrectPickerHint" class="ex-picker-hint"></div>
+                            <select id="exPickEx" class="ex-select" onchange="onExTypedStatementInput()" style="width:100%; margin-bottom:8px;"></select>
+                            <textarea id="exTypedStatement" class="ex-input" rows="3" placeholder="أو اكتب نص التمرين / الحل النصي هنا..." oninput="onExTypedStatementInput()"></textarea>
+
+                            <label class="ex-pick">📷 2) اختر صور حلّك المكتوب بخط اليد أو التقطها
+                                <input type="file" accept="image/*" multiple hidden onchange="exAddPhotos(this.files); this.value=''">
                             </label>
-                            <div class="ex-hint">صوّر كل صفحة بوضوح وإضاءة جيدة (حتى 3 صور).</div>
+                            <div id="exUploadStatus" class="ex-upload-status" aria-live="polite"></div>
+                            <div class="ex-hint">صوّر كل صفحة بوضوح (حتى 3 صور) أو اكتب الحل نصياً.</div>
                             <div id="exThumbs" class="ex-thumbs"></div>
-                            <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:10px;">
-                                <button id="exSubmitTeacherBtn" type="button" class="vc-btn vc-btn-ok" onclick="exSubmitDirectToTeacher()" disabled style="flex:1; min-width:180px; padding:12px; font-size:14px; font-weight:700;">📤 إرسال الحل للأستاذ للتصحيح</button>
-                                <button id="exReadBtn" type="button" class="word-tool-btn" onclick="exRead()" disabled style="flex:1; min-width:180px; padding:12px; font-size:14px;">🤖 تصحيح فوري بالذكاء الاصطناعي</button>
+
+                            <div id="exAiConsentBox" class="ex-consent-box hidden">
+                                <span>🤖 ستُرسل صور حلّك لخدمة القراءة والتصحيح بالذكاء الاصطناعي للمتابعة.</span>
+                                <div style="display:flex; gap:6px;">
+                                    <button type="button" class="vc-btn vc-btn-primary" style="color:#fff; padding:6px 12px;" onclick="confirmAiConsentAndRead()">موافق، ابدأ القراءة</button>
+                                    <button type="button" class="word-tool-btn" style="padding:6px 10px;" onclick="cancelAiConsent()">إلغاء</button>
+                                </div>
                             </div>
-                            <div id="exReading" class="ex-grade-out"></div>
-                            <button id="exGradeBtn" type="button" class="ex-grade" onclick="exGrade()" disabled style="margin-top:10px;">2) اعتماد الحل والتصحيح الآلي الفوري</button>
-                            <div id="exResult" class="ex-grade-out"></div>
+
+                            <div class="ex-correct-actions">
+                                <button id="exSubmitTeacherBtn" type="button" class="vc-btn vc-btn-ok" onclick="exSubmitDirectToTeacher()" disabled>📤 إرسال الحل للأستاذ</button>
+                                <button id="exReadBtn" type="button" class="word-tool-btn" onclick="exRead()" disabled>🤖 تصحيح بالذكاء الاصطناعي</button>
+                            </div>
+                            <div id="exReading" class="ex-grade-out" aria-live="polite"></div>
+                            <button id="exGradeBtn" type="button" class="ex-grade" onclick="exGrade()" disabled style="margin-top:10px;">3) اعتماد الحل والتصحيح الآلي الفوري</button>
+                            <div id="exResult" class="ex-grade-out" aria-live="polite"></div>
                         </div>
                     </div>
 
                     <div id="exViewHistory" class="hidden">
-                        <div id="exHistory" class="ex-panel"></div>
+                        <div id="exHistory" class="ex-panel" style="margin-top:0;"></div>
                     </div>
 
                     <div id="exViewTeacher" class="hidden">
                         <div class="ex-panel">
-                            <!-- شريط هوية الأستاذ ومعرّف العمليات -->
                             <div class="ex-teacher-profile-bar" id="exTeacherProfileBar">
-                                <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                                    <span style="font-size:18px;">👑</span>
+                                <div class="ex-teacher-id-summary">
+                                    <span>👑</span>
                                     <div>
-                                        <div style="font-size:13px; font-weight:800; color:#1d4ed8;">لوحة تحكم وتصحيح الأستاذ</div>
-                                        <div style="font-size:12px; color:var(--c-muted);">المعرّف النشط: <strong id="tchActiveIdBadge" style="color:#0f172a; background:#e2e8f0; padding:1px 6px; border-radius:6px;">T-101</strong> <span id="tchActiveNameLabel" style="color:#2563eb;">(أ. أمين)</span></div>
+                                        <div style="font-size:13.5px; font-weight:800; color:#1d4ed8;">تصحيح الأستاذ</div>
+                                        <div style="font-size:12px; color:var(--c-muted);">معرّفك: <strong id="tchActiveIdBadge" style="color:#0f172a; font-family:var(--ds-font-mono, monospace);">—</strong></div>
                                     </div>
                                 </div>
-                                <div class="ex-teacher-pills">
-                                    <button type="button" class="ex-sub-pill" onclick="setMyTeacherId('T-101')">أ. أمين (T-101)</button>
-                                    <button type="button" class="ex-sub-pill" onclick="setMyTeacherId('T-102')">د. بلقاسم (T-102)</button>
-                                    <button type="button" class="ex-sub-pill" onclick="setMyTeacherId('T-103')">أ. سارة (T-103)</button>
-                                    <button type="button" class="ex-sub-pill" onclick="promptCustomTeacherId()">✏️ تغيير المعرّف...</button>
+                                <div class="ex-teacher-id-edit">
+                                    <label for="tchAccountIdInput" style="font-size:12px; font-weight:700; color:#334155;">معرّف الأستاذ:</label>
+                                    <input type="text" id="tchAccountIdInput" class="ex-input ex-acct-short-input" maxlength="6" placeholder="A1B2C3" oninput="onTchAccountIdInput(this.value)">
                                 </div>
                             </div>
 
-                            <!-- بطاقة تصحيح ورقة امتحان جديدة فوراً بالذكاء الاصطناعي مع التأشير -->
                             <details class="ex-teacher-direct-box" id="tchDirectAiBox">
-                                <summary style="font-weight:800; color:#2563eb; cursor:pointer; font-size:14px; display:flex; align-items:center; gap:8px;">
-                                    <span>📷 تصحيح ورقة امتحان مباشرة بالذكاء الاصطناعي والتأشير الآلي (انقر لفتح النموذج)</span>
+                                <summary style="font-weight:800; color:#1d4ed8; cursor:pointer; font-size:13.5px; display:flex; align-items:center; gap:8px;">
+                                    <span>📷 تصحيح ورقة امتحان بالذكاء الاصطناعي</span>
                                 </summary>
-                                <p style="font-size:12.5px; color:var(--c-muted); margin:8px 0 12px;">ارفع أو التقط صورة ورقة إجابة الطالب؛ سيقوم الذكاء الاصطناعي بتحليل الخطوات واكتشاف الأخطاء، وإخراج قائمة تفصيلية بالأخطاء ونسخة مؤشرة بختم الأستاذ وعلامات التصحيح.</p>
+                                <p style="font-size:12.5px; color:var(--c-muted); margin:8px 0 12px; max-width:65ch; line-height:1.6;">ارفع صورة ورقة إجابة الطالب؛ سيقوم الذكاء الاصطناعي بتحليل الخطوات وتجهيز نسخة مؤشرة بختم الأستاذ.</p>
                                 
-                                <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:10px; margin-bottom:10px;">
+                                <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:10px; margin-bottom:10px;">
                                     <div>
-                                        <label class="ex-label">اسم الطالب:</label>
+                                        <label class="ex-label" for="tchDirectStudentName">اسم الطالب:</label>
                                         <input type="text" id="tchDirectStudentName" class="ex-input" placeholder="مثال: أمين بن علي" style="margin:0;">
                                     </div>
                                     <div>
-                                        <label class="ex-label">عنوان الامتحان / التمرين:</label>
-                                        <input type="text" id="tchDirectExamTitle" class="ex-input" placeholder="مثال: فرض محروس - جبر خطي" style="margin:0;">
+                                        <label class="ex-label" for="tchDirectExamTitle">عنوان التمرين:</label>
+                                        <input type="text" id="tchDirectExamTitle" class="ex-input" placeholder="مثال: فرض جبر خطي" style="margin:0;">
                                     </div>
                                 </div>
                                 
-                                <label class="ex-pick" style="margin-top:4px;">📷 التقاط أو اختيار ورقة الامتحان المراد تصحيحها
-                                    <input type="file" id="tchDirectPhotoInput" accept="image/*" capture="environment" hidden onchange="onTchDirectPhotoPicked(this.files); this.value=''">
+                                <label class="ex-pick" style="margin-top:4px;">📷 اختيار أو التقاط صورة الورقة
+                                    <input type="file" id="tchDirectPhotoInput" accept="image/*" hidden onchange="onTchDirectPhotoPicked(this.files); this.value=''">
                                 </label>
+                                <div id="tchDirectUploadStatus" class="ex-upload-status" aria-live="polite"></div>
                                 <div id="tchDirectPhotoPreview" style="margin-top:8px;"></div>
 
                                 <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:10px;">
-                                    <button type="button" id="tchDirectAiSubmitBtn" class="vc-btn vc-btn-ok" onclick="submitTchDirectAiGrading()" disabled style="padding:10px 18px; font-weight:800; font-size:13px;">🚀 فحص وتصحيح الورقة بالذكاء الاصطناعي</button>
+                                    <button type="button" id="tchDirectAiSubmitBtn" class="vc-btn vc-btn-ok" onclick="submitTchDirectAiGrading()" disabled style="min-height:44px; color:#fff; padding:10px 18px; font-weight:800; font-size:13px;">🚀 فحص وتصحيح الورقة</button>
                                 </div>
                             </details>
-                            
-                            <div class="ex-sub-filter-row" style="margin-top:14px;">
-                                <button type="button" class="ex-sub-pill active" id="tchFilterMineBtn" onclick="exTeacherSetFilter('mine')">👑 أوراقي (الموجهة لي)</button>
-                                <button type="button" class="ex-sub-pill" id="tchFilterPendingBtn" onclick="exTeacherSetFilter('all_pending')">⏳ بانتظار التصحيح</button>
-                                <button type="button" class="ex-sub-pill" id="tchFilterCurrentBtn" onclick="exTeacherSetFilter('current_subject')">🎯 حسب المادة</button>
-                                <button type="button" class="ex-sub-pill" id="tchFilterGradedBtn" onclick="exTeacherSetFilter('graded')">✅ المصححة</button>
-                                <button type="button" class="ex-sub-pill" id="tchFilterAllBtn" onclick="exTeacherSetFilter('all')">📋 كل الأوراق</button>
-                                <span id="tchSubCountBadge" style="margin-inline-start:auto; font-size:12px; font-weight:700; color:var(--c-accent);"></span>
+
+                            <div class="ex-sub-filter-row">
+                                <button type="button" class="ex-sub-pill active" id="tchFilterMineBtn" onclick="exTeacherSetFilter('mine')">أوراقي</button>
+                                <button type="button" class="ex-sub-pill" id="tchFilterPendingBtn" onclick="exTeacherSetFilter('all_pending')">معلقة</button>
+                                <button type="button" class="ex-sub-pill" id="tchFilterCurrentBtn" onclick="exTeacherSetFilter('current_subject')">المادة</button>
+                                <button type="button" class="ex-sub-pill" id="tchFilterGradedBtn" onclick="exTeacherSetFilter('graded')">مصححة</button>
+                                <button type="button" class="ex-sub-pill" id="tchFilterAllBtn" onclick="exTeacherSetFilter('all')">الكل</button>
+                                <span id="tchSubCountBadge" class="ex-sub-count-badge"></span>
                             </div>
 
                             <div id="exTeacherList"></div>
@@ -1589,23 +1630,23 @@
                     </div>
 
                     <!-- نافذة تفاصيل وتصحيح ورقة إجابة الطالب (Modal) -->
-                    <div id="exGradingModal" class="ex-grading-modal hidden" role="dialog" aria-modal="true" aria-label="نافذة تصحيح ورقة الطالب">
-                        <div class="ex-grading-dialog">
+                    <div id="exGradingModal" class="ex-grading-modal hidden" role="dialog" aria-modal="true" aria-labelledby="gradingModalTitle" onclick="if(event.target === this) closeExGradingModal()">
+                        <div class="ex-grading-dialog" onclick="event.stopPropagation()">
                             <div class="ex-dialog-head">
-                                <div style="font-weight:800; font-size:15px; color:#2563eb;" id="gradingModalTitle">تصحيح ورقة إجابة</div>
-                                <button type="button" class="word-tool-btn" onclick="closeExGradingModal()" style="padding:4px 8px; font-size:12px;">✕ إغلاق</button>
+                                <div style="font-weight:800; font-size:15px; color:#1d4ed8;" id="gradingModalTitle">تصحيح ورقة إجابة</div>
+                                <button type="button" class="word-tool-btn" onclick="closeExGradingModal()" style="min-height:38px; padding:6px 12px; font-size:12px;">✕ إغلاق</button>
                             </div>
                             <div class="ex-dialog-body" id="gradingModalBody"></div>
                             <div class="ex-dialog-foot">
                                 <button type="button" class="word-tool-btn" onclick="closeExGradingModal()" style="background:#e2e8f0; color:#0f172a;">إلغاء</button>
-                                <button type="button" id="gradingModalSubmitBtn" class="vc-btn vc-btn-ok" style="font-size:13px; font-weight:700; padding:9px 16px;">💾 حفظ واعتماد التصحيح</button>
+                                <button type="button" id="gradingModalSubmitBtn" class="vc-btn vc-btn-ok" style="color:#fff; font-size:13px; font-weight:700; padding:10px 16px;">💾 تم — حفظ وإرجاع للطالب ✅</button>
                             </div>
                         </div>
                     </div>
 
                     <!-- عارض الصور المكبر (Lightbox) -->
-                    <div id="exImageLightbox" class="ex-img-lightbox hidden" onclick="closeExImageLightbox()">
-                        <button type="button" class="ex-img-lightbox-close" onclick="closeExImageLightbox()">✕</button>
+                    <div id="exImageLightbox" class="ex-img-lightbox hidden" role="dialog" aria-modal="true" aria-label="عارض الصورة بالحجم الكامل" onclick="closeExImageLightbox()">
+                        <button type="button" class="ex-img-lightbox-close" aria-label="إغلاق الصورة" onclick="closeExImageLightbox()">✕</button>
                         <img id="exLightboxImg" src="" alt="ورقة الحل بالحجم الكامل" onclick="event.stopPropagation()">
                     </div>
                 </div>
@@ -1798,11 +1839,11 @@
                         <div id="aiMemoryListContainer" style="max-height:130px; overflow-y:auto; font-size:12px;"></div>
                     </div>
 
-                    <div id="aiChatMessages" class="chat-box-messages"></div>
+                    <div id="aiChatMessages" class="chat-box-messages" aria-live="polite"></div>
 
                     <div class="row-flex" style="margin-bottom:0;">
-                        <input type="text" id="aiChatInput" placeholder="اكتب سؤالك للمساعد الذكي هنا..." style="flex:1; padding:12px; background:var(--bg-dark); border:1px solid var(--border); color:#0f172a; border-radius:8px; font-size:14px;" onkeypress="if(event.key==='Enter') sendAiMessage()">
-                        <button class="btn" onclick="sendAiMessage()" style="width:auto; background:var(--accent); color:#ffffff;">اسأل AI ✨</button>
+                        <input type="text" id="aiChatInput" aria-label="سؤالك للمساعد الذكي" placeholder="اكتب سؤالك للمساعد الذكي هنا..." style="flex:1; min-height:44px; padding:10px 12px; background:var(--bg-dark); border:1px solid var(--border); color:#0f172a; border-radius:10px; font-size:14px;" onkeypress="if(event.key==='Enter') sendAiMessage()">
+                        <button type="button" id="aiSendBtn" class="btn" onclick="sendAiMessage()" style="width:auto; min-height:44px; background:var(--accent); color:#ffffff;">اسأل AI ✨</button>
                     </div>
 
                     <div class="ai-lab-box" id="aiHandwritingOcrBox">

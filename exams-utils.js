@@ -62,6 +62,11 @@
         { id: 'T-103', name: 'أ. سارة', role: 'نظم وهندسة برمجيات' }
     ];
 
+    function normalizeAccountId(raw) {
+        if (!raw) return '';
+        return String(raw).replace(/[^a-zA-Z0-9]/g, '').toUpperCase().slice(0, 6);
+    }
+
     function normalizeTeacherId(raw) {
         if (!raw) return '';
         let s = String(raw).trim().toUpperCase();
@@ -132,13 +137,16 @@
         const majorKey = String(d.majorKey || (Object.keys(SPECS).find(k => SPECS[k] === d.major)) || d.major || 'math');
         const subjectKey = String(d.subjectKey || (Object.keys(SUBJECTS).find(k => SUBJECTS[k] === d.subject)) || d.subject || 'algebra');
 
-        const studentId = String(d.studentId || d.id || '').replace(/^#/, '').trim() || '1001';
+        const accountId = normalizeAccountId(d.accountId || d.studentAccountId || '');
+        const studentId = String(d.studentId || accountId || d.id || '').replace(/^#/, '').trim() || '1001';
         const studentUid = String(d.studentUid || d.uid || '').trim();
         const studentName = String(d.studentName || d.name || ('طالب #' + studentId)).trim() || 'طالب';
 
-        // Teacher routing
-        const teacherId = normalizeTeacherId(d.teacherId || d.targetTeacherId || '');
-        const teacherName = String(d.teacherName || resolveTeacherName(teacherId)).trim();
+        // Teacher routing (supports both 6-char account IDs and legacy T-* IDs)
+        const rawTeacher = String(d.teacherId || d.targetTeacherId || '').trim();
+        const teacherAccountId = normalizeAccountId(d.teacherAccountId || (/^[A-Za-z0-9]{1,6}$/.test(rawTeacher) ? rawTeacher : ''));
+        const teacherId = /^[A-Za-z0-9]{6}$/.test(rawTeacher) ? rawTeacher.toUpperCase() : normalizeTeacherId(rawTeacher);
+        const teacherName = String(d.teacherName || (teacherAccountId ? `الأستاذ #${teacherAccountId}` : resolveTeacherName(teacherId))).trim();
 
         const images = extractImageUrls(d.images || d.shots);
         const submittedAt = Number(d.submittedAt || d.timestamp || d.createdAt || 0);
@@ -171,10 +179,12 @@
             yearKey,
             majorKey,
             subjectKey,
+            accountId: accountId || normalizeAccountId(studentId),
             studentId,
             studentUid,
             studentName,
             teacherId,
+            teacherAccountId,
             teacherName,
             images,
             submittedAt,
@@ -188,22 +198,70 @@
         };
     }
 
+    function matchesExerciseIdQuery(exercise, commentsList, rawQuery) {
+        const q = normalizeAccountId(rawQuery);
+        if (!q) return true;
+        const ex = exercise || {};
+        const candidates = [
+            ex.teacherId,
+            ex.authorId,
+            ex.studentId,
+            ex.accountId,
+            ex.createdBy
+        ].map(v => String(v || '').replace(/^#/, '').toUpperCase());
+
+        if (candidates.some(c => c && c.includes(q))) return true;
+
+        const comms = Array.isArray(commentsList) ? commentsList : [];
+        for (const c of comms) {
+            if (!c) continue;
+            const cId = String(c.authorId || c.authorUid || '').replace(/^#/, '').toUpperCase();
+            if (cId && cId.includes(q)) return true;
+            const replies = Array.isArray(c.replies) ? c.replies : (c.replies && typeof c.replies === 'object' ? Object.values(c.replies) : []);
+            for (const r of replies) {
+                if (!r) continue;
+                const rId = String(r.authorId || r.authorUid || '').replace(/^#/, '').toUpperCase();
+                if (rId && rId.includes(q)) return true;
+            }
+        }
+        return false;
+    }
+
     function filterSubmissions(submissionsList, opts) {
         const list = Array.isArray(submissionsList) ? submissionsList : [];
-        const { filterMode, currentYear, currentMajor, currentSubject, filterTeacherId, myTeacherId } = opts || {};
+        const { filterMode, currentYear, currentMajor, currentSubject, filterTeacherId, myTeacherId, searchId } = opts || {};
+        const normSearchId = normalizeAccountId(searchId || '');
 
         return list.filter(sub => {
             if (!sub) return false;
 
+            // Search by 6-char ID across student and teacher IDs
+            if (normSearchId) {
+                const idCandidates = [
+                    sub.accountId,
+                    sub.studentId,
+                    sub.teacherId,
+                    sub.teacherAccountId,
+                    sub.studentUid
+                ].map(v => String(v || '').replace(/^#/, '').toUpperCase());
+                if (!idCandidates.some(v => v && v.includes(normSearchId))) {
+                    return false;
+                }
+            }
+
             // Teacher ID routing filter
             if (filterTeacherId === 'mine') {
-                const targetTeacher = normalizeTeacherId(myTeacherId);
-                if (targetTeacher && sub.teacherId && sub.teacherId !== targetTeacher) {
-                    return false;
+                const rawMine = String(myTeacherId || '').trim().toUpperCase();
+                const normMine = normalizeTeacherId(myTeacherId);
+                const acctMine = normalizeAccountId(myTeacherId);
+                if (rawMine && sub.teacherId) {
+                    const matches = sub.teacherId === rawMine || sub.teacherId === normMine || sub.teacherAccountId === acctMine;
+                    if (!matches) return false;
                 }
             } else if (filterTeacherId && filterTeacherId !== 'all') {
                 const targetTeacher = normalizeTeacherId(filterTeacherId);
-                if (sub.teacherId !== targetTeacher) {
+                const rawTarget = String(filterTeacherId).trim().toUpperCase();
+                if (sub.teacherId !== targetTeacher && sub.teacherId !== rawTarget && sub.teacherAccountId !== rawTarget) {
                     return false;
                 }
             }
@@ -278,6 +336,22 @@
         };
     }
 
+    function summarizePersonActivity(exercisesList, commentsMap, submissionsList, rawQuery) {
+        const q = normalizeAccountId(rawQuery);
+        if (!q) return { query: '', exercisesCount: 0, submissionsCount: 0 };
+        const exArr = Array.isArray(exercisesList) ? exercisesList : [];
+        const comms = commentsMap && typeof commentsMap === 'object' ? commentsMap : {};
+        const subArr = Array.isArray(submissionsList) ? submissionsList : [];
+
+        const exercisesCount = exArr.filter(ex => matchesExerciseIdQuery(ex, comms[ex && ex.id], q)).length;
+        const submissionsCount = filterSubmissions(subArr, { filterMode: 'all', searchId: q }).length;
+        return {
+            query: q,
+            exercisesCount,
+            submissionsCount
+        };
+    }
+
     return {
         SPECS,
         SUBJECTS,
@@ -287,11 +361,14 @@
         resolveMajorLabel,
         resolveSubjectLabel,
         extractImageUrls,
+        normalizeAccountId,
         normalizeTeacherId,
         validateTeacherId,
         resolveTeacherName,
         extractMistakesList,
         normalizeSubmission,
+        matchesExerciseIdQuery,
+        summarizePersonActivity,
         filterSubmissions,
         validateGrade,
         normalizeAiGradingResult

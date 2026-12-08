@@ -143,3 +143,83 @@ test('normalizeAiGradingResult sanitizes mistakes list and visual annotations', 
     assert.equal(parsed.annotations[0].type, 'wrong');
 });
 
+test('normalizeAccountId enforces 6-character uppercase alphanumeric IDs', () => {
+    const { normalizeAccountId, normalizeSubmission, filterSubmissions } = require('../exams-utils.js');
+    assert.equal(normalizeAccountId('a1b2-c345'), 'A1B2C3');
+    assert.equal(normalizeAccountId('  998877  '), '998877');
+    assert.equal(normalizeAccountId(''), '');
+
+    const sub = normalizeSubmission('sub_acct', {
+        accountId: 'ab12cd',
+        teacherId: 'xy98zt',
+        studentName: 'أمين'
+    });
+    assert.equal(sub.accountId, 'AB12CD');
+    assert.equal(sub.studentId, 'AB12CD');
+    assert.equal(sub.teacherId, 'XY98ZT');
+    assert.equal(sub.teacherAccountId, 'XY98ZT');
+
+    const mine = filterSubmissions([sub], { filterTeacherId: 'mine', myTeacherId: 'xy98zt' });
+    assert.equal(mine.length, 1);
+});
+
+test('matchesExerciseIdQuery matches exercise teacher/author IDs and comment/reply author IDs', () => {
+    const { matchesExerciseIdQuery } = require('../exams-utils.js');
+    const ex = { id: 'e1', teacherId: 'T98765', authorId: 'STD111' };
+    const comments = [
+        {
+            id: 'c1',
+            authorId: 'CMT222',
+            replies: {
+                r1: { id: 'r1', authorId: 'RPL333' }
+            }
+        }
+    ];
+
+    assert.equal(matchesExerciseIdQuery(ex, comments, ''), true);
+    assert.equal(matchesExerciseIdQuery(ex, comments, 'std111'), true);
+    assert.equal(matchesExerciseIdQuery(ex, comments, 'T98765'), true);
+    assert.equal(matchesExerciseIdQuery(ex, comments, 'cmt222'), true);
+    assert.equal(matchesExerciseIdQuery(ex, comments, 'rpl333'), true);
+    assert.equal(matchesExerciseIdQuery(ex, comments, 'ZZZZZZ'), false);
+});
+
+test('filterSubmissions filters by searchId across student and teacher IDs', () => {
+    const { normalizeSubmission, filterSubmissions } = require('../exams-utils.js');
+    const s1 = normalizeSubmission('1', { accountId: 'AB12CD', teacherId: 'TCH111', status: 'pending_teacher' });
+    const s2 = normalizeSubmission('2', { accountId: 'XY98ZT', teacherId: 'TCH222', status: 'graded', grade: 19 });
+
+    const byStudent = filterSubmissions([s1, s2], { filterMode: 'all', searchId: 'ab12' });
+    assert.equal(byStudent.length, 1);
+    assert.equal(byStudent[0].id, '1');
+
+    const byTeacher = filterSubmissions([s1, s2], { filterMode: 'all', searchId: '#TCH222' });
+    assert.equal(byTeacher.length, 1);
+    assert.equal(byTeacher[0].id, '2');
+
+    const noMatch = filterSubmissions([s1, s2], { filterMode: 'all', searchId: '000000' });
+    assert.equal(noMatch.length, 0);
+});
+
+test('summarizePersonActivity counts matching exercises and submissions for a unified person ID', () => {
+    const { normalizeSubmission, summarizePersonActivity } = require('../exams-utils.js');
+    const exercises = [
+        { id: 'e1', teacherId: 'AB12CD', authorId: 'AB12CD' },
+        { id: 'e2', teacherId: 'OTHER1', authorId: 'OTHER1' }
+    ];
+    const commentsMap = {
+        e2: [{ id: 'c1', authorId: 'AB12CD' }]
+    };
+    const submissions = [
+        normalizeSubmission('1', { accountId: 'AB12CD', status: 'pending_teacher' }),
+        normalizeSubmission('2', { accountId: 'XY99ZZ', teacherId: 'AB12CD', status: 'graded', grade: 18 }),
+        normalizeSubmission('3', { accountId: 'XY99ZZ', teacherId: 'OTHER1', status: 'pending_teacher' })
+    ];
+
+    const summary = summarizePersonActivity(exercises, commentsMap, submissions, '#ab12-cd');
+    assert.equal(summary.query, 'AB12CD');
+    assert.equal(summary.exercisesCount, 2);
+    assert.equal(summary.submissionsCount, 2);
+});
+
+

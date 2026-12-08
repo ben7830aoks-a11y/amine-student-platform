@@ -78,18 +78,20 @@
         hub.innerHTML = `
             <div class="hub-hero">
                 <h2>🌟 منصة الطالب الذكية — الأقسام الرئيسية</h2>
-                <p>اختر قسماً للانتقال إليه مباشرة وتخفيف الضغط على الجهاز</p>
+                <p>اختر مسارك الدراسي للوصول السريع إلى التمارين، المشاريع، المذاكرة الجماعية أو أدوات الحساب.</p>
             </div>
             <div class="hub-cards-grid">
                 ${CATEGORIES.map(cat => `
-                    <div class="hub-category-card" onclick="window.AppHub.openCategory('${cat.id}')" style="border-color: ${cat.accent};">
-                        <div class="hub-cat-icon" style="background: ${cat.accent}22; color: ${cat.accent};">${cat.icon}</div>
+                    <div class="hub-category-card" role="button" tabindex="0" aria-label="${cat.title}"
+                         onclick="window.AppHub.openCategory('${cat.id}')"
+                         onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();window.AppHub.openCategory('${cat.id}');}">
+                        <div class="hub-cat-icon" style="background: ${cat.accent}1a; color: ${cat.accent};">${cat.icon}</div>
                         <div class="hub-cat-info">
                             <h3>${cat.title}</h3>
                             <p>${cat.desc}</p>
-                            <span class="hub-cat-count">${cat.items.length} ميزات وأدوات</span>
+                            <span class="hub-cat-count">${cat.items.length} أدوات متاحة</span>
                         </div>
-                        <div class="hub-cat-arrow">➔</div>
+                        <div class="hub-cat-arrow" aria-hidden="true">←</div>
                     </div>
                 `).join('')}
             </div>
@@ -107,13 +109,15 @@
 
         hub.innerHTML = `
             <div class="hub-subview-header">
-                <button type="button" class="hub-back-btn" onclick="window.AppHub.backToHub()">← العودة للرئيسية</button>
+                <button type="button" class="hub-back-btn" onclick="window.AppHub.backToHub()">→ العودة للرئيسية</button>
                 <h2>${cat.title}</h2>
             </div>
             <div class="hub-subview-grid">
                 ${cat.items.map(item => `
-                    <div class="hub-sub-item-card" onclick="window.AppHub.activateHubItem('${item.id}')">
-                        <div class="hub-sub-icon">${item.icon}</div>
+                    <div class="hub-sub-item-card" role="button" tabindex="0" aria-label="${item.label}"
+                         onclick="window.AppHub.activateHubItem('${item.id}')"
+                         onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();window.AppHub.activateHubItem('${item.id}');}">
+                        <div class="hub-sub-icon" aria-hidden="true">${item.icon}</div>
                         <div class="hub-sub-text">
                             <h4>${item.label}</h4>
                             <p>${item.desc}</p>

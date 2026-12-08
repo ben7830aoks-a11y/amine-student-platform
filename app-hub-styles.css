@@ -3,181 +3,231 @@
    Styles for the standalone category hub pages (Learning, Social, Battles, Account).
    ========================================================================== */
 .app-category-hub {
-    padding: 24px;
-    max-width: 1100px;
+    padding: 20px;
+    max-width: 1080px;
     margin: 0 auto;
     direction: rtl;
 }
 .hub-hero {
     text-align: center;
-    margin-bottom: 24px;
-    background: linear-gradient(135deg, rgba(255, 255, 255, 0.9), rgba(248, 250, 252, 0.95));
-    border: 1px solid rgba(37, 99, 235, 0.3);
-    border-radius: 18px;
-    padding: 24px;
-    box-shadow: 0 10px 30px rgba(15, 23, 42, 0.1);
+    margin-bottom: 20px;
+    background: var(--ds-card, #ffffff);
+    border: 1px solid var(--ds-border, rgba(100, 116, 139, 0.25));
+    border-radius: 16px;
+    padding: 22px 20px;
+    box-shadow: var(--ds-shadow-sm, 0 2px 8px rgba(15, 23, 42, 0.05));
 }
 .hub-hero h2 {
-    color: var(--accent, #2563eb);
-    font-size: 22px;
-    margin-bottom: 8px;
+    color: var(--ds-text, #0f172a);
+    font-size: clamp(19px, 2.4vw, 23px);
+    font-weight: 800;
+    margin: 0 0 6px;
+    text-wrap: balance;
 }
 .hub-hero p {
-    color: var(--c-muted, #64748b);
+    color: var(--ds-muted, #64748b);
     font-size: 14px;
-    margin: 0;
+    margin: 0 auto;
+    max-width: 56ch;
+    line-height: 1.65;
 }
 .hub-cards-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-    gap: 18px;
+    grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+    gap: 14px;
 }
 .hub-category-card {
-    background: var(--c-card, #ffffff);
-    border: 2px solid rgba(100, 116, 139, 0.32);
+    background: var(--ds-card, #ffffff);
+    border: 1px solid var(--ds-border, rgba(100, 116, 139, 0.28));
     border-radius: 16px;
-    padding: 20px;
+    padding: 18px;
     display: flex;
     align-items: center;
-    gap: 16px;
+    gap: 14px;
     cursor: pointer;
-    transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
-    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.09);
+    min-height: 88px;
+    transition: transform 0.16s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.16s ease, background-color 0.16s ease;
+    box-shadow: var(--ds-shadow-sm, 0 1px 4px rgba(15, 23, 42, 0.05));
 }
 .hub-category-card:hover {
-    transform: translateY(-3px);
-    box-shadow: 0 14px 35px rgba(15, 23, 42, 0.14);
-    border-color: var(--accent, #2563eb);
+    transform: translateY(-2px);
+    border-color: var(--ds-accent, #2563eb);
+}
+.hub-category-card:focus-visible,
+.hub-sub-item-card:focus-visible,
+.hub-back-btn:focus-visible,
+.hub-sidebar-btn:focus-visible {
+    outline: 2px solid var(--ds-accent, #2563eb);
+    outline-offset: 2px;
 }
 .hub-cat-icon {
-    width: 56px;
-    height: 56px;
+    width: 52px;
+    height: 52px;
     border-radius: 14px;
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 26px;
+    font-size: 24px;
     flex-shrink: 0;
 }
 .hub-cat-info {
     flex: 1;
+    min-width: 0;
 }
 .hub-cat-info h3 {
-    color: #0f172a;
-    font-size: 16px;
+    color: var(--ds-text, #0f172a);
+    font-size: 15.5px;
+    font-weight: 800;
     margin: 0 0 4px 0;
 }
 .hub-cat-info p {
-    color: var(--c-muted, #64748b);
-    font-size: 12px;
-    margin: 0 0 8px 0;
-    line-height: 1.4;
+    color: var(--ds-muted, #64748b);
+    font-size: 12.5px;
+    margin: 0 0 6px 0;
+    line-height: 1.5;
 }
 .hub-cat-count {
     display: inline-block;
-    font-size: 11px;
-    color: var(--accent, #0f172a);
-    background: rgba(37, 99, 235, 0.1);
-    padding: 3px 8px;
-    border-radius: 999px;
-    font-weight: 700;
+    font-size: 12px;
+    color: var(--ds-muted, #64748b);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
 }
 .hub-cat-arrow {
-    color: var(--c-muted, #64748b);
-    font-size: 20px;
-    font-weight: bold;
-    transition: transform 0.2s ease;
+    color: var(--ds-muted, #64748b);
+    font-size: 18px;
+    font-weight: 700;
+    flex-shrink: 0;
+    transition: transform 0.16s cubic-bezier(0.16, 1, 0.3, 1), color 0.16s ease;
 }
 .hub-category-card:hover .hub-cat-arrow {
     transform: translateX(-4px);
-    color: var(--accent, #2563eb);
+    color: var(--ds-accent, #2563eb);
 }
 
 .hub-subview-header {
     display: flex;
     align-items: center;
-    gap: 14px;
-    margin-bottom: 20px;
-    background: rgba(248, 250, 252, 0.85);
-    border: 1px solid rgba(100, 116, 139, 0.32);
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-bottom: 18px;
+    background: var(--ds-card, #ffffff);
+    border: 1px solid var(--ds-border, rgba(100, 116, 139, 0.25));
     border-radius: 14px;
-    padding: 14px 18px;
+    padding: 12px 16px;
 }
 .hub-back-btn {
-    background: var(--primary, #2563eb);
-    color: #fff;
-    border: none;
+    background: var(--ds-surface, #f1f5f9);
+    color: var(--ds-text, #0f172a);
+    border: 1px solid var(--ds-border, rgba(100, 116, 139, 0.3));
+    min-height: 44px;
     padding: 8px 14px;
-    border-radius: 8px;
+    border-radius: 10px;
     cursor: pointer;
     font-size: 13px;
-    font-weight: bold;
+    font-weight: 700;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+.hub-back-btn:hover {
+    border-color: var(--ds-accent, #2563eb);
+    color: var(--ds-accent, #2563eb);
 }
 .hub-subview-header h2 {
-    color: #0f172a;
-    font-size: 18px;
+    color: var(--ds-text, #0f172a);
+    font-size: 17px;
+    font-weight: 800;
     margin: 0;
 }
 .hub-subview-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-    gap: 14px;
+    grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+    gap: 12px;
 }
 .hub-sub-item-card {
-    background: var(--c-card, #ffffff);
-    border: 1px solid rgba(100, 116, 139, 0.32);
-    border-radius: 12px;
-    padding: 16px;
+    background: var(--ds-card, #ffffff);
+    border: 1px solid var(--ds-border, rgba(100, 116, 139, 0.28));
+    border-radius: 14px;
+    padding: 15px 16px;
+    min-height: 72px;
     display: flex;
     align-items: center;
     gap: 14px;
     cursor: pointer;
-    transition: background 0.2s ease, border-color 0.2s ease;
+    transition: transform 0.16s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.16s ease;
 }
 .hub-sub-item-card:hover {
-    background: rgba(255, 255, 255, 0.95);
-    border-color: var(--accent, #2563eb);
+    transform: translateY(-1px);
+    border-color: var(--ds-accent, #2563eb);
 }
 .hub-sub-icon {
     width: 44px;
     height: 44px;
-    border-radius: 10px;
-    background: rgba(37, 99, 235, 0.12);
-    color: var(--accent, #0f172a);
+    border-radius: 11px;
+    background: var(--ds-accent-soft, rgba(37, 99, 235, 0.1));
+    color: var(--ds-accent, #2563eb);
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 22px;
+    font-size: 21px;
     flex-shrink: 0;
 }
+.hub-sub-text {
+    min-width: 0;
+}
 .hub-sub-text h4 {
-    color: #0f172a;
+    color: var(--ds-text, #0f172a);
     font-size: 14px;
+    font-weight: 700;
     margin: 0 0 3px 0;
 }
 .hub-sub-text p {
-    color: var(--c-muted, #64748b);
-    font-size: 12px;
+    color: var(--ds-muted, #64748b);
+    font-size: 12.5px;
     margin: 0;
-    line-height: 1.4;
+    line-height: 1.5;
 }
 
 .hub-sidebar-btn {
-    display: block;
+    display: flex;
+    align-items: center;
+    justify-content: center;
     width: 100%;
+    min-height: 44px;
     margin-bottom: 12px;
-    background: linear-gradient(135deg, #2563eb, #1d4ed8);
+    background: var(--ds-accent, #2563eb);
     color: #fff;
-    border: 1px solid rgba(37, 99, 235, 0.35);
+    border: 1px solid transparent;
     border-radius: 10px;
     padding: 10px 12px;
     font-size: 13px;
-    font-weight: bold;
+    font-weight: 700;
     cursor: pointer;
     text-align: center;
-    box-shadow: 0 4px 12px rgba(37, 99, 235, 0.3);
-    transition: transform 0.15s ease;
+    transition: opacity 0.15s ease, transform 0.15s ease;
 }
 .hub-sidebar-btn:hover {
     transform: translateY(-1px);
+    opacity: 0.94;
+}
+
+@media (max-width: 640px) {
+    .app-category-hub {
+        padding: 14px 12px 92px;
+    }
+    .hub-hero {
+        padding: 18px 14px;
+    }
+    .hub-cards-grid,
+    .hub-subview-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .hub-category-card,
+    .hub-sub-item-card,
+    .hub-cat-arrow,
+    .hub-sidebar-btn {
+        transition: none;
+    }
 }

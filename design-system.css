@@ -4079,3 +4079,79 @@ body.in-chat-room #section-groups.chat-open {
     }
 }
 
+/* ==================== AI Assistant Polish & Mobile Ergonomics ==================== */
+.ai-welcome-empty {
+    padding: 20px 16px;
+    text-align: center;
+    color: var(--ds-muted, #64748b);
+    max-width: 56ch;
+    margin: 12px auto;
+}
+.ai-welcome-empty h4 {
+    color: var(--ds-text, #0f172a);
+    font-size: 15px;
+    font-weight: 800;
+    margin: 0 0 6px;
+}
+.ai-welcome-empty p {
+    font-size: 13px;
+    line-height: 1.6;
+    margin: 0 0 12px;
+}
+.ai-starter-list {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+}
+.ai-starter-btn {
+    min-height: 40px;
+    padding: 7px 12px;
+    border-radius: 10px;
+    background: var(--ds-card, #ffffff);
+    color: var(--ds-text, #0f172a);
+    border: 1px solid var(--ds-border);
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+.ai-starter-btn:hover {
+    border-color: var(--ds-accent);
+    background: var(--ds-accent-soft);
+}
+.ai-retry-inline {
+    margin-top: 8px;
+    min-height: 36px;
+    padding: 6px 12px;
+    border-radius: 8px;
+    border: 1px solid var(--ds-border);
+    background: var(--ds-card);
+    color: var(--ds-accent);
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+}
+.ai-reply-btn,
+.copy-mini-btn {
+    min-height: 36px;
+}
+.ai-reply-btn:focus-visible,
+.copy-mini-btn:focus-visible,
+.ai-starter-btn:focus-visible,
+.ai-retry-inline:focus-visible {
+    outline: 2px solid var(--ds-accent);
+    outline-offset: 2px;
+}
+@media (max-width: 767px) {
+    .ai-reply-btn,
+    .copy-mini-btn,
+    .ai-starter-btn,
+    .sp-comment-submit {
+        min-height: 44px;
+    }
+    .chat-box-messages {
+        max-height: 52dvh;
+    }
+}
+

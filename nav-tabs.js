@@ -39,7 +39,7 @@
     function render() {
         if (!bar) return;
         bar.innerHTML = '';
-        if (tabs.length === 0) {
+        if (tabs.length <= 1) {
             bar.classList.add('hidden');
             return;
         }
