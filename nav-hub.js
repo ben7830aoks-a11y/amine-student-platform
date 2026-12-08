@@ -130,14 +130,17 @@
             if (activeBtn) {
                 const ownerGroup = activeBtn.closest('.nav-group');
                 if (!ownerGroup) {
-                    document.querySelectorAll('.sidebar .nav-group').forEach((g) => {
-                        g.classList.remove('is-open');
-                        g.querySelector('.nav-group-btn')?.classList.remove('is-open');
-                        g.querySelector('.nav-group-items')?.classList.add('hidden');
-                    });
-                    activeGroupEl = null;
-                    const bar = document.getElementById('navDirectGroupBar');
-                    if (bar) bar.classList.add('hidden');
+                    const openGroups = document.querySelectorAll('.sidebar .nav-group.is-open');
+                    if (openGroups.length > 0 || (activeGroupEl !== null)) {
+                        document.querySelectorAll('.sidebar .nav-group').forEach((g) => {
+                            g.classList.remove('is-open');
+                            g.querySelector('.nav-group-btn')?.classList.remove('is-open');
+                            g.querySelector('.nav-group-items')?.classList.add('hidden');
+                        });
+                        activeGroupEl = null;
+                        const bar = document.getElementById('navDirectGroupBar');
+                        if (bar && !bar.classList.contains('hidden')) bar.classList.add('hidden');
+                    }
                     return;
                 }
                 if (ownerGroup !== activeGroupEl) {
