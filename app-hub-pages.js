@@ -384,7 +384,7 @@
         if (!cat || !hub) return;
 
         window.__sspUserNavigated = true;
-        document.body.classList.remove('in-messenger-view', 'in-chat-room', 'in-study-room');
+        document.body.classList.remove('in-messenger-view', 'in-chat-room', 'in-study-room', 'in-profile-view');
         document.getElementById('appScreen')?.classList.remove('in-messenger-view', 'in-chat-room', 'in-study-room');
         document.querySelectorAll('.main-section').forEach(s => s.classList.add('hidden'));
         hub.classList.remove('hidden');
@@ -526,7 +526,7 @@
     }
 
     window.openPlatformHub = function () {
-        document.body.classList.remove('in-messenger-view', 'in-chat-room', 'in-study-room');
+        document.body.classList.remove('in-messenger-view', 'in-chat-room', 'in-study-room', 'in-profile-view');
         document.getElementById('appScreen')?.classList.remove('in-messenger-view', 'in-chat-room', 'in-study-room');
         document.querySelectorAll('.main-section').forEach(s => s.classList.add('hidden'));
         const hub = ensureHubContainer();

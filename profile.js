@@ -87,6 +87,18 @@
         applyAvatarToSidebar(current);
     }
 
+    window.toggleAvatarChooser = function toggleAvatarChooser(forceState) {
+        const wrap = $('profileAvatarChooserWrap');
+        const btn = $('profileToggleAvatarBtn');
+        if (!wrap) return;
+        const shouldOpen = typeof forceState === 'boolean' ? forceState : wrap.classList.contains('hidden');
+        wrap.classList.toggle('hidden', !shouldOpen);
+        if (btn) {
+            btn.setAttribute('aria-expanded', shouldOpen ? 'true' : 'false');
+            btn.textContent = shouldOpen ? 'إخفاء الأيقونات' : 'تغيير الأيقونة';
+        }
+    };
+
     window.openProfileWindow = function openProfileWindow(btnEl) {
         window.__sspUserNavigated = true;
         const hub = document.getElementById('appCategoryHub');
@@ -98,7 +110,9 @@
         } else {
             document.querySelectorAll('.main-section').forEach(s => s.classList.add('hidden'));
             $('section-profile')?.classList.remove('hidden');
+            document.body.classList.add('in-profile-view');
         }
+        window.toggleAvatarChooser(false);
         status('');
         loadProfile();
         window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -108,6 +122,7 @@
         const d = db();
         if (!d || !uid()) {
             applyAvatarToSidebar(chosenAvatar);
+            window.toggleAvatarChooser(false);
             status('تم حفظ الأيقونة محلياً ✅');
             return;
         }
@@ -115,6 +130,7 @@
         try {
             await d.ref('publicProfiles/' + uid() + '/avatar').set(chosenAvatar);
             applyAvatarToSidebar(chosenAvatar);
+            window.toggleAvatarChooser(false);
             status('تم حفظ الأيقونة ✅');
         } catch (err) {
             status('تعذر حفظ الأيقونة: ' + ((err && err.code) || 'خطأ'), true);

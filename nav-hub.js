@@ -122,10 +122,21 @@
     }
 
     function syncActiveHighlights() {
-        const activeBtn = document.querySelector('.sidebar .nav-group-items .nav-btn.active');
+        const activeBtn = document.querySelector('.sidebar .nav-btn.active');
         if (activeBtn) {
             const ownerGroup = activeBtn.closest('.nav-group');
-            if (ownerGroup && ownerGroup !== activeGroupEl) {
+            if (!ownerGroup) {
+                document.querySelectorAll('.sidebar .nav-group').forEach((g) => {
+                    g.classList.remove('is-open');
+                    g.querySelector('.nav-group-btn')?.classList.remove('is-open');
+                    g.querySelector('.nav-group-items')?.classList.add('hidden');
+                });
+                activeGroupEl = null;
+                const bar = document.getElementById('navDirectGroupBar');
+                if (bar) bar.classList.add('hidden');
+                return;
+            }
+            if (ownerGroup !== activeGroupEl) {
                 const gBtn = ownerGroup.querySelector('.nav-group-btn');
                 if (gBtn) openGroupDirectly(gBtn, { fromClick: false });
                 return;

@@ -199,18 +199,7 @@
                     <button class="nav-btn" id="navBattleArena" onclick="openArenaV2(this)">⚔️ ساحة المعارك</button>
                 </div>
             </div>
-            <div class="nav-group">
-                <button type="button" class="nav-btn nav-group-btn">⚙️ الحساب</button>
-                <div class="nav-group-items hidden">
-                    <button class="nav-btn" id="navProfile" onclick="openProfileWindow(this)">👤 الملف الشخصي</button>
-                    <button type="button" class="nav-btn" id="botVisibilityNavBtn" onclick="toggleBotVisibility()" style="color:var(--accent);">🤖 إخفاء/إظهار الروبوت</button>
-                    <button type="button" class="nav-btn" onclick="lockScreenNow()" style="color:#8e6703;">🔒 قفل الشاشة</button>
-                    <button type="button" class="nav-btn" onclick="openBackupModal()" style="color:#1d845f;">💾 نسخة احتياطية</button>
-                    <button type="button" class="nav-btn" onclick="openGuideModal()" style="color:#8e6703;">🧭 دليل الطالب</button>
-                    <button type="button" class="nav-btn" onclick="openPrivacySecurityModal()" style="color:#2563eb;">🛡️ الخصوصية والأمان</button>
-                    <button class="nav-btn" id="btnLogout" onclick="logout()" style="color:#e21313; margin-top:auto;">🚪 خروج</button>
-                </div>
-            </div>
+            <button type="button" class="nav-btn nav-account-direct-btn" id="navProfile" onclick="openProfileWindow(this)">⚙️ الحساب</button>
 
             <button type="button" class="install-pwa-btn" id="sidebarInstallPwaBtn" onclick="triggerPwaInstall()">📲 تثبيت التطبيق</button>
         </aside>
@@ -1029,15 +1018,18 @@
                                 <div id="profileIdLine" class="profile-hero-id">ID: #1001</div>
                                 <div id="profilePointsBadge" class="profile-hero-xp">نقاط التفاعل: 142 XP</div>
                             </div>
+                            <button type="button" id="profileToggleAvatarBtn" class="profile-hero-edit-avatar-btn" onclick="toggleAvatarChooser()" aria-expanded="false">تغيير الأيقونة</button>
                         </div>
-                        <div class="profile-avatar-chooser-wrap">
+                        <div id="profileAvatarChooserWrap" class="profile-avatar-chooser-wrap hidden">
                             <span class="profile-mini-label">اختر أيقونة الحساب:</span>
                             <div id="profileAvatarGrid" class="profile-avatar-grid"></div>
-                            <button type="button" class="profile-action-sm-btn" onclick="saveProfileAvatar()">حفظ الأيقونة ✅</button>
+                            <div class="profile-avatar-chooser-actions">
+                                <button type="button" class="profile-action-sm-btn" onclick="saveProfileAvatar()">حفظ الأيقونة ✅</button>
+                                <button type="button" class="profile-action-sm-ghost" onclick="toggleAvatarChooser(false)">إلغاء</button>
+                            </div>
                         </div>
                     </div>
 
-                    {/* Direct Settings & Controls Stack */}
                     <div class="profile-settings-stack">
                         <!-- 1. Show/Hide Teacher Robot -->
                         <div class="profile-setting-row">
@@ -1111,6 +1103,15 @@
                                 <input type="password" id="profileNewPass2" class="profile-input" placeholder="تأكيد كلمة المرور الجديدة">
                                 <button type="button" class="profile-setting-btn" style="align-self:flex-start;" onclick="changeProfilePassword()">تحديث كلمة المرور</button>
                             </div>
+                        </div>
+
+                        <!-- 8. Logout -->
+                        <div class="profile-setting-row">
+                            <div class="profile-setting-meta">
+                                <strong>🚪 تسجيل الخروج</strong>
+                                <p>الخروج من الحساب الحالي والعودة لشاشة الدخول</p>
+                            </div>
+                            <button type="button" id="btnLogout" class="profile-setting-btn profile-btn-danger" onclick="logout()">خروج</button>
                         </div>
                     </div>
 

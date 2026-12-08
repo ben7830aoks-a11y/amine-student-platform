@@ -105,6 +105,7 @@
             }
             document.body.classList.toggle('in-study-room', sectionId === 'studyRoom');
             if (appScreen) appScreen.classList.toggle('in-study-room', sectionId === 'studyRoom');
+            document.body.classList.toggle('in-profile-view', sectionId === 'profile');
 
             document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
             if (btnEl) btnEl.classList.add('active');
