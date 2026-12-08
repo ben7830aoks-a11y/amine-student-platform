@@ -276,7 +276,7 @@
             const el = getEditorElement();
             if (!el) return;
             el.focus();
-            const tableHtml = `<table><thead><tr><th>العمود 1</th><th>العمود 2</th><th>العمود 3</th></tr></thead><tbody><tr><td>بيانات 1</td><td>بيانات 2</td><td>بيانات 3</td></tr><tr><td>بيانات 4</td><td>بيانات 5</td><td>بيانات 6</td></tr></tbody></table><p><br></p>`;
+            const tableHtml = `<table class="note-table" style="--tbl-line:#000000;width:100%;max-width:100%;table-layout:fixed"><thead><tr><th>العمود 1</th><th>العمود 2</th><th>العمود 3</th></tr></thead><tbody><tr><td>بيانات 1</td><td>بيانات 2</td><td>بيانات 3</td></tr><tr><td>بيانات 4</td><td>بيانات 5</td><td>بيانات 6</td></tr></tbody></table><p><br></p>`;
             document.execCommand('insertHTML', false, tableHtml);
             updateCurrentNoteContent();
         }

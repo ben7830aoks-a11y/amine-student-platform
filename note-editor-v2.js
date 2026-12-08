@@ -57,15 +57,54 @@
 
     // ---------- table size picker ----------
     let picker = null;
-    const closePicker = () => { if (picker) { picker.remove(); picker = null; } };
+    let pickerAnchor = null;
+    const closePicker = () => {
+        if (picker) { picker.remove(); picker = null; }
+        pickerAnchor = null;
+    };
+
+    function positionTablePicker(anchor) {
+        if (!picker) return;
+        const margin = 12;
+        const vw = document.documentElement.clientWidth || window.innerWidth || 360;
+        const vh = document.documentElement.clientHeight || window.innerHeight || 640;
+        const rect = (anchor && anchor.getBoundingClientRect)
+            ? anchor.getBoundingClientRect()
+            : { top: 64, bottom: 64, left: vw / 2, right: vw / 2 };
+
+        picker.style.position = 'fixed';
+        picker.style.maxWidth = `calc(100vw - ${margin * 2}px)`;
+
+        const pr = picker.getBoundingClientRect();
+        const isMobile = vw <= 640;
+        const isRtl = (document.documentElement.dir || getComputedStyle(picker).direction) === 'rtl';
+
+        let left;
+        if (isMobile) {
+            left = Math.round((vw - pr.width) / 2);
+        } else {
+            left = isRtl ? (rect.right - pr.width) : rect.left;
+        }
+        left = Math.max(margin, Math.min(vw - pr.width - margin, left));
+
+        let top = rect.bottom + 8;
+        if (top + pr.height > vh - margin && rect.top - pr.height - 8 >= margin) {
+            top = rect.top - pr.height - 8;
+        }
+        top = Math.max(margin, Math.min(Math.max(margin, vh - pr.height - margin), top));
+
+        picker.style.left = Math.round(left) + 'px';
+        picker.style.top = Math.round(top) + 'px';
+        picker.style.right = 'auto';
+    }
 
     function tableWrapHtml(rows, cols) {
         const head = '<tr>' + Array.from({ length: cols }, (_, c) => `<th>عمود ${c + 1}</th>`).join('') + '</tr>';
         const body = Array.from({ length: rows - 1 }, () =>
             '<tr>' + Array.from({ length: cols }, () => '<td><br></td>').join('') + '</tr>').join('');
-        return `<div class="note-table-wrap" data-w="100" style="width:100%">`
+        return `<div class="note-table-wrap" data-w="100" style="width:100%;max-width:100%;box-sizing:border-box">`
             + `<span class="nt-grip" contenteditable="false" title="اسحب لنقل الجدول">⠿ نقل</span>`
-            + `<table class="note-table" style="--tbl-line:#000000"><thead>${head}</thead><tbody>${body}</tbody></table>`
+            + `<table class="note-table" style="--tbl-line:#000000;width:100%;max-width:100%;table-layout:fixed"><thead>${head}</thead><tbody>${body}</tbody></table>`
             + ['tl', 'tr', 'bl', 'br'].map(c => `<span class="ni-h ni-${c}" contenteditable="false" data-corner="${c}"></span>`).join('')
             + `</div>`;
     }
@@ -78,6 +117,7 @@
 
     function openTablePicker(anchor) {
         closePicker();
+        pickerAnchor = anchor;
         picker = document.createElement('div');
         picker.className = 'note-table-picker';
         const label = document.createElement('div');
@@ -110,14 +150,18 @@
         };
         picker.append(label, grid, custom);
         document.body.appendChild(picker);
-        const rect = anchor.getBoundingClientRect();
-        picker.style.top = (rect.bottom + window.scrollY + 6) + 'px';
-        picker.style.left = Math.max(8, rect.left + window.scrollX) + 'px';
+        positionTablePicker(anchor);
     }
 
     window.insertWordTable = function () {
         openTablePicker(document.querySelector('[onclick*="insertWordTable"]') || document.body);
     };
+    window.addEventListener('resize', () => {
+        if (picker) positionTablePicker(pickerAnchor);
+    });
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && picker) closePicker();
+    });
     document.addEventListener('pointerdown', (e) => {
         if (picker && !picker.contains(e.target) && !(e.target.closest && e.target.closest('[onclick*="insertWordTable"]'))) closePicker();
     });
@@ -273,8 +317,26 @@
     // ---------- resize from a corner (images and tables) ----------
     let resizing = null;
     function beginResize(e, box, corner) {
-        const edW = ed().clientWidth || ed().getBoundingClientRect().width;
-        resizing = { box, corner, startX: e.clientX, startW: box.getBoundingClientRect().width, edW };
+        const edEl = ed();
+        const edW = (edEl && (edEl.clientWidth || edEl.getBoundingClientRect().width)) || 300;
+        const isFree = box.classList.contains('is-free');
+        const leftPct = isFree ? Math.max(0, parseFloat(box.style.left) || 0) : 0;
+        const maxPct = isFree ? Math.max(20, 100 - leftPct) : 100;
+        const cols = box.classList.contains('note-table-wrap')
+            ? Math.max(1, box.querySelectorAll('tr:first-child th, tr:first-child td').length || 1)
+            : 1;
+        const minPct = box.classList.contains('note-table-wrap')
+            ? Math.min(maxPct, Math.max(20, (cols * 26 / edW) * 100))
+            : 15;
+        resizing = {
+            box,
+            corner,
+            startX: e.clientX,
+            startW: box.getBoundingClientRect().width,
+            edW,
+            minPct,
+            maxPct
+        };
         e.preventDefault();
     }
 
@@ -347,14 +409,17 @@
             el.style.width = '42%';
             el.dataset.w = '42';
         }
-        const widthPct = parseFloat(el.style.width) || 40;
+        const widthPct = Math.max(15, Math.min(100, parseFloat(el.style.width) || 40));
+        el.style.width = widthPct.toFixed(1) + '%';
+        el.style.maxWidth = '100%';
         const maxLeft = Math.max(0, 100 - widthPct);
         const leftPct = Math.max(0, Math.min(maxLeft, leftPx / pageW * 100));
+        const minTop = el.classList.contains('note-table-wrap') ? 14 : 0;
 
         el.classList.add('is-free');
         el.style.position = 'absolute';
         el.style.left = leftPct.toFixed(2) + '%';
-        el.style.top = Math.max(0, Math.round(topPx)) + 'px';
+        el.style.top = Math.max(minTop, Math.round(topPx)) + 'px';
         el.style.margin = '0';
         e.appendChild(el);
         syncNote();
@@ -406,10 +471,11 @@
 
     document.addEventListener('pointermove', (e) => {
         if (resizing) {
-            const { box, corner, startX, startW, edW } = resizing;
+            const { box, corner, startX, startW, edW, minPct, maxPct } = resizing;
             const sign = corner.endsWith('r') ? 1 : -1;
-            const pct = Math.max(15, Math.min(100, ((startW + sign * (e.clientX - startX)) / edW) * 100));
+            const pct = Math.max(minPct, Math.min(maxPct, ((startW + sign * (e.clientX - startX)) / edW) * 100));
             box.style.width = pct.toFixed(1) + '%';
+            box.style.maxWidth = '100%';
             box.dataset.w = Math.round(pct);
             return;
         }
