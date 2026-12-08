@@ -53,19 +53,41 @@
         const subTabBtnMap = { calcGraph: 'subBtnCalc', notes: 'subBtnNotes', workshop: 'subBtnWorkshop', img2vid: 'subBtnImg2Vid' };
         function saveNavigationState() { localStorage.setItem('smartStudentNavState', JSON.stringify({ section: activeSectionId, subTab: activeSubTabId })); }
         function restoreLastNavigation() {
+            if (window.innerWidth <= 767 && typeof window.openPlatformHub === 'function' && !window.__sspUserNavigated) {
+                window.openPlatformHub();
+                return;
+            }
             const s = JSON.parse(localStorage.getItem('smartStudentNavState') || 'null'); if (!s || !s.section) return;
             showMainSection(s.section, document.getElementById(navBtnMap[s.section]));
             if (s.section === 'projects' && subTabBtnMap[s.subTab]) showSubTab(s.subTab, document.getElementById(subTabBtnMap[s.subTab]));
         }
         function updateMobileNavActive() {
+            const hub = document.getElementById('appCategoryHub');
+            const isHubVisible = !!(hub && !hub.classList.contains('hidden'));
+            const hubMode = (hub && hub.dataset && hub.dataset.hubView) || 'home';
             document.querySelectorAll('#mobileBottomNav .mobile-nav-item').forEach(item => {
                 const k = item.getAttribute('data-mnav');
-                item.classList.toggle('active', activeSectionId === 'projects' ? ((activeSubTabId === 'notes' && k === 'notes') || (activeSubTabId !== 'notes' && k === 'projects')) : (k === activeSectionId));
+                let isActive = false;
+                if (isHubVisible) {
+                    if (hubMode === 'account') isActive = (k === 'account');
+                    else if (hubMode === 'learning' || hubMode === 'social' || hubMode === 'battles') isActive = (k === 'study');
+                    else isActive = (k === 'home');
+                } else if (activeSectionId === 'profile') {
+                    isActive = (k === 'account');
+                } else {
+                    isActive = (k === 'study');
+                }
+                item.classList.toggle('active', isActive);
             });
         }
+        window.updateMobileNavActive = updateMobileNavActive;
         function jumpToSection(sectionId, subTabId = null) { showMainSection(sectionId, document.getElementById(navBtnMap[sectionId])); if (sectionId === 'projects' && subTabId && subTabBtnMap[subTabId]) showSubTab(subTabId, document.getElementById(subTabBtnMap[subTabId])); window.scrollTo({ top: 0, behavior: 'smooth' }); }
         function showMainSection(sectionId, btnEl) {
             activeSectionId = sectionId;
+            window.__sspUserNavigated = true;
+            const hub = document.getElementById('appCategoryHub');
+            if (hub) hub.classList.add('hidden');
+            document.body.classList.remove('in-hub-view', 'in-hub-home');
             document.querySelectorAll('.main-section').forEach(sec => sec.classList.add('hidden'));
             const targetSec = document.getElementById('section-' + sectionId);
             if (targetSec) targetSec.classList.remove('hidden');

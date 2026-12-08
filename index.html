@@ -1958,6 +1958,21 @@
             </div>
         </main>
 
+        <nav id="mobileBottomNav" class="mobile-bottom-nav" aria-label="التنقل الرئيسي">
+            <button type="button" class="mobile-nav-item active" data-mnav="home" onclick="openPlatformHub()">
+                <svg class="mnav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5"/></svg>
+                <span class="mnav-label">الرئيسية</span>
+            </button>
+            <button type="button" class="mobile-nav-item" data-mnav="study" onclick="window.AppHub && window.AppHub.openStudyMode()">
+                <svg class="mnav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 5.5A2.5 2.5 0 0 1 4.5 3H12v17H4.5A2.5 2.5 0 0 0 2 22V5.5z"/><path d="M22 5.5A2.5 2.5 0 0 0 19.5 3H12v17h7.5a2.5 2.5 0 0 1 2.5 2V5.5z"/></svg>
+                <span class="mnav-label">الدراسة</span>
+            </button>
+            <button type="button" class="mobile-nav-item" data-mnav="account" onclick="window.AppHub && window.AppHub.openCategory('account')">
+                <svg class="mnav-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.8"/><path d="M5 20a7 7 0 0 1 14 0"/></svg>
+                <span class="mnav-label">الحساب</span>
+            </button>
+        </nav>
+
 
         <!-- أيقونة الروبوت الذكي العائم المراقب -->
         <div id="floatingBotWrapper" class="floating-bot-wrapper">
