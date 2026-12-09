@@ -999,7 +999,12 @@
         const lockKey = 'comment:' + exId;
         if (inFlightOps.has(lockKey)) return;
         const d = db(); const u = uid();
-        if (!d || !u) { msg('سجّل الدخول أولاً لإضافة تعليق', true); return; }
+        if (!d || !hasFirebaseAuthSession() || !u) {
+            const authErr = 'سجّل الدخول أولاً بحساب مفعل لإضافة تعليق 🔒';
+            msg(authErr, true);
+            if (typeof showToast === 'function') showToast(authErr, true);
+            return;
+        }
         const draft = getCommentDraft(exId);
         const inputEl = $('ex-comment-input-' + exId);
         const text = String(inputEl ? inputEl.value : draft.text || '').trim();
@@ -1092,7 +1097,12 @@
         const lockKey = 'reply:' + exId + ':' + commentId;
         if (inFlightOps.has(lockKey)) return;
         const d = db(); const u = uid();
-        if (!d || !u) { msg('سجّل الدخول أولاً لإضافة رد', true); return; }
+        if (!d || !hasFirebaseAuthSession() || !u) {
+            const authErr = 'سجّل الدخول أولاً بحساب مفعل لإضافة رد 🔒';
+            msg(authErr, true);
+            if (typeof showToast === 'function') showToast(authErr, true);
+            return;
+        }
         const draft = getReplyDraft(exId, commentId);
         const inputEl = $('ex-reply-input-' + exId + '-' + commentId);
         const text = String(inputEl ? inputEl.value : draft.text || '').trim();
