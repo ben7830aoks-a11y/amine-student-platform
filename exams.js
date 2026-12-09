@@ -1767,9 +1767,11 @@
     };
 
     window.submitTchDirectAiGrading = async function () {
-        const d = db();
-        const u = uid();
-        if (!tchDirectPhoto) { msg('اختر صورة ورقة الامتحان أولاً', true); return; }
+        let timeoutId = null;
+        try {
+            const d = db();
+            const u = uid();
+            if (!tchDirectPhoto) { msg('اختر صورة ورقة الامتحان أولاً', true); return; }
 
         const teacherId = getTeacherAccountId();
         const studentName = String($('tchDirectStudentName')?.value || 'طالب').trim() || 'طالب';
@@ -1830,8 +1832,9 @@
 
         if (btn) { btn.disabled = true; btn.textContent = '⏳ جارٍ التحليل والتأشير...'; }
         const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-        const timeoutId = controller ? setTimeout(() => controller.abort(), 45000) : null;
+        timeoutId = controller ? setTimeout(() => controller.abort(), 45000) : null;
 
+        let data = null;
         try {
             const headers = { 'Content-Type': 'application/json' };
             const clientApiKey = window.AiService && typeof window.AiService.resolveClientApiKey === 'function' ? window.AiService.resolveClientApiKey() : '';
@@ -1853,10 +1856,7 @@
             if (timeoutId) clearTimeout(timeoutId);
 
             if (res.status === 405 || res.status === 404 || res.status === 501) {
-                const unavail = 'خدمة التصحيح الآلي عبر الخادم غير مدعومة على هذا المضيف (المسار /api/ai-grade-paper غير متاح). يرجى ربط رابط خادم المنصة أو التقييم يدوياً.';
-                aiGradeServerUnavailableMsg = unavail;
-                showUnavailable(unavail);
-                return;
+                throw new Error('SERVER_ENDPOINT_UNAVAILABLE');
             }
 
             const contentType = res.headers && typeof res.headers.get === 'function'
@@ -1889,7 +1889,40 @@
             if (!parsedOutcome.ok) {
                 throw new Error(parsedOutcome.error || 'تعذرت قراءة نتيجة التصحيح من الخادم.');
             }
-            const data = parsedOutcome.data;
+            data = parsedOutcome.data;
+        } catch (serverErr) {
+            // Seamless client-side AI grading fallback when server API is static, unreachable, or returns HTML fallback
+            if (window.AiService && typeof window.AiService.gradeExercise === 'function') {
+                const aiPrompt = `أنت أستاذ أكاديمي خبير ومصحح دقيق لأوراق الامتحانات والتمارين (مدعوم بنموذج الذكاء الاصطناعي).
+قم بتصحيح وتقييم ورقة إجابة الطالب "${studentName}" في اختبار/تمرين: "${examTitle}" (المادة: ${utils ? utils.resolveSubjectLabel(cur.sub) : cur.sub}).
+حلل خطوات الحل والحلول المكتوبة في الصورة المرفقة بعناية.
+امنح علامة دقيقة من 20 (grade).
+اكتب ملخصاً توجيهياً وملاحظات تشجيعية مفصلة للطالب بالعربية الفصحى (summary).
+حدد إن وجد أخطاء مع تفاصيلها ونقاط الخصم (mistakes) وتأشيرات التصحيح (annotations).
+أجب حصراً بصيغة JSON صالحة كالتالي بدون أي نصوص خارجية:
+{"grade": رقم بين 0 و 20, "summary": "الملاحظات مفصلة بالعربية", "mistakes": [{"title": "خطأ", "mistake": "وصف الخطأ", "correction": "التصحيح", "penalty": 1}], "annotations": [{"type": "wrong", "label": "❌ -1", "comment": "تعليق"}]}`;
+
+                const rawAiReply = await window.AiService.gradeExercise(
+                    aiPrompt,
+                    [{ mime: tchDirectPhoto.mime, data: tchDirectPhoto.data }],
+                    '',
+                    { taskProfile: 'grading' }
+                );
+                const cleanedAi = String(rawAiReply || '')
+                    .replace(/<think\b[^>]*>[\s\S]*?<\/think>/gi, '')
+                    .replace(/```(?:json)?|```/gi, '')
+                    .trim();
+                const jsonMatch = cleanedAi.match(/\{[\s\S]*\}/);
+                if (jsonMatch) {
+                    data = JSON.parse(jsonMatch[0]);
+                } else {
+                    throw new Error('تعذر قراءة نتيجة التصحيح من نموذج الذكاء الاصطناعي.');
+                }
+            } else {
+                throw serverErr;
+            }
+        }
+
 
             const normalizedAi = utils ? utils.normalizeAiGradingResult(data) : data;
             let annotatedUrl = '';
