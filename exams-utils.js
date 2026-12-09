@@ -31,29 +31,87 @@
         return String(raw);
     }
 
+    const IMG_ID_RE = /^(im|img)_[a-zA-Z0-9_-]{8,40}$/;
+    const VID_ID_RE = /^vid_[a-zA-Z0-9_-]{8,40}$/;
+
+    function isValidImageId(val) {
+        return IMG_ID_RE.test(String(val || '').trim());
+    }
+
+    function isValidVideoId(val) {
+        return VID_ID_RE.test(String(val || '').trim());
+    }
+
+    function sanitizeMediaUrl(raw, kind) {
+        const val = String(raw || '').trim();
+        if (!val) return '';
+        const isVideo = kind === 'video';
+        if (isVideo) {
+            if (VID_ID_RE.test(val)) {
+                return (typeof root !== 'undefined' && root.ImageServer && typeof root.ImageServer.resolveVideoUrl === 'function')
+                    ? root.ImageServer.resolveVideoUrl(val)
+                    : ('/api/videos/' + val);
+            }
+            if (/^vid_/i.test(val)) return '';
+            if (/^\/api\/videos\/(vid_[a-zA-Z0-9_-]{8,40})$/.test(val)) {
+                return (typeof root !== 'undefined' && root.ImageServer && typeof root.ImageServer.apiUrl === 'function')
+                    ? root.ImageServer.apiUrl(val)
+                    : val;
+            }
+            if (val.startsWith('/api/videos/')) return '';
+            if (/^https?:\/\//i.test(val) || /^data:video\/(webm|mp4|ogg)/i.test(val)) return val;
+            return '';
+        }
+        if (IMG_ID_RE.test(val)) {
+            return (typeof root !== 'undefined' && root.ImageServer && typeof root.ImageServer.resolveUrl === 'function')
+                ? root.ImageServer.resolveUrl(val)
+                : ('/api/images/' + val);
+        }
+        if (/^(im|img|vid)_/i.test(val)) return '';
+        if (/^\/api\/(images|chat-images)\/((?:im|img)_[a-zA-Z0-9_-]{8,40})$/.test(val)) {
+            return (typeof root !== 'undefined' && root.ImageServer && typeof root.ImageServer.apiUrl === 'function')
+                ? root.ImageServer.apiUrl(val)
+                : val;
+        }
+        if (val.startsWith('/api/images/') || val.startsWith('/api/chat-images/')) return '';
+        if (val.startsWith('/api/')) {
+            return (typeof root !== 'undefined' && root.ImageServer && typeof root.ImageServer.apiUrl === 'function')
+                ? root.ImageServer.apiUrl(val)
+                : val;
+        }
+        if (/^https?:\/\//i.test(val) || /^data:image\/(png|jpeg|jpg|webp|gif);base64,/i.test(val) || /^blob:/i.test(val)) {
+            return val;
+        }
+        return '';
+    }
+
     function extractImageUrls(rawImages) {
         if (!rawImages) return [];
-        if (Array.isArray(rawImages)) {
-            return rawImages.map(item => {
-                if (typeof item === 'string') return item;
-                if (item && item.url) return item.url;
-                if (item && item.serverUrl) return item.serverUrl;
-                if (item && item.data && item.mime) return 'data:' + item.mime + ';base64,' + item.data;
-                if (item && item.id) return '/api/images/' + item.id;
-                return '';
-            }).filter(Boolean);
-        }
-        if (typeof rawImages === 'object') {
-            return Object.values(rawImages).map(item => {
-                if (typeof item === 'string') return item;
-                if (item && item.url) return item.url;
-                if (item && item.serverUrl) return item.serverUrl;
-                if (item && item.data && item.mime) return 'data:' + item.mime + ';base64,' + item.data;
-                if (item && item.id) return '/api/images/' + item.id;
-                return '';
-            }).filter(Boolean);
-        }
-        return [];
+        const arr = Array.isArray(rawImages)
+            ? rawImages
+            : (typeof rawImages === 'object' ? Object.values(rawImages) : []);
+        return arr.map(item => {
+            if (typeof item === 'string') return sanitizeMediaUrl(item, 'image');
+            if (!item || typeof item !== 'object') return '';
+            if (item.url) {
+                const s = sanitizeMediaUrl(item.url, 'image');
+                if (s) return s;
+            }
+            if (item.serverUrl) {
+                const s = sanitizeMediaUrl(item.serverUrl, 'image');
+                if (s) return s;
+            }
+            if (item.data && item.mime) {
+                const mime = String(item.mime).toLowerCase().split(';')[0].trim();
+                if (/^image\/(png|jpeg|jpg|webp|gif)$/.test(mime)) {
+                    return 'data:' + mime + ';base64,' + String(item.data).replace(/^data:[^;]+;base64,/, '');
+                }
+            }
+            if (item.id && IMG_ID_RE.test(String(item.id).trim())) {
+                return sanitizeMediaUrl(String(item.id).trim(), 'image');
+            }
+            return '';
+        }).filter(Boolean);
     }
 
     const PRESET_TEACHERS = [
@@ -297,15 +355,218 @@
         return { valid: true, grade: rounded };
     }
 
+    function validateStudentId(idVal) {
+        const s = String(idVal || '').trim();
+        if (!s) {
+            return { valid: false, studentId: '', error: 'يرجى إدخال معرّف الطالب (Student ID)' };
+        }
+        return { valid: true, studentId: s };
+    }
+
+
+    function stripAiThinkingAndFences(rawText) {
+        let s = String(rawText || '').trim();
+        if (!s) return '';
+        // Remove <think>...</think> reasoning blocks emitted by Nemotron/reasoning models
+        s = s.replace(/<think\b[^>]*>[\s\S]*?<\/think>/gi, '');
+        if (/<think\b/i.test(s) && !/<\/think>/i.test(s)) {
+            const idx = s.search(/[\{\[]/);
+            if (idx > -1) s = s.slice(idx);
+        }
+        s = s.replace(/```(?:json)?\s*/gi, '').replace(/```/g, '').trim();
+        return s;
+    }
+
+    function extractBalancedJson(text, openChar, closeChar) {
+        const start = text.indexOf(openChar);
+        if (start === -1) return '';
+        let depth = 0;
+        let inString = false;
+        let escaped = false;
+        for (let i = start; i < text.length; i++) {
+            const ch = text[i];
+            if (escaped) {
+                escaped = false;
+                continue;
+            }
+            if (ch === '\\' && inString) {
+                escaped = true;
+                continue;
+            }
+            if (ch === '"') {
+                inString = !inString;
+                continue;
+            }
+            if (!inString) {
+                if (ch === openChar) depth++;
+                else if (ch === closeChar) {
+                    depth--;
+                    if (depth === 0) return text.slice(start, i + 1);
+                }
+            }
+        }
+        return '';
+    }
+
+    function parseSafeJsonReply(rawInput) {
+        if (rawInput && typeof rawInput === 'object') return rawInput;
+        const cleaned = stripAiThinkingAndFences(rawInput);
+        if (!cleaned) return null;
+        try {
+            return JSON.parse(cleaned);
+        } catch (_) {}
+
+        const objIdx = cleaned.indexOf('{');
+        const arrIdx = cleaned.indexOf('[');
+        const tryOrder = (arrIdx !== -1 && (objIdx === -1 || arrIdx < objIdx))
+            ? [['[', ']'], ['{', '}']]
+            : [['{', '}'], ['[', ']']];
+
+        for (let i = 0; i < tryOrder.length; i++) {
+            const candidate = extractBalancedJson(cleaned, tryOrder[i][0], tryOrder[i][1]);
+            if (candidate) {
+                try {
+                    return JSON.parse(candidate);
+                } catch (_) {}
+            }
+        }
+        return null;
+    }
+
+    function extractAiJsonObject(rawInput) {
+        if (rawInput && typeof rawInput === 'object' && !Array.isArray(rawInput)) {
+            return rawInput;
+        }
+        const parsed = parseSafeJsonReply(rawInput);
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+            return parsed;
+        }
+        if (Array.isArray(parsed) && parsed.length === 1 && parsed[0] && typeof parsed[0] === 'object') {
+            return parsed[0];
+        }
+        return null;
+    }
+
+    function parseGradingServerResponse(opts) {
+        const o = opts || {};
+        const ok = Boolean(o.ok);
+        const status = Number(o.status) || 0;
+        const contentType = String(o.contentType || '').toLowerCase();
+        const rawText = String(o.rawText || '').trim();
+
+        let parsed = null;
+        if (rawText) {
+            try {
+                parsed = JSON.parse(rawText);
+            } catch (_) {
+                parsed = extractAiJsonObject(rawText);
+            }
+        }
+
+        if (!ok) {
+            if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+                const msg = String(parsed.error || parsed.message || '').trim();
+                const code = String(parsed.code || '').trim();
+                if (msg) {
+                    return { ok: false, status, code, error: msg };
+                }
+            }
+            if (status === 413) {
+                return {
+                    ok: false,
+                    status,
+                    code: 'PAYLOAD_TOO_LARGE',
+                    error: 'حجم صورة الورقة كبير جداً بالنسبة للخادم (413). يرجى تقليل دقة الصورة أو حجمها والمحاولة مجدداً.'
+                };
+            }
+            if (status === 401 || status === 403) {
+                return {
+                    ok: false,
+                    status,
+                    code: 'INVALID_API_KEY',
+                    error: 'مفتاح خدمة الذكاء الاصطناعي غير صالح أو غير مصرح به (' + status + '). تحقق من الإعدادات.'
+                };
+            }
+            if (status === 429) {
+                return {
+                    ok: false,
+                    status,
+                    code: 'RATE_LIMITED',
+                    error: 'تم تجاوز حد الاستخدام المؤقت لخدمة التصحيح (' + status + '). يرجى الانتظار بضع ثوانٍ ثم المحاولة.'
+                };
+            }
+            if (status === 503) {
+                return {
+                    ok: false,
+                    status,
+                    code: 'MISSING_API_KEY',
+                    error: 'خدمة التصحيح بالذكاء الاصطناعي غير مفعّلة حالياً على الخادم (503). يرجى إعداد مفتاح NVIDIA_API_KEY أو GEMINI_API_KEY.'
+                };
+            }
+            if (status === 502 || status === 504) {
+                return {
+                    ok: false,
+                    status,
+                    code: 'UPSTREAM_ERROR',
+                    error: 'تعذر الحصول على استجابة صالحة من خادم التصحيح (' + status + '). يرجى المحاولة بعد قليل.'
+                };
+            }
+            const isHtml = contentType.includes('text/html') || /^<!doctype|^<html/i.test(rawText);
+            return {
+                ok: false,
+                status,
+                code: isHtml ? 'HTML_ERROR_RESPONSE' : 'HTTP_ERROR',
+                error: 'خطأ من خادم التصحيح (' + (status || 'غير معروف') + '): تعذر قراءة استجابة الخادم.'
+            };
+        }
+
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+            const isHtml = contentType.includes('text/html') || /^<!doctype|^<html/i.test(rawText);
+            return {
+                ok: false,
+                status,
+                code: isHtml ? 'HTML_FALLBACK_RESPONSE' : 'INVALID_JSON',
+                error: isHtml
+                    ? 'أعاد الخادم صفحة HTML بدلاً من نتيجة التصحيح JSON (/api/ai-grade-paper). تحقق من تشغيل الخادم الخلفي.'
+                    : 'استجابة غير صالحة من خادم التصحيح (تنسيق غير مفهوم).'
+            };
+        }
+
+        if (parsed.ok === false && parsed.error) {
+            return {
+                ok: false,
+                status,
+                code: String(parsed.code || ''),
+                error: String(parsed.error)
+            };
+        }
+
+        const hasGradingField = (
+            parsed.grade !== undefined ||
+            parsed.score !== undefined ||
+            parsed.mistakes !== undefined ||
+            parsed.errors !== undefined ||
+            parsed.annotations !== undefined ||
+            parsed.summary !== undefined ||
+            parsed.feedback !== undefined ||
+            parsed.overallFeedback !== undefined
+        );
+        if (!hasGradingField) {
+            return {
+                ok: false,
+                status,
+                code: 'MISSING_GRADING_FIELDS',
+                error: 'استجابة خادم التصحيح تفتقر إلى حقول النتيجة المتوقعة (العلامة أو الملاحظات).'
+            };
+        }
+
+        return { ok: true, status, data: parsed };
+    }
+
     function normalizeAiGradingResult(raw) {
         let obj = raw;
         if (typeof raw === 'string') {
-            try {
-                const cleaned = raw.replace(/^```json\s*/i, '').replace(/```\s*$/, '').trim();
-                obj = JSON.parse(cleaned);
-            } catch (_) {
-                obj = {};
-            }
+            obj = extractAiJsonObject(raw) || {};
         }
         if (!obj || typeof obj !== 'object') obj = {};
 
@@ -352,6 +613,90 @@
         };
     }
 
+    function sanitizeBackendBaseUrl(raw) {
+        const s = String(raw || '').trim().replace(/\/+$/, '');
+        if (!s) return '';
+        try {
+            const u = new URL(s);
+            if (u.protocol === 'https:' || u.protocol === 'http:') {
+                return u.origin;
+            }
+        } catch (_) {}
+        return '';
+    }
+
+    function isStaticHostOrigin(loc) {
+        const target = loc || (typeof location !== 'undefined' ? location : null);
+        if (!target) return false;
+        const h = String(target.hostname || '').toLowerCase();
+        const p = String(target.protocol || '').toLowerCase();
+        return p === 'file:'
+            || h.endsWith('.github.io')
+            || h.endsWith('.gitlab.io')
+            || h.endsWith('.pages.dev')
+            || h.endsWith('.netlify.app')
+            || h.endsWith('.vercel.app')
+            || h.endsWith('.surge.sh')
+            || h.endsWith('.bitbucket.io');
+    }
+
+    function resolveAiGradeEndpoint(opts) {
+        const o = opts || {};
+        const rawFull = String(o.appAiGradeUrl || '').trim();
+        if (rawFull) {
+            try {
+                const parsed = new URL(rawFull);
+                if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+                    const href = parsed.pathname && parsed.pathname !== '/'
+                        ? parsed.href.replace(/\/+$/, '')
+                        : (parsed.origin + '/api/ai-grade-paper');
+                    return { url: href, canCallServer: true, isStaticHost: isStaticHostOrigin(o.location), reason: '' };
+                }
+            } catch (_) {}
+        }
+
+        const baseCandidates = [
+            o.appBackendUrl,
+            o.appImageServerUrl,
+            o.storedBackendUrl,
+            o.platformApiBase,
+            o.imageServerBackendUrl
+        ];
+        let base = '';
+        for (let i = 0; i < baseCandidates.length; i++) {
+            const clean = sanitizeBackendBaseUrl(baseCandidates[i]);
+            if (clean) {
+                base = clean;
+                break;
+            }
+        }
+
+        const staticHost = isStaticHostOrigin(o.location);
+        if (base) {
+            return { url: base + '/api/ai-grade-paper', canCallServer: true, isStaticHost: staticHost, reason: '' };
+        }
+        if (staticHost) {
+            return { url: '', canCallServer: false, isStaticHost: true, reason: 'static_host_no_backend' };
+        }
+        return { url: '/api/ai-grade-paper', canCallServer: true, isStaticHost: false, reason: '' };
+    }
+
+    function isPermissionDeniedError(err) {
+        if (!err) return false;
+        const code = String(err.code || '').toUpperCase();
+        const message = String(err.message || '').toLowerCase();
+        return code === 'PERMISSION_DENIED' || message.includes('permission_denied') || message.includes('permission denied');
+    }
+
+    function formatFirebaseErrorAr(err, fallbackPrefix) {
+        const prefix = String(fallbackPrefix || 'تعذر إتمام العملية').trim();
+        if (isPermissionDeniedError(err)) {
+            return prefix + ': لا تملك صلاحية التعديل أو النشر في قاعدة البيانات (PERMISSION_DENIED). تأكد من تسجيل الدخول وصلاحيات قواعد Firebase Realtime Database (/exercises).';
+        }
+        const code = err && err.code ? String(err.code) : '';
+        return prefix + ': ' + (code || 'تحقق من الاتصال بالشبكة');
+    }
+
     return {
         SPECS,
         SUBJECTS,
@@ -360,6 +705,9 @@
         resolveYearLabel,
         resolveMajorLabel,
         resolveSubjectLabel,
+        isValidImageId,
+        isValidVideoId,
+        sanitizeMediaUrl,
         extractImageUrls,
         normalizeAccountId,
         normalizeTeacherId,
@@ -371,6 +719,16 @@
         summarizePersonActivity,
         filterSubmissions,
         validateGrade,
-        normalizeAiGradingResult
+        validateStudentId,
+        normalizeAiGradingResult,
+        stripAiThinkingAndFences,
+        parseSafeJsonReply,
+        extractAiJsonObject,
+        parseGradingServerResponse,
+        sanitizeBackendBaseUrl,
+        isStaticHostOrigin,
+        resolveAiGradeEndpoint,
+        isPermissionDeniedError,
+        formatFirebaseErrorAr
     };
 }));

@@ -274,7 +274,10 @@
 
     async function uploadAnnotatedImage(dataUrl, fileName = 'annotated_paper.jpg') {
         if (!dataUrl || !dataUrl.startsWith('data:image/')) return null;
-        if (typeof window !== 'undefined' && window.ImageServer && typeof window.ImageServer.uploadBase64 === 'function' && !window.ImageServer.isStaticHostWithoutBackend()) {
+        if (typeof window !== 'undefined' && window.ImageServer && typeof window.ImageServer.uploadBase64 === 'function') {
+            if (typeof window.ImageServer.isStaticHostWithoutBackend === 'function' && window.ImageServer.isStaticHostWithoutBackend()) {
+                return dataUrl;
+            }
             const match = dataUrl.match(/^data:([^;]+);base64,(.+)$/);
             if (match) {
                 const res = await window.ImageServer.uploadBase64(match[1], match[2], {
@@ -283,11 +286,19 @@
                 }).catch(() => null);
                 if (res && res.url) return res.url;
             }
+            return dataUrl;
         }
 
-        // Direct server API upload fallback
+        if (typeof window !== 'undefined' && window.ExamsUtils && typeof window.ExamsUtils.isStaticHostOrigin === 'function' && window.ExamsUtils.isStaticHostOrigin()) {
+            return dataUrl;
+        }
+
+        // Direct server API upload fallback (only when hosted with an active backend)
         try {
-            const resp = await fetch('/api/images?scope=exam-annotated', {
+            const targetUrl = (typeof window !== 'undefined' && window.ImageServer && typeof window.ImageServer.apiUrl === 'function')
+                ? window.ImageServer.apiUrl('/api/images?scope=exam-annotated')
+                : '/api/images?scope=exam-annotated';
+            const resp = await fetch(targetUrl, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -297,7 +308,7 @@
                 })
             });
             if (resp.ok) {
-                const json = await resp.json();
+                const json = await resp.json().catch(() => ({}));
                 if (json && json.url) return json.url;
             }
         } catch (_) {}

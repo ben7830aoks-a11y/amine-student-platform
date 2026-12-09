@@ -25,22 +25,42 @@
         return '';
     }
 
+    const IMG_ID_RE = /^(im|img)_[a-zA-Z0-9_-]{8,40}$/;
+    const VID_ID_RE = /^vid_[a-zA-Z0-9_-]{8,40}$/;
+    const mediaAvailabilityCache = new Map();
+    let backendCapsPromise = null;
+
     function isStaticHost() {
         const h = (typeof location !== 'undefined' && location.hostname || '').toLowerCase();
         const p = (typeof location !== 'undefined' && location.protocol) || '';
-        return h.endsWith('.github.io') || p === 'file:';
+        return p === 'file:'
+            || h.endsWith('.github.io')
+            || h.endsWith('.gitlab.io')
+            || h.endsWith('.pages.dev')
+            || h.endsWith('.netlify.app')
+            || h.endsWith('.vercel.app')
+            || h.endsWith('.surge.sh')
+            || h.endsWith('.bitbucket.io');
     }
 
-    function getBackendUrl() {
+    function getConfiguredBackendUrl() {
         const winVal = sanitizeBaseUrl(window.APP_IMAGE_SERVER_URL || window.APP_BACKEND_URL || '');
         if (winVal) return winVal;
         try {
             const saved = sanitizeBaseUrl(localStorage.getItem(BACKEND_STORAGE_KEY) || '');
             if (saved) return saved;
         } catch (_) {}
-        // On static hosts (GitHub Pages / file://), fall back to the remote platform server.
-        // When served by our own Node/Express server (e.g. AI Studio or localhost), use same-origin.
-        return isStaticHost() ? DEFAULT_BACKEND : '';
+        return '';
+    }
+
+    function getBackendUrl() {
+        const explicit = getConfiguredBackendUrl();
+        if (explicit) return explicit;
+        // On GitHub Pages fallback to default backend if no explicit override is set;
+        // on other static hosts without an explicit backend return '' cleanly.
+        const h = (typeof location !== 'undefined' && location.hostname || '').toLowerCase();
+        if (h.endsWith('.github.io')) return DEFAULT_BACKEND;
+        return '';
     }
 
     function setBackendUrl(rawUrl) {
@@ -49,6 +69,8 @@
             if (clean) localStorage.setItem(BACKEND_STORAGE_KEY, clean);
             else localStorage.removeItem(BACKEND_STORAGE_KEY);
         } catch (_) {}
+        backendCapsPromise = null;
+        mediaAvailabilityCache.clear();
         return clean;
     }
 
@@ -64,16 +86,37 @@
         return base ? (base + p) : p;
     }
 
+    function isValidImageId(val) {
+        return IMG_ID_RE.test(String(val || '').trim());
+    }
+
+    function isValidVideoId(val) {
+        return VID_ID_RE.test(String(val || '').trim());
+    }
+
     function resolveUrl(idOrPath) {
         const raw = String(idOrPath || '').trim();
         if (!raw) return '';
-        if (/^(im|img)_[a-zA-Z0-9_-]{8,40}$/.test(raw)) {
+        if (IMG_ID_RE.test(raw)) {
             return apiUrl('/api/images/' + raw);
+        }
+        // Reject malformed bare img_/im_/vid_ identifiers so browsers never request /img_... -> 404
+        if (/^(im|img|vid)_/i.test(raw)) {
+            return '';
+        }
+        if (/^\/api\/(images|chat-images)\/((?:im|img)_[a-zA-Z0-9_-]{8,40})$/.test(raw)) {
+            return apiUrl(raw);
+        }
+        if (raw.startsWith('/api/images/') || raw.startsWith('/api/chat-images/')) {
+            return '';
         }
         if (raw.startsWith('/api/')) {
             return apiUrl(raw);
         }
-        return raw;
+        if (/^https?:\/\//i.test(raw) || /^data:image\/(png|jpeg|jpg|webp|gif);base64,/i.test(raw) || /^blob:/i.test(raw)) {
+            return raw;
+        }
+        return '';
     }
 
     function blobToBase64(blob) {
@@ -228,13 +271,194 @@
     function resolveVideoUrl(idOrPath) {
         const raw = String(idOrPath || '').trim();
         if (!raw) return '';
-        if (/^vid_[a-zA-Z0-9_-]{8,40}$/.test(raw)) {
+        if (VID_ID_RE.test(raw)) {
             return apiUrl('/api/videos/' + raw);
+        }
+        if (/^vid_/i.test(raw)) {
+            return '';
+        }
+        if (/^\/api\/videos\/(vid_[a-zA-Z0-9_-]{8,40})$/.test(raw)) {
+            return apiUrl(raw);
+        }
+        if (raw.startsWith('/api/videos/')) {
+            return '';
         }
         if (raw.startsWith('/api/')) {
             return apiUrl(raw);
         }
-        return raw;
+        if (/^https?:\/\//i.test(raw) || /^data:video\/(webm|mp4|ogg)/i.test(raw)) {
+            return raw;
+        }
+        return '';
+    }
+
+    function extractMediaIdFromUrl(src) {
+        const raw = String(src || '').trim();
+        if (!raw) return '';
+        if (IMG_ID_RE.test(raw) || VID_ID_RE.test(raw)) return raw;
+        try {
+            const pathname = raw.startsWith('/')
+                ? raw
+                : new URL(raw).pathname;
+            const m = pathname.match(/^\/api\/(?:images|chat-images|videos)\/([a-zA-Z0-9_-]{8,40})$/);
+            if (m && (IMG_ID_RE.test(m[1]) || VID_ID_RE.test(m[1]))) {
+                return m[1];
+            }
+        } catch (_) {}
+        return '';
+    }
+
+    async function probeBackendCapabilities() {
+        if (isStaticHostWithoutBackend()) {
+            return { ok: false, mediaCheck: false, aiGradePaper: false, unreachable: true };
+        }
+        if (backendCapsPromise) return backendCapsPromise;
+        backendCapsPromise = (async () => {
+            try {
+                const res = await fetch(apiUrl('/api/images/health'), { method: 'GET' });
+                if (!res.ok) {
+                    return { ok: false, mediaCheck: false, aiGradePaper: false, unreachable: true };
+                }
+                const json = await res.json().catch(() => ({}));
+                const caps = (json && json.capabilities) || {};
+                return {
+                    ok: Boolean(json && json.ok),
+                    mediaCheck: Boolean(caps.mediaCheck),
+                    aiGradePaper: Boolean(caps.aiGradePaper),
+                    unreachable: false
+                };
+            } catch (_) {
+                return { ok: false, mediaCheck: false, aiGradePaper: false, unreachable: true };
+            }
+        })();
+        return backendCapsPromise;
+    }
+
+    async function checkMediaAvailability(idsInput) {
+        const list = Array.isArray(idsInput) ? idsInput : [idsInput];
+        const result = {};
+        const toQuery = [];
+
+        for (let i = 0; i < list.length; i++) {
+            const id = extractMediaIdFromUrl(list[i]) || String(list[i] || '').trim();
+            if (!id || (!IMG_ID_RE.test(id) && !VID_ID_RE.test(id))) continue;
+            if (mediaAvailabilityCache.has(id)) {
+                result[id] = mediaAvailabilityCache.get(id);
+            } else if (toQuery.indexOf(id) === -1) {
+                toQuery.push(id);
+            }
+        }
+
+        if (!toQuery.length) return result;
+
+        if (isStaticHostWithoutBackend()) {
+            toQuery.forEach((id) => {
+                mediaAvailabilityCache.set(id, false);
+                result[id] = false;
+            });
+            return result;
+        }
+
+        const caps = await probeBackendCapabilities();
+        if (!caps.ok || caps.unreachable) {
+            toQuery.forEach((id) => {
+                mediaAvailabilityCache.set(id, false);
+                result[id] = false;
+            });
+            return result;
+        }
+
+        if (!caps.mediaCheck) {
+            // Older remote server without /api/media/exists: don't pre-block, let <img>/<video> onerror handle it
+            toQuery.forEach((id) => {
+                result[id] = true;
+            });
+            return result;
+        }
+
+        try {
+            const res = await fetch(apiUrl('/api/media/exists'), {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ ids: toQuery.slice(0, 60) })
+            });
+            if (res.ok) {
+                const data = await res.json().catch(() => ({}));
+                const avail = (data && data.available) || {};
+                toQuery.forEach((id) => {
+                    const exists = Boolean(avail[id]);
+                    mediaAvailabilityCache.set(id, exists);
+                    result[id] = exists;
+                });
+                return result;
+            }
+        } catch (_) {}
+
+        toQuery.forEach((id) => {
+            result[id] = false;
+        });
+        return result;
+    }
+
+    function attachSafeImage(imgEl, rawSrc, onUnavailable) {
+        if (!imgEl) return;
+        const resolved = resolveUrl(rawSrc);
+        const fail = () => {
+            if (typeof onUnavailable === 'function') onUnavailable(imgEl);
+        };
+        if (!resolved) {
+            fail();
+            return;
+        }
+        imgEl.onerror = fail;
+        const mediaId = extractMediaIdFromUrl(resolved);
+        if (!mediaId) {
+            imgEl.src = resolved;
+            return;
+        }
+        checkMediaAvailability([mediaId]).then((map) => {
+            if (map[mediaId]) {
+                imgEl.src = resolved;
+            } else {
+                fail();
+            }
+        }).catch(fail);
+    }
+
+    function attachSafeVideo(videoEl, rawSrc, posterSrc, onUnavailable) {
+        if (!videoEl) return;
+        const resolved = resolveVideoUrl(rawSrc);
+        const fail = () => {
+            if (typeof onUnavailable === 'function') onUnavailable(videoEl);
+        };
+        if (!resolved) {
+            fail();
+            return;
+        }
+        const safePoster = posterSrc ? resolveUrl(posterSrc) : '';
+        if (safePoster) {
+            const posterId = extractMediaIdFromUrl(safePoster);
+            if (!posterId) {
+                videoEl.poster = safePoster;
+            } else {
+                checkMediaAvailability([posterId]).then((map) => {
+                    if (map[posterId]) videoEl.poster = safePoster;
+                }).catch(() => {});
+            }
+        }
+        videoEl.addEventListener('error', fail);
+        const mediaId = extractMediaIdFromUrl(resolved);
+        if (!mediaId) {
+            videoEl.src = resolved;
+            return;
+        }
+        checkMediaAvailability([mediaId]).then((map) => {
+            if (map[mediaId]) {
+                videoEl.src = resolved;
+            } else {
+                fail();
+            }
+        }).catch(fail);
     }
 
     async function uploadVideoBlob(blob, opts) {
@@ -260,6 +484,7 @@
             throw new Error(data.error || 'تعذر رفع الفيديو إلى الخادم');
         }
         const relUrl = data.url || ('/api/videos/' + data.id);
+        mediaAvailabilityCache.set(data.id, true);
         return {
             ok: true,
             id: data.id,
@@ -273,11 +498,20 @@
 
     window.ImageServer = {
         getBackendUrl,
+        getConfiguredBackendUrl,
         setBackendUrl,
+        isStaticHost,
         isStaticHostWithoutBackend,
         apiUrl,
+        isValidImageId,
+        isValidVideoId,
+        extractMediaIdFromUrl,
         resolveUrl,
         resolveVideoUrl,
+        probeBackendCapabilities,
+        checkMediaAvailability,
+        attachSafeImage,
+        attachSafeVideo,
         compressImage,
         uploadBase64,
         uploadFile,

@@ -1,54 +1,361 @@
         /* ==================== الروبوت الذكي العائم المراقب ==================== */
+        function getBotToggleUtils() {
+            if (typeof window !== 'undefined' && window.BotToggleUtils) return window.BotToggleUtils;
+            return {
+                safeReadStorage(s, k, fb = null) { try { return s ? (s.getItem(k) ?? fb) : fb; } catch (_) { return fb; } },
+                safeWriteStorage(s, k, v) { try { if (s) { s.setItem(k, String(v)); return true; } } catch (_) {} return false; },
+                safeParseJson(raw, fb = null) { try { return raw ? JSON.parse(raw) : fb; } catch (_) { return fb; } },
+                resolveNextDrawerState(isHidden, force) { return typeof force === 'boolean' ? force : Boolean(isHidden); },
+                resolveNextVisibilityState(curr, force) { return typeof force === 'boolean' ? force : !Boolean(curr); },
+                shouldIgnoreClickAfterDrag(moved, lastEnd, now = Date.now(), ms = 350) { return Boolean(moved) || (Boolean(lastEnd) && now - lastEnd >= 0 && now - lastEnd < ms); },
+                computeSafePosition(pos, vp, sz, m = 8) {
+                    if (!pos || typeof pos.left !== 'number' || typeof pos.top !== 'number' || Number.isNaN(pos.left) || Number.isNaN(pos.top)) return null;
+                    const maxL = Math.max(m, vp.width - sz.width - m), maxT = Math.max(m, vp.height - sz.height - m);
+                    return { left: Math.round(Math.min(maxL, Math.max(m, pos.left))), top: Math.round(Math.min(maxT, Math.max(m, pos.top))) };
+                },
+                computeDrawerAnchorRect(fabRect, drawerSize, viewport, gap = 10, margin = 10) {
+                    const vw = Math.max(240, viewport.width || 1024), vh = Math.max(240, viewport.height || 768);
+                    const rawW = drawerSize.width || 330, rawH = drawerSize.height || 380;
+                    const width = Math.round(Math.min(rawW, vw - margin * 2));
+                    const spaceAbove = Math.max(0, fabRect.top - margin - gap);
+                    const spaceBelow = Math.max(0, vh - fabRect.bottom - margin - gap);
+                    const placeAbove = spaceAbove >= Math.min(rawH, 260) || spaceAbove >= spaceBelow;
+                    const maxHeight = Math.round(Math.max(160, Math.min(rawH, placeAbove ? spaceAbove : spaceBelow)));
+                    const top = placeAbove
+                        ? Math.round(Math.max(margin, fabRect.top - gap - maxHeight))
+                        : Math.round(Math.min(vh - margin - maxHeight, fabRect.bottom + gap));
+                    const center = fabRect.left + (fabRect.right - fabRect.left) / 2;
+                    const prefL = center > vw / 2 ? fabRect.right - width : fabRect.left;
+                    const left = Math.round(Math.min(Math.max(margin, vw - width - margin), Math.max(margin, prefL)));
+                    return { left, top, width, maxHeight };
+                },
+                formatRobotToggleLabels(hidden) {
+                    const h = Boolean(hidden);
+                    return {
+                        navLabel: h ? '🤖 إظهار الروبوت' : '🤖 إخفاء الروبوت',
+                        profileLabel: h ? '🤖 إظهار المعلم المراقب' : '🤖 إخفاء المعلم المراقب',
+                        showBtnAriaExpanded: h ? 'false' : 'true',
+                        showBtnVisible: h
+                    };
+                }
+            };
+        }
+
+        function positionBotDrawerNearFab() {
+            try {
+                const drawer = document.getElementById('botInspectorDrawer');
+                const fab = document.getElementById('botFabBtn');
+                if (!drawer || drawer.classList.contains('hidden') || !fab) return;
+                const fabRect = fab.getBoundingClientRect();
+                if (!fabRect.width || !fabRect.height) return;
+                const vw = window.innerWidth, vh = window.innerHeight;
+                if (vw <= 767) {
+                    drawer.style.left = '';
+                    drawer.style.top = '';
+                    drawer.style.right = '';
+                    drawer.style.bottom = '';
+                    drawer.style.width = '';
+                    drawer.style.maxHeight = '';
+                    return;
+                }
+                const naturalH = Math.min(Math.max(drawer.scrollHeight || 360, 260), 460);
+                const anchor = getBotToggleUtils().computeDrawerAnchorRect(
+                    fabRect,
+                    { width: 340, height: naturalH },
+                    { width: vw, height: vh },
+                    10,
+                    10
+                );
+                drawer.style.left = anchor.left + 'px';
+                drawer.style.top = anchor.top + 'px';
+                drawer.style.right = 'auto';
+                drawer.style.bottom = 'auto';
+                drawer.style.width = anchor.width + 'px';
+                drawer.style.maxHeight = anchor.maxHeight + 'px';
+            } catch (_) {}
+        }
+
         function clampBotIntoViewport() {
-            const wrapper = document.getElementById('floatingBotWrapper');
-            if (!wrapper || wrapper.classList.contains('hidden') || !wrapper.style.left || wrapper.style.left === 'auto') return;
-            const l = parseFloat(wrapper.style.left), t = parseFloat(wrapper.style.top);
-            if (Number.isNaN(l) || Number.isNaN(t)) return;
-            wrapper.style.left = Math.min(Math.max(8, window.innerWidth - wrapper.offsetWidth - 8), Math.max(8, l)) + 'px';
-            wrapper.style.top = Math.min(Math.max(8, window.innerHeight - wrapper.offsetHeight - 8), Math.max(8, t)) + 'px';
+            try {
+                const wrapper = document.getElementById('floatingBotWrapper');
+                if (!wrapper || wrapper.classList.contains('hidden')) return;
+                if (wrapper.offsetWidth <= 0 || wrapper.offsetHeight <= 0) return;
+                if (!wrapper.style.left || wrapper.style.left === 'auto') return;
+                const l = parseFloat(wrapper.style.left), t = parseFloat(wrapper.style.top);
+                if (Number.isNaN(l) || Number.isNaN(t)) return;
+                const safePos = getBotToggleUtils().computeSafePosition(
+                    { left: l, top: t },
+                    { width: window.innerWidth, height: window.innerHeight },
+                    { width: wrapper.offsetWidth, height: wrapper.offsetHeight },
+                    8
+                );
+                if (!safePos) return;
+                wrapper.style.left = safePos.left + 'px';
+                wrapper.style.top = safePos.top + 'px';
+                positionBotDrawerNearFab();
+            } catch (_) {}
         }
-        function applyBotVisibilityState() { const w = document.getElementById('floatingBotWrapper'), b = document.getElementById('botVisibilityNavBtn'); if (w) w.classList.toggle('hidden', botHiddenCompletely); if (b) b.textContent = botHiddenCompletely ? '🤖 إظهار الروبوت' : '🤖 إخفاء الروبوت'; }
-        function toggleBotVisibility() { botHiddenCompletely = !botHiddenCompletely; localStorage.setItem('smartStudentBotHidden', botHiddenCompletely ? '1' : '0'); if (botHiddenCompletely) toggleBotDrawer(false); applyBotVisibilityState(); if (!botHiddenCompletely) clampBotIntoViewport(); }
-        function toggleBotQuietMode() { botQuietMode = !botQuietMode; localStorage.setItem('smartStudentBotQuiet', botQuietMode ? '1' : '0'); applyBotQuietVisual(); }
-        function applyBotQuietVisual() { const b = document.getElementById('botSpeechBubble'), q = document.getElementById('botQuietToggleBtn'); if (b) b.classList.toggle('hidden', botQuietMode); if (q) q.textContent = botQuietMode ? '👁️' : '🔇'; }
-        function initFloatingBotWatcher() {
-            const wrapper = document.getElementById('floatingBotWrapper'), fab = document.getElementById('botFabBtn');
-            if (!wrapper || !fab || fab.dataset.botInit) return; fab.dataset.botInit = 'true';
-            botQuietMode = localStorage.getItem('smartStudentBotQuiet') === '1'; botHiddenCompletely = localStorage.getItem('smartStudentBotHidden') === '1';
-            applyBotQuietVisual(); applyBotVisibilityState();
-            const savedPos = JSON.parse(localStorage.getItem('smartStudentBotPos') || 'null');
-            if (savedPos && typeof savedPos.left === 'number' && typeof savedPos.top === 'number') {
-                wrapper.style.left = Math.min(Math.max(8, window.innerWidth - 80), Math.max(8, savedPos.left)) + 'px';
-                wrapper.style.top = Math.min(Math.max(8, window.innerHeight - 80), Math.max(8, savedPos.top)) + 'px';
-                wrapper.style.bottom = 'auto'; wrapper.style.right = 'auto';
+
+        function applyBotVisibilityState() {
+            const utils = getBotToggleUtils();
+            const isHidden = Boolean(typeof botHiddenCompletely !== 'undefined' ? botHiddenCompletely : false);
+            const labels = utils.formatRobotToggleLabels(isHidden);
+            const w = document.getElementById('floatingBotWrapper');
+            const showBtn = document.getElementById('botShowBtn');
+            const hideBtn = document.getElementById('botHideX');
+            const navBtn = document.getElementById('botVisibilityNavBtn');
+            const profileBtn = document.getElementById('profileRobotToggleBtn');
+
+            if (w) {
+                w.classList.toggle('hidden', isHidden);
+                w.setAttribute('aria-hidden', isHidden ? 'true' : 'false');
             }
-            window.addEventListener('resize', clampBotIntoViewport);
-            document.addEventListener('mousemove', function(e) {
-                const le = document.getElementById('botEyeLeft'), re = document.getElementById('botEyeRight'); if (!le || !re) return;
-                const r = fab.getBoundingClientRect(), ang = Math.atan2(e.clientY - (r.top + r.height / 2), e.clientX - (r.left + r.width / 2)), dist = Math.min(2.6, Math.hypot(e.clientX - (r.left + r.width / 2), e.clientY - (r.top + r.height / 2)) / 140), t = `translate(${Math.cos(ang) * dist}px, ${Math.sin(ang) * dist}px)`;
-                le.style.transform = t; re.style.transform = t;
-            });
-            let dragInfo = null;
-            fab.addEventListener('pointerdown', function(e) { if (e.button !== 0 && e.pointerType === 'mouse') return; const r = wrapper.getBoundingClientRect(); dragInfo = { pointerId: e.pointerId, startX: e.clientX, startY: e.clientY, origLeft: r.left, origTop: r.top, moved: false }; fab.setPointerCapture(e.pointerId); });
-            fab.addEventListener('pointermove', function(e) { if (!dragInfo || dragInfo.pointerId !== e.pointerId) return; const dx = e.clientX - dragInfo.startX, dy = e.clientY - dragInfo.startY; if (Math.hypot(dx, dy) > 6) dragInfo.moved = true; if (!dragInfo.moved) return; wrapper.style.left = Math.min(Math.max(8, window.innerWidth - wrapper.offsetWidth - 8), Math.max(8, dragInfo.origLeft + dx)) + 'px'; wrapper.style.top = Math.min(Math.max(8, window.innerHeight - wrapper.offsetHeight - 8), Math.max(8, dragInfo.origTop + dy)) + 'px'; wrapper.style.bottom = 'auto'; wrapper.style.right = 'auto'; });
-            const finishDrag = function(e) { if (!dragInfo || dragInfo.pointerId !== e.pointerId) return; try { if (fab.hasPointerCapture(e.pointerId)) fab.releasePointerCapture(e.pointerId); } catch (err) {} if (dragInfo.moved) { const r = wrapper.getBoundingClientRect(); localStorage.setItem('smartStudentBotPos', JSON.stringify({ left: Math.round(r.left), top: Math.round(r.top) })); } else toggleBotDrawer(); dragInfo = null; };
-            fab.addEventListener('pointerup', finishDrag); fab.addEventListener('pointercancel', finishDrag);
-            const mc = document.getElementById('botMiniChat'); if (mc && mc.children.length === 0) appendBotMiniMsg('روبوت المراقبة 🤖', 'أهلاً! أتابع نافذتك وأساعدك.', false);
-            refreshBotLiveObservation('جاهز');
+            if (showBtn) {
+                showBtn.classList.toggle('hidden', !labels.showBtnVisible);
+                showBtn.setAttribute('aria-expanded', labels.showBtnAriaExpanded);
+            }
+            if (hideBtn) {
+                hideBtn.setAttribute('aria-expanded', isHidden ? 'false' : 'true');
+            }
+            if (navBtn) navBtn.textContent = labels.navLabel;
+            if (profileBtn) profileBtn.textContent = labels.profileLabel;
         }
+
+        function toggleBotVisibility(forceHidden = null) {
+            const utils = getBotToggleUtils();
+            const curr = Boolean(typeof botHiddenCompletely !== 'undefined' ? botHiddenCompletely : false);
+            botHiddenCompletely = utils.resolveNextVisibilityState(curr, typeof forceHidden === 'boolean' ? forceHidden : null);
+            utils.safeWriteStorage(typeof localStorage !== 'undefined' ? localStorage : null, 'smartStudentBotHidden', botHiddenCompletely ? '1' : '0');
+            if (botHiddenCompletely) toggleBotDrawer(false);
+            applyBotVisibilityState();
+            if (!botHiddenCompletely) clampBotIntoViewport();
+        }
+
+        function toggleBotQuietMode() {
+            const utils = getBotToggleUtils();
+            botQuietMode = !Boolean(typeof botQuietMode !== 'undefined' ? botQuietMode : false);
+            utils.safeWriteStorage(typeof localStorage !== 'undefined' ? localStorage : null, 'smartStudentBotQuiet', botQuietMode ? '1' : '0');
+            applyBotQuietVisual();
+        }
+
+        function applyBotQuietVisual() {
+            const b = document.getElementById('botSpeechBubble');
+            const q = document.getElementById('botQuietToggleBtn');
+            if (b) b.classList.toggle('hidden', Boolean(botQuietMode));
+            if (q) q.textContent = botQuietMode ? '👁️' : '🔇';
+        }
+
+        function syncFloatingBotLayout() {
+            try {
+                applyBotVisibilityState();
+                applyBotQuietVisual();
+                clampBotIntoViewport();
+            } catch (_) {}
+        }
+
+        function bindBotControlListeners() {
+            const bindOnce = (id, fn) => {
+                const el = document.getElementById(id);
+                if (!el || el.dataset.botControlBound === '1') return;
+                el.dataset.botControlBound = '1';
+                el.addEventListener('click', (e) => {
+                    if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+                    fn(e);
+                });
+            };
+            bindOnce('botHideX', () => toggleBotVisibility(true));
+            bindOnce('botShowBtn', () => toggleBotVisibility(false));
+            bindOnce('botDrawerCloseBtn', () => toggleBotDrawer(false));
+            bindOnce('botQuietToggleBtn', () => toggleBotQuietMode());
+            const bubble = document.getElementById('botSpeechBubble');
+            if (bubble && bubble.dataset.botControlBound !== '1') {
+                bubble.dataset.botControlBound = '1';
+                bubble.addEventListener('click', () => toggleBotDrawer());
+                bubble.addEventListener('keydown', (e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        toggleBotDrawer();
+                    }
+                });
+            }
+        }
+
+        function initFloatingBotWatcher() {
+            const utils = getBotToggleUtils();
+            bindBotControlListeners();
+            const wrapper = document.getElementById('floatingBotWrapper');
+            const fab = document.getElementById('botFabBtn');
+            if (!wrapper || !fab) return;
+
+            if (!fab.dataset.botInit) {
+                fab.dataset.botInit = 'true';
+                const storage = typeof localStorage !== 'undefined' ? localStorage : null;
+                botQuietMode = utils.safeReadStorage(storage, 'smartStudentBotQuiet', '0') === '1';
+                botHiddenCompletely = utils.safeReadStorage(storage, 'smartStudentBotHidden', '0') === '1';
+                applyBotQuietVisual();
+                applyBotVisibilityState();
+
+                const savedPos = utils.safeParseJson(utils.safeReadStorage(storage, 'smartStudentBotPos', null), null);
+                if (savedPos && typeof savedPos.left === 'number' && typeof savedPos.top === 'number' && !Number.isNaN(savedPos.left) && !Number.isNaN(savedPos.top)) {
+                    const safePos = utils.computeSafePosition(savedPos, { width: window.innerWidth, height: window.innerHeight }, { width: 88, height: 88 }, 8);
+                    if (safePos) {
+                        wrapper.style.left = safePos.left + 'px';
+                        wrapper.style.top = safePos.top + 'px';
+                        wrapper.style.bottom = 'auto';
+                        wrapper.style.right = 'auto';
+                        positionBotDrawerNearFab();
+                    }
+                }
+
+                window.addEventListener('resize', clampBotIntoViewport);
+                document.addEventListener('mousemove', function(e) {
+                    const le = document.getElementById('botEyeLeft'), re = document.getElementById('botEyeRight');
+                    if (!le || !re) return;
+                    const r = fab.getBoundingClientRect();
+                    if (!r.width || !r.height) return;
+                    const ang = Math.atan2(e.clientY - (r.top + r.height / 2), e.clientX - (r.left + r.width / 2));
+                    const dist = Math.min(2.6, Math.hypot(e.clientX - (r.left + r.width / 2), e.clientY - (r.top + r.height / 2)) / 140);
+                    const t = `translate(${Math.cos(ang) * dist}px, ${Math.sin(ang) * dist}px)`;
+                    le.style.transform = t;
+                    re.style.transform = t;
+                });
+
+                let dragInfo = null;
+                let lastDragEndAt = 0;
+
+                fab.addEventListener('pointerdown', function(e) {
+                    if (e.button !== 0 && e.pointerType === 'mouse') return;
+                    const r = wrapper.getBoundingClientRect();
+                    dragInfo = { pointerId: e.pointerId, startX: e.clientX, startY: e.clientY, origLeft: r.left, origTop: r.top, moved: false };
+                    try { if (typeof fab.setPointerCapture === 'function') fab.setPointerCapture(e.pointerId); } catch (_) {}
+                });
+
+                const handleDragMove = function(e) {
+                    if (!dragInfo || dragInfo.pointerId !== e.pointerId) return;
+                    const dx = e.clientX - dragInfo.startX, dy = e.clientY - dragInfo.startY;
+                    if (Math.hypot(dx, dy) > 6) dragInfo.moved = true;
+                    if (!dragInfo.moved) return;
+                    const safePos = utils.computeSafePosition(
+                        { left: dragInfo.origLeft + dx, top: dragInfo.origTop + dy },
+                        { width: window.innerWidth, height: window.innerHeight },
+                        { width: wrapper.offsetWidth || 80, height: wrapper.offsetHeight || 80 },
+                        8
+                    );
+                    if (safePos) {
+                        wrapper.style.left = safePos.left + 'px';
+                        wrapper.style.top = safePos.top + 'px';
+                        wrapper.style.bottom = 'auto';
+                        wrapper.style.right = 'auto';
+                        positionBotDrawerNearFab();
+                    }
+                };
+
+                const finishDrag = function(e) {
+                    if (!dragInfo || (e.pointerId !== undefined && dragInfo.pointerId !== e.pointerId)) return;
+                    try {
+                        if (typeof fab.hasPointerCapture === 'function' && fab.hasPointerCapture(dragInfo.pointerId)) {
+                            fab.releasePointerCapture(dragInfo.pointerId);
+                        }
+                    } catch (_) {}
+                    if (dragInfo.moved) {
+                        const r = wrapper.getBoundingClientRect();
+                        utils.safeWriteStorage(storage, 'smartStudentBotPos', JSON.stringify({ left: Math.round(r.left), top: Math.round(r.top) }));
+                        lastDragEndAt = Date.now();
+                    }
+                    dragInfo = null;
+                };
+
+                fab.addEventListener('pointermove', handleDragMove);
+                window.addEventListener('pointermove', handleDragMove);
+                fab.addEventListener('pointerup', finishDrag);
+                fab.addEventListener('pointercancel', finishDrag);
+                window.addEventListener('pointerup', finishDrag);
+                window.addEventListener('pointercancel', finishDrag);
+
+                fab.addEventListener('click', function() {
+                    if (utils.shouldIgnoreClickAfterDrag(false, lastDragEndAt, Date.now(), 350)) return;
+                    toggleBotDrawer();
+                });
+
+                const mc = document.getElementById('botMiniChat');
+                if (mc && mc.children.length === 0) appendBotMiniMsg('روبوت المراقبة 🤖', 'أهلاً! أتابع نافذتك وأساعدك.', false);
+                refreshBotLiveObservation('جاهز');
+            } else {
+                syncFloatingBotLayout();
+            }
+        }
+
         function getCurrentLiveContextSummary() {
-            if (activeSectionId === 'projects' && activeSubTabId === 'notes') { const title = document.getElementById('activeNoteTitle')?.value.trim() || 'بدون عنوان'; return { windowName: '📝 دفتر الملاحظات', mood: '✍️', shortBubble: `أراقب "${title}"`, detail: `الملاحظة: "${title}"` }; }
-            return { windowName: 'منصة الطالب الذكية', mood: '👁️', shortBubble: 'أراقب نافذتك...', detail: `القسم: ${activeSectionId}` };
+            const sec = typeof activeSectionId !== 'undefined' ? activeSectionId : 'projects';
+            const sub = typeof activeSubTabId !== 'undefined' ? activeSubTabId : 'calcGraph';
+            if (sec === 'projects' && sub === 'notes') {
+                const title = document.getElementById('activeNoteTitle')?.value.trim() || 'بدون عنوان';
+                return { windowName: '📝 دفتر الملاحظات', mood: '✍️', shortBubble: `أراقب "${title}"`, detail: `الملاحظة: "${title}"` };
+            }
+            return { windowName: 'منصة الطالب الذكية', mood: '👁️', shortBubble: 'أراقب نافذتك...', detail: `القسم: ${sec}` };
         }
-        function refreshBotLiveObservation(actionLabel = '') { const ctx = getCurrentLiveContextSummary(), b = document.getElementById('botSpeechBubble'), m = document.getElementById('botMoodTag'), cb = document.getElementById('botLiveContextBox'); if (m) m.textContent = ctx.mood; if (b) b.textContent = actionLabel ? `${ctx.shortBubble} (${actionLabel})` : ctx.shortBubble; if (cb) cb.innerHTML = `<strong style="color:var(--accent);">ما أراه الآن:</strong><br>${escapeHtml(ctx.detail)}`; }
+
+        function refreshBotLiveObservation(actionLabel = '') {
+            try {
+                const ctx = getCurrentLiveContextSummary();
+                const b = document.getElementById('botSpeechBubble');
+                const m = document.getElementById('botMoodTag');
+                const cb = document.getElementById('botLiveContextBox');
+                if (m) m.textContent = ctx.mood;
+                if (b) b.textContent = actionLabel ? `${ctx.shortBubble} (${actionLabel})` : ctx.shortBubble;
+                if (cb) {
+                    const safeDetail = typeof escapeHtml === 'function' ? escapeHtml(ctx.detail) : String(ctx.detail || '');
+                    cb.innerHTML = `<strong style="color:var(--accent);">ما أراه الآن:</strong><br>${safeDetail}`;
+                }
+            } catch (_) {}
+        }
+
         function notifyWatcherActivity() { refreshBotLiveObservation('تحديث'); }
-        function toggleBotDrawer(forceState = null) { const d = document.getElementById('botInspectorDrawer'); if (!d) return; const open = forceState !== null ? forceState : d.classList.contains('hidden'); d.classList.toggle('hidden', !open); if (open) { refreshBotLiveObservation(); clampBotIntoViewport(); } }
-        function appendBotMiniMsg(sender, text, isUser) { const box = document.getElementById('botMiniChat'); if (!box) return; const div = document.createElement('div'); div.style.padding = '7px 10px'; div.style.borderRadius = '8px'; div.style.fontSize = '12px'; div.style.whiteSpace = 'pre-wrap'; div.style.background = isUser ? 'var(--primary)' : 'var(--card-bg)'; div.style.color = isUser ? '#fff' : '#0f172a'; div.style.border = isUser ? 'none' : '1px solid var(--border)'; div.innerHTML = `<strong style="font-size:10px;opacity:0.85;">${escapeHtml(sender)}:</strong><br>${escapeHtml(text)}`; box.appendChild(div); box.scrollTop = box.scrollHeight; }
-        function analyzeCurrentActivityWithBot() { const ctx = getCurrentLiveContextSummary(); lastBotInsight = `[${ctx.windowName}] ${ctx.detail}`; appendBotMiniMsg('روبوت المراقبة 🤖', ctx.detail, false); }
+
+        function toggleBotDrawer(forceState = null) {
+            const d = document.getElementById('botInspectorDrawer');
+            const fab = document.getElementById('botFabBtn');
+            if (!d) return false;
+            const utils = getBotToggleUtils();
+            const open = utils.resolveNextDrawerState(d.classList.contains('hidden'), forceState);
+            d.classList.toggle('hidden', !open);
+            d.setAttribute('aria-hidden', open ? 'false' : 'true');
+            if (fab) fab.setAttribute('aria-expanded', open ? 'true' : 'false');
+            if (open) {
+                try { refreshBotLiveObservation(); } catch (_) {}
+                try { clampBotIntoViewport(); } catch (_) {}
+                try { positionBotDrawerNearFab(); } catch (_) {}
+            }
+            return open;
+        }
+
+        function appendBotMiniMsg(sender, text, isUser) {
+            const box = document.getElementById('botMiniChat');
+            if (!box) return;
+            const esc = typeof escapeHtml === 'function' ? escapeHtml : (v) => String(v || '');
+            const div = document.createElement('div');
+            div.style.padding = '7px 10px';
+            div.style.borderRadius = '8px';
+            div.style.fontSize = '12px';
+            div.style.whiteSpace = 'pre-wrap';
+            div.style.background = isUser ? 'var(--primary)' : 'var(--card-bg)';
+            div.style.color = isUser ? '#fff' : '#0f172a';
+            div.style.border = isUser ? 'none' : '1px solid var(--border)';
+            div.innerHTML = `<strong style="font-size:10px;opacity:0.85;">${esc(sender)}:</strong><br>${esc(text)}`;
+            box.appendChild(div);
+            box.scrollTop = box.scrollHeight;
+        }
+
+        function analyzeCurrentActivityWithBot() {
+            const ctx = getCurrentLiveContextSummary();
+            lastBotInsight = `[${ctx.windowName}] ${ctx.detail}`;
+            appendBotMiniMsg('روبوت المراقبة 🤖', ctx.detail, false);
+        }
+
         function sendBotMiniPrompt() {
             const inp = document.getElementById('botMiniInput'), text = (inp && inp.value) ? inp.value.trim() : '';
             if (!text) return;
-            appendBotMiniMsg(currentUser ? currentUser.username : 'أنت', text, true);
+            appendBotMiniMsg(typeof currentUser !== 'undefined' && currentUser ? currentUser.username : 'أنت', text, true);
             if (inp) inp.value = '';
             if (window.Platform && typeof window.Platform.askAi === 'function') {
                 window.Platform.askAi(text, { taskProfile: 'teacher_assistant' })
@@ -57,7 +364,7 @@
                         appendBotMiniMsg('روبوت المراقبة 🤖', reply, false);
                     })
                     .catch(err => {
-                        appendBotMiniMsg('روبوت المراقبة 🤖', err.message || 'تعذر الحصول على الرد الآن.', false);
+                        appendBotMiniMsg('روبوت المراقبة 🤖', (err && err.message) || 'تعذر الحصول على الرد الآن.', false);
                     });
             } else {
                 const reply = 'أهلاً بك! تم استلام سؤالك وجاري المتابعة.';
@@ -65,7 +372,30 @@
                 setTimeout(() => appendBotMiniMsg('روبوت المراقبة 🤖', reply, false), 250);
             }
         }
-        function sendBotInsightToNote() { if (!lastBotInsight) analyzeCurrentActivityWithBot(); appendToActiveNote(`🤖 ملاحظة الروبوت:\n${lastBotInsight}`); }
+
+        function sendBotInsightToNote() {
+            if (!lastBotInsight) analyzeCurrentActivityWithBot();
+            if (typeof appendToActiveNote === 'function') {
+                appendToActiveNote(`🤖 ملاحظة الروبوت:\n${lastBotInsight}`);
+            }
+        }
+
+        if (typeof window !== 'undefined') {
+            window.initFloatingBotWatcher = initFloatingBotWatcher;
+            window.toggleBotDrawer = toggleBotDrawer;
+            window.toggleBotVisibility = toggleBotVisibility;
+            window.toggleBotQuietMode = toggleBotQuietMode;
+            window.syncFloatingBotLayout = syncFloatingBotLayout;
+            window.sendBotMiniPrompt = sendBotMiniPrompt;
+        }
+
+        if (typeof document !== 'undefined') {
+            if (document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', initFloatingBotWatcher);
+            } else {
+                initFloatingBotWatcher();
+            }
+        }
 
         /* ==================== التنقل ولوحة الأوامر ==================== */
         const navBtnMap = { projects: 'navProjects', battleArena: 'navBattleArena', sharing: 'navSharing', studyRoom: 'navStudyRoom', aiAssistant: 'navAiAssistant' };

@@ -241,38 +241,40 @@
 /* ==================== حركة المساعد العائم ==================== */
 @keyframes botFloat {
     0%, 100% { transform: translateY(0); }
-    50% { transform: translateY(-6px); }
+    50% { transform: translateY(-4px); }
 }
-.floating-bot-wrapper .bot-fab-btn {
+.floating-bot-wrapper .bot-fab-btn .bot-face-visor,
+.floating-bot-wrapper .bot-fab-btn .bot-antenna {
     animation: botFloat 3.2s ease-in-out infinite;
     will-change: transform;
 }
-.floating-bot-wrapper .bot-fab-btn:active,
-.floating-bot-wrapper .bot-fab-btn:hover {
+.floating-bot-wrapper .bot-fab-btn:active .bot-face-visor,
+.floating-bot-wrapper .bot-fab-btn:hover .bot-face-visor,
+.floating-bot-wrapper .bot-fab-btn:active .bot-antenna,
+.floating-bot-wrapper .bot-fab-btn:hover .bot-antenna {
     animation-play-state: paused;
 }
 @media (prefers-reduced-motion: reduce) {
-    .floating-bot-wrapper .bot-fab-btn { animation: none; }
+    .floating-bot-wrapper .bot-fab-btn .bot-face-visor,
+    .floating-bot-wrapper .bot-fab-btn .bot-antenna { animation: none; }
 }
 
-/* ==================== أيقونة المساعد: معلم بالرسم المتقدم ==================== */
-.bot-fab-btn {
-    width: 78px;
-    height: 78px;
+/* ==================== أيقونة المساعد: حجم متناسق ثابت لزر الروبوت ==================== */
+.floating-bot-wrapper .bot-fab-btn {
+    width: 60px;
+    height: 60px;
+    min-height: 60px;
     padding: 0;
-    overflow: hidden;
     border-radius: 50%;
-}
-.bot-teacher-svg {
-    width: 100%;
-    height: 100%;
-    display: block;
-    border-radius: 50%;
+    overflow: visible;
+    background: linear-gradient(145deg, #ffffff, #f8fafc);
+    border: 2px solid var(--accent);
+    box-shadow: 0 10px 28px rgba(37, 99, 235, 0.35);
 }
 .bot-fab-btn .bot-watch-tag {
     position: absolute;
-    top: 2px;
-    left: 2px;
+    top: -4px;
+    right: -4px;
     z-index: 2;
 }
 #botEyeLeft, #botEyeRight { transition: transform 0.08s linear; }
@@ -282,82 +284,16 @@
 body[data-gender="female"] .tch-female { display: inline; }
 body[data-gender="female"] .tch-male { display: none; }
 
-/* ==================== المعلم بالجسم كاملاً ==================== */
-.bot-fab-btn {
-    width: 84px;
-    height: 140px;
-    border-radius: 42px;
-    padding: 0;
-    overflow: hidden;
-}
-.bot-teacher-svg {
-    width: 100%;
-    height: 100%;
-    display: block;
-}
-
-/* ==================== مشهد المحاضرة: لوح وأستاذ بجسم كامل ==================== */
-.bot-fab-btn {
-    width: 132px;
-    height: 165px;
-    border-radius: 22px;
-    padding: 0;
-    overflow: hidden;
-    border: 2px solid var(--accent);
-}
-
-/* ==================== المعلم المتحرك: جسم إنسان يتحرك ==================== */
-.bot-fab-btn {
-    width: 96px;
-    height: 160px;
-    padding: 0;
-    overflow: visible;
-    background: transparent;
-    border: none;
-    box-shadow: none;
-    border-radius: 0;
-}
-.bot-fab-btn:hover, .bot-fab-btn:active { background: transparent; }
-.bot-teacher-svg {
-    width: 100%;
-    height: 100%;
-    display: block;
-    overflow: visible;
-    filter: drop-shadow(0 6px 10px rgba(15, 23, 42, 0.12));
-}
-/* pivots: transform-origin in the SVG's own coordinates */
-.tch-torso { animation: tchBreathe 3.2s ease-in-out infinite; }
-.tch-head  { transform-box: view-box; transform-origin: 60px 60px; animation: tchNod 4.8s ease-in-out infinite; }
-.tch-arm-r { transform-box: view-box; transform-origin: 84px 78px; animation: tchExplain 2.8s ease-in-out infinite; }
-.tch-arm-l { transform-box: view-box; transform-origin: 36px 78px; animation: tchSway 3.6s ease-in-out infinite; }
-.tch-leg-l { transform-box: view-box; transform-origin: 49px 124px; animation: tchStep 1.6s ease-in-out infinite; }
-.tch-leg-r { transform-box: view-box; transform-origin: 71px 124px; animation: tchStep 1.6s ease-in-out infinite reverse; }
-.tch-shadow { animation: tchShadow 3.2s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
-
-@keyframes tchBreathe { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-1.5px); } }
-@keyframes tchNod     { 0%,100% { transform: rotate(0deg); } 50% { transform: rotate(-3deg); } }
-@keyframes tchExplain { 0%,100% { transform: rotate(-6deg); } 50% { transform: rotate(-34deg); } }
-@keyframes tchSway    { 0%,100% { transform: rotate(-3deg); } 50% { transform: rotate(3deg); } }
-@keyframes tchStep    { 0%,100% { transform: rotate(-4deg); } 50% { transform: rotate(4deg); } }
-@keyframes tchShadow  { 0%,100% { transform: scale(1); } 50% { transform: scale(0.94); } }
-
-@media (prefers-reduced-motion: reduce) {
-    .tch-torso, .tch-head, .tch-arm-r, .tch-arm-l, .tch-leg-l, .tch-leg-r, .tch-shadow { animation: none; }
-}
-
-/* ==================== المعلم أكبر، ويمشي عند تغطيته عناصر مهمة ==================== */
-.bot-fab-btn {
-    width: 124px;
-    height: 206px;
-}
 .floating-bot-wrapper.bot-walking .tch-leg-l,
 .floating-bot-wrapper.bot-walking .tch-leg-r { animation-duration: 0.5s; }
 .floating-bot-wrapper.bot-walking .tch-torso { animation-duration: 0.5s; }
 .floating-bot-wrapper.bot-walking .tch-arm-l { animation-duration: 0.9s; }
 .floating-bot-wrapper.face-left .bot-teacher-svg { transform: scaleX(-1); }
 
-/* ==================== تحسين طفيف للرسم ==================== */
 .bot-teacher-svg {
+    width: 100%;
+    height: 100%;
+    display: block;
     filter: drop-shadow(0 6px 12px rgba(15, 23, 42, 0.14)) drop-shadow(0 0 8px rgba(37, 99, 235, 0.25));
 }
 .floating-bot-wrapper.face-left .bot-teacher-svg {
@@ -399,12 +335,6 @@ body[data-gender="female"] .tch-male { display: none; }
 }
 .note-pdf-inserted { margin: 12px 0; padding: 10px; border-right: 3px solid var(--accent, var(--c-accent)); background: rgba(37, 99, 235, 0.06); }
 
-/* ==================== المعلم: حجم ربع الشاشة وحركات أكثر طبيعية ==================== */
-.bot-fab-btn {
-    height: 25vh;
-    min-height: 140px;
-    width: calc(max(140px, 25vh) * 0.6);
-}
 .floating-bot-wrapper .bot-teacher-svg { height: 100%; width: 100%; }
 
 /* --- idle life --- */
@@ -1386,11 +1316,10 @@ body.in-messenger-view .main-area,
     .sidebar .nav-group + .nav-group { margin-inline-start: 4px; }
 }
 
-/* ==================== الهاتف: رفع الجرس وإخفاء الودجات العائمة المشتتة ==================== */
+/* ==================== الهاتف: رفع الجرس وإخفاء زر التثبيت الجانبي ==================== */
 @media (max-width: 767px) {
     .sidebar { padding: 10px 12px; padding-inline-start: 56px; gap: 6px; }
     #sidebarInstallPwaBtn { display: none !important; }
-    #floatingBotWrapper, #botShowBtn { display: none !important; }
     #invBell { top: 10px !important; bottom: auto !important; right: 10px !important; left: auto !important; width: 38px !important; height: 38px !important; z-index: 1000 !important; }
     .inv-panel { top: 56px !important; bottom: auto !important; right: 10px !important; left: auto !important; max-height: 65vh !important; width: min(320px, 92vw) !important; z-index: 1001 !important; }
     .welcome-compact-info { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
@@ -1428,19 +1357,79 @@ body.in-messenger-view .main-area,
 .social-tab.active { color: #0f172a; background: var(--c-card); border-color: var(--c-accent); }
 .nav-hidden { display: none !important; }
 
-/* ==================== إخفاء الروبوت وإظهاره ==================== */
+/* ==================== إخفاء الروبوت وإظهاره + تناسق الهاتف ==================== */
 .bot-hide-x {
     position: absolute; top: -6px; inset-inline-start: -6px; z-index: 5;
-    width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--c-accent);
-    background: var(--c-bg); color: var(--c-text); font-size: 11px; cursor: pointer; line-height: 20px; padding: 0;
+    width: 24px; height: 24px; border-radius: 50%; border: 1px solid var(--c-accent);
+    background: var(--c-bg); color: var(--c-text); font-size: 11px; font-weight: 700; cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center; padding: 0;
 }
 .bot-show-btn {
-    position: fixed; z-index: 90; top: 64px; inset-inline-end: 12px;
-    width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--c-accent);
-    background: var(--c-bg); color: var(--c-text); font-size: 20px; font-weight: 700; cursor: pointer; line-height: 30px; padding: 0;
+    position: fixed; z-index: 190; bottom: 24px; left: 24px; right: auto;
+    width: 44px; height: 44px; border-radius: 50%; border: 2px solid var(--c-accent);
+    background: var(--c-bg); color: var(--c-text); font-size: 20px; font-weight: 700; cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center; padding: 0;
+    box-shadow: 0 8px 22px rgba(37, 99, 235, 0.22);
 }
+[dir="ltr"] .bot-show-btn { left: auto; right: 24px; }
+.bot-inspector-drawer {
+    position: fixed;
+    z-index: 220;
+    box-sizing: border-box;
+    overflow-y: auto;
+    bottom: 96px;
+    left: 24px;
+    width: 340px;
+    max-width: calc(100vw - 20px);
+    max-height: calc(100dvh - 120px);
+}
+[dir="ltr"] .bot-inspector-drawer { left: auto; right: 24px; }
+.floating-bot-wrapper:has(#botInspectorDrawer:not(.hidden)) .bot-controls-row {
+    display: none;
+}
+.bot-inspector-drawer.hidden,
+.floating-bot-wrapper.hidden,
 .bot-show-btn.hidden { display: none !important; }
-@media (max-width: 767px) { .bot-show-btn { top: auto; bottom: 146px; } }
+@media (max-width: 767px) {
+    .floating-bot-wrapper {
+        bottom: calc(76px + env(safe-area-inset-bottom));
+        left: 12px;
+        right: auto;
+        transform: none;
+        z-index: 190;
+    }
+    [dir="ltr"] .floating-bot-wrapper { left: auto; right: 12px; transform: none; }
+    .floating-bot-wrapper .bot-fab-btn {
+        width: 60px;
+        height: 60px;
+        min-height: 60px;
+        border-radius: 50%;
+        background: linear-gradient(145deg, #ffffff, #f8fafc);
+        border: 2px solid var(--accent);
+        box-shadow: 0 10px 24px rgba(37, 99, 235, 0.28);
+    }
+    .bot-inspector-drawer {
+        position: fixed;
+        left: 10px;
+        right: 10px;
+        bottom: calc(144px + env(safe-area-inset-bottom));
+        width: auto;
+        max-width: 420px;
+        margin-inline: auto;
+        max-height: calc(100dvh - 210px);
+        overflow-y: auto;
+        z-index: 220;
+    }
+    .bot-show-btn {
+        top: auto;
+        bottom: calc(78px + env(safe-area-inset-bottom));
+        left: 12px;
+        right: auto;
+        width: 42px;
+        height: 42px;
+    }
+    [dir="ltr"] .bot-show-btn { left: auto; right: 12px; }
+}
 
 /* ==================== الصفحة التعريفية قبل تسجيل الدخول ==================== */
 .landing-intro { max-width: 560px; margin: 24px auto 0; padding: 0 16px; text-align: center; color: var(--c-text, #0f172a); }
@@ -2380,6 +2369,25 @@ body.in-messenger-view .main-area,
     font-weight: 600;
     color: var(--ds-accent, #2563eb);
     margin-top: 6px;
+}
+.ex-upload-status.is-error {
+    color: #b91c1c;
+    background: rgba(254, 242, 242, 0.9);
+    border: 1px solid rgba(239, 68, 68, 0.3);
+    padding: 8px 10px;
+    border-radius: 8px;
+    line-height: 1.55;
+}
+.ex-modal-error {
+    margin: 8px 0 10px;
+    padding: 9px 12px;
+    border-radius: 9px;
+    background: rgba(254, 242, 242, 0.95);
+    border: 1px solid rgba(239, 68, 68, 0.35);
+    color: #b91c1c;
+    font-size: 12.5px;
+    font-weight: 600;
+    line-height: 1.55;
 }
 
 .ex-thumbs { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
@@ -4129,6 +4137,19 @@ body.in-messenger-view .main-area,
     height: 80px;
     object-fit: contain;
     opacity: 0.65;
+}
+.sp-img-fallback {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 76px;
+    padding: 10px;
+    border-radius: 8px;
+    background: #f1f5f9;
+    border: 1px dashed #cbd5e1;
+    color: #64748b;
+    font-size: 12px;
+    text-align: center;
 }
 .sp-content-box {
     background: #f1f5f9;

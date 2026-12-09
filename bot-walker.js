@@ -91,6 +91,9 @@
         if (dragging || walking || document.hidden) return;
         if (Date.now() - lastMoveAt < 3500) return;
         if (wrapper.classList.contains('hidden')) return;
+        if (wrapper.matches(':hover') || wrapper.contains(document.activeElement)) return;
+        const drawer = document.getElementById('botInspectorDrawer');
+        if (drawer && !drawer.classList.contains('hidden')) return;
 
         const w = wrapper.offsetWidth, h = wrapper.offsetHeight;
         const cur = wrapper.getBoundingClientRect();

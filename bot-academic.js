@@ -79,7 +79,7 @@
     async function ask(question) {
         const q = String(question || '').trim();
         if (!q) return;
-        if (!window.Platform || !window.Platform.AI_PROXY_URL) {
+        if (!window.Platform || (!window.Platform.AI_PROXY_URL && typeof window.Platform.askAi !== 'function') || typeof window.Platform.askAi !== 'function') {
             appendMsg('المساعد', 'المساعد الأكاديمي غير مربوط بالخادم بعد.', false);
             return;
         }
@@ -96,7 +96,9 @@
                 taskProfile: 'teacher_assistant'
             });
             const clean = String(reply || '').trim() || 'لم يصل رد.';
-            const html = window.Platform.markdownToSafeHtml(clean);
+            const html = (window.Platform && typeof window.Platform.markdownToSafeHtml === 'function')
+                ? window.Platform.markdownToSafeHtml(clean)
+                : String(clean).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
             if (thinking) thinking.remove();
             appendMsg('المساعد', html, false, clean);
             setBotState('bot-speaking', 2600);
@@ -142,13 +144,23 @@
         ask(text);
     };
 
-    document.addEventListener('DOMContentLoaded', () => {
-        const t = drawerTitle();
-        if (t) t.textContent = '🤖 المساعد الأكاديمي';
-        buildQuickActions();
-        const box = chatBox();
-        if (box && box.children.length === 0) {
-            appendMsg('المساعد', 'أهلاً! اسألني عن أي موضوع دراسي، أو استخدم الأزرار السريعة أو زر الميكروفون 🎙️.', false);
+    function initAcademicDrawer() {
+        try {
+            const t = drawerTitle();
+            if (t) t.textContent = '🤖 المساعد الأكاديمي';
+            buildQuickActions();
+            const box = chatBox();
+            if (box && box.children.length === 0) {
+                appendMsg('المساعد', 'أهلاً! اسألني عن أي موضوع دراسي، أو استخدم الأزرار السريعة أو زر الميكروفون 🎙️.', false);
+            }
+        } catch (err) {
+            console.warn('[bot-academic] non-blocking init warning:', err);
         }
-    });
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initAcademicDrawer);
+    } else {
+        initAcademicDrawer();
+    }
 })();

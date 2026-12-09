@@ -893,7 +893,8 @@ body.focus-writing-mode #navDirectGroupBar,
 body.focus-writing-mode #navTabs,
 body.focus-writing-mode #studentWelcomeBanner,
 body.focus-writing-mode .project-subnav,
-body.focus-writing-mode #floatingBotWrapper {
+body.focus-writing-mode #floatingBotWrapper,
+body.focus-writing-mode #botShowBtn {
     display: none !important;
 }
 

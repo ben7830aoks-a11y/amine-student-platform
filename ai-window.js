@@ -139,6 +139,13 @@
         return row;
     }
 
+    const toSafeHtml = (text) => {
+        if (window.Platform && typeof window.Platform.markdownToSafeHtml === 'function') {
+            return window.Platform.markdownToSafeHtml(text);
+        }
+        return String(text || '').replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch])).replace(/\n/g, '<br>');
+    };
+
     window.sendAiMessage = async function sendAiMessage() {
         if (isSending) return;
         const input = document.getElementById('aiChatInput');
@@ -152,12 +159,12 @@
         if (typeof extractAndLearnFactFromUserText === 'function') {
             const learned = extractAndLearnFactFromUserText(q);
             if (learned) {
-                bubble('المساعد', window.Platform.markdownToSafeHtml(`🧠 تم حفظ المعلومة في ذاكرتك الدائمة: **${learned}**`), false, learned);
+                bubble('المساعد', toSafeHtml(`🧠 تم حفظ المعلومة في ذاكرتك الدائمة: **${learned}**`), false, learned);
                 return;
             }
         }
 
-        if (!window.Platform || !window.Platform.AI_PROXY_URL) {
+        if (!window.Platform || typeof window.Platform.askAi !== 'function') {
             bubble('المساعد', 'المساعد غير مربوط بالخادم بعد.', false);
             return;
         }
@@ -182,7 +189,7 @@
             if (history.length > 20) history.splice(0, history.length - 20);
             lastFailedQuery = '';
 
-            bubble('المساعد', window.Platform.markdownToSafeHtml(cleanReply), false, cleanReply);
+            bubble('المساعد', toSafeHtml(cleanReply), false, cleanReply);
         } catch (err) {
             console.warn('[ai-window]', err && err.message ? err.message : err);
             if (thinking) thinking.remove();

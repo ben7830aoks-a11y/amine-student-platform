@@ -16,7 +16,7 @@
             window.ensureAiLabLibrariesLoaded = function () {
                 return Promise.all([
                     loadScriptOnce('https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js'),
-                    loadScriptOnce('https://unpkg.com/brain.js@2.0.0-beta.23/dist/brain-browser.min.js')
+                    loadScriptOnce('https://cdn.jsdelivr.net/npm/brain.js@2.0.0-beta.24/dist/browser.min.js')
                 ]).catch(() => {});
             };
             window.ensureOcrLibraryLoaded = function () {
@@ -3350,10 +3350,17 @@ ${sciCtx}`;
                 return window.ImageServer.resolveVideoUrl(idOrPath);
             }
             const str = String(idOrPath || "").trim();
+            if (!str) return "";
             if (/^vid_[a-zA-Z0-9_-]{8,40}$/.test(str)) {
                 return resolveProjectApiUrl("/api/videos/" + str);
             }
-            return resolveProjectApiUrl(str);
+            if (/^\/api\/videos\/(vid_[a-zA-Z0-9_-]{8,40})$/.test(str)) {
+                return resolveProjectApiUrl(str);
+            }
+            if (/^https?:\/\//i.test(str) || /^data:video\/(webm|mp4|ogg)/i.test(str)) {
+                return str;
+            }
+            return "";
         }
 
         function normalizeProjectVideo(rawVideo, allowDataUrl) {
@@ -3396,10 +3403,15 @@ ${sciCtx}`;
                 const imgIdMatch = trimmed.match(/^\[pimg:([a-zA-Z0-9_-]{8,40})\]$/);
                 if (imgIdMatch) {
                     const id = imgIdMatch[1];
-                    const imgSrc = (window.ImageServer && typeof window.ImageServer.resolveUrl === "function")
-                        ? window.ImageServer.resolveUrl(id)
-                        : resolveProjectApiUrl("/api/images/" + id);
-                    images.push({ kind: "id", id, src: imgSrc });
+                    const isValidId = (window.ImageServer && typeof window.ImageServer.isValidImageId === "function")
+                        ? window.ImageServer.isValidImageId(id)
+                        : /^(im|img)_[a-zA-Z0-9_-]{8,40}$/.test(id);
+                    const imgSrc = isValidId
+                        ? ((window.ImageServer && typeof window.ImageServer.resolveUrl === "function")
+                            ? window.ImageServer.resolveUrl(id)
+                            : resolveProjectApiUrl("/api/images/" + id))
+                        : "";
+                    if (imgSrc) images.push({ kind: "id", id, src: imgSrc });
                     return;
                 }
                 const imgUrlMatch = trimmed.match(/^\[pimgurl:(https:\/\/[^\s\]]+)\]$/);
@@ -3445,11 +3457,15 @@ ${sciCtx}`;
             if (proj && Array.isArray(proj.images) && !images.length) {
                 proj.images.slice(0, 4).forEach((item) => {
                     if (!item) return;
-                    if (item.kind === "id" && /^[a-zA-Z0-9_-]{8,40}$/.test(String(item.id || ""))) {
+                    const rawId = String(item.id || "").trim();
+                    const isValidId = (window.ImageServer && typeof window.ImageServer.isValidImageId === "function")
+                        ? window.ImageServer.isValidImageId(rawId)
+                        : /^(im|img)_[a-zA-Z0-9_-]{8,40}$/.test(rawId);
+                    if (item.kind === "id" && isValidId) {
                         const imgSrc = (window.ImageServer && typeof window.ImageServer.resolveUrl === "function")
-                            ? window.ImageServer.resolveUrl(item.id)
-                            : resolveProjectApiUrl("/api/images/" + item.id);
-                        images.push({ kind: "id", id: item.id, src: imgSrc });
+                            ? window.ImageServer.resolveUrl(rawId)
+                            : resolveProjectApiUrl("/api/images/" + rawId);
+                        if (imgSrc) images.push({ kind: "id", id: rawId, src: imgSrc });
                     } else if (item.url || item.src) {
                         const safe = sanitizeHttpsUrl(item.url || item.src);
                         if (safe) images.push({ kind: "url", src: safe });
@@ -3540,8 +3556,15 @@ ${sciCtx}`;
         }
 
         function openProjectImageLightbox(src, caption) {
+            const safeSrc = (window.ImageServer && typeof window.ImageServer.resolveUrl === "function")
+                ? window.ImageServer.resolveUrl(src)
+                : String(src || "").trim();
+            if (!safeSrc) {
+                if (typeof showToast === "function") showToast("الصورة غير متوفرة حالياً", true);
+                return;
+            }
             if (window.VoiceComms && typeof window.VoiceComms.openImageLightbox === "function") {
-                window.VoiceComms.openImageLightbox(src, caption);
+                window.VoiceComms.openImageLightbox(safeSrc, caption);
                 return;
             }
             let modal = document.getElementById("vcImgLightbox");
@@ -3571,7 +3594,16 @@ ${sciCtx}`;
             }
             const imgEl = document.getElementById("vcLightboxImg");
             const capEl = document.getElementById("vcLightboxCap");
-            if (imgEl) imgEl.src = src;
+            if (imgEl) {
+                if (window.ImageServer && typeof window.ImageServer.attachSafeImage === "function") {
+                    window.ImageServer.attachSafeImage(imgEl, safeSrc, () => {
+                        modal.classList.add("hidden");
+                        if (typeof showToast === "function") showToast("تعذر تحميل الصورة — الملف غير متوفر", true);
+                    });
+                } else {
+                    imgEl.src = safeSrc;
+                }
+            }
             if (capEl) {
                 capEl.textContent = caption || "";
                 capEl.classList.toggle("hidden", !caption);
@@ -4115,17 +4147,28 @@ ${sciCtx}`;
                     videoEl.playsInline = true;
                     videoEl.setAttribute("playsinline", "");
                     videoEl.preload = "metadata";
-                    videoEl.src = meta.video.src;
-                    if (meta.images[0] && meta.images[0].src) {
-                        videoEl.poster = meta.images[0].src;
-                    }
                     videoEl.setAttribute("aria-label", proj.title || "فيديو المشروع");
                     const fallbackNote = document.createElement("div");
                     fallbackNote.className = "sp-video-error hidden";
-                    fallbackNote.textContent = "تعذر تشغيل ملف الفيديو حالياً.";
-                    videoEl.addEventListener("error", () => {
+                    fallbackNote.textContent = "تعذر تشغيل ملف الفيديو حالياً — الملف غير متوفر على الخادم.";
+                    const showVideoFallback = () => {
+                        videoEl.classList.add("hidden");
                         fallbackNote.classList.remove("hidden");
-                    });
+                    };
+                    if (window.ImageServer && typeof window.ImageServer.attachSafeVideo === "function") {
+                        window.ImageServer.attachSafeVideo(
+                            videoEl,
+                            meta.video.id || meta.video.src,
+                            (meta.images[0] && meta.images[0].src) || "",
+                            showVideoFallback
+                        );
+                    } else {
+                        videoEl.addEventListener("error", showVideoFallback);
+                        videoEl.src = meta.video.src;
+                        if (meta.images[0] && meta.images[0].src) {
+                            videoEl.poster = meta.images[0].src;
+                        }
+                    }
                     videoWrap.append(videoEl, fallbackNote);
                     card.appendChild(videoWrap);
                 }
@@ -4138,19 +4181,27 @@ ${sciCtx}`;
                         const figure = document.createElement("div");
                         figure.className = "sp-gallery-item";
                         const imgEl = document.createElement("img");
-                        imgEl.src = imgObj.src;
                         imgEl.loading = "lazy";
                         imgEl.referrerPolicy = "no-referrer";
                         imgEl.alt = `${proj.title || "صورة مشروع"} (${idx + 1})`;
-                        imgEl.onclick = () => openProjectImageLightbox(imgObj.src, proj.title || "صورة المشروع");
-                        imgEl.onerror = () => {
-                            figure.classList.add("is-broken");
-                            imgEl.alt = "تعذر تحميل الصورة";
-                        };
                         const zoomHint = document.createElement("span");
                         zoomHint.className = "sp-zoom-hint";
                         zoomHint.textContent = "🔍";
+                        const markBrokenImage = () => {
+                            figure.classList.add("is-broken");
+                            const fallbackBox = document.createElement("div");
+                            fallbackBox.className = "sp-img-fallback";
+                            fallbackBox.textContent = "الصورة غير متوفرة حالياً";
+                            figure.replaceChildren(fallbackBox);
+                        };
+                        imgEl.onclick = () => openProjectImageLightbox(imgObj.src, proj.title || "صورة المشروع");
                         figure.append(imgEl, zoomHint);
+                        if (window.ImageServer && typeof window.ImageServer.attachSafeImage === "function") {
+                            window.ImageServer.attachSafeImage(imgEl, imgObj.id || imgObj.src, markBrokenImage);
+                        } else {
+                            imgEl.onerror = markBrokenImage;
+                            imgEl.src = imgObj.src;
+                        }
                         gallery.appendChild(figure);
                     });
                     card.appendChild(gallery);

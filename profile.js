@@ -71,7 +71,8 @@
             // Sync PIN status state
             const pinStatus = $('profilePinStatusText');
             if (pinStatus) {
-                const sec = JSON.parse(localStorage.getItem('ssp_security_cfg') || '{}');
+                let sec = {};
+                try { sec = JSON.parse(localStorage.getItem('ssp_security_cfg') || '{}') || {}; } catch (_) {}
                 pinStatus.textContent = sec.pinHash ? 'الحالة: رمز PIN مفعّل 🔒' : 'الحالة: غير مفعّل';
             }
 

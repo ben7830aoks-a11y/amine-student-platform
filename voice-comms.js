@@ -6,7 +6,7 @@
    ========================================================================== */
 (function () {
     const VOICE_MARKER_RE = /^\[voice:([a-zA-Z0-9_-]{8,40})\|(\d+)s\]$/;
-    const IMG_MARKER_RE = /^\[img:([a-zA-Z0-9_-]{8,40})(?:\|([^\]]{0,120}))?\]$/;
+    const IMG_MARKER_RE = /^\[img:((?:im|img)_[a-zA-Z0-9_-]{8,40})(?:\|([^\]]{0,120}))?\]$/;
     const NOTE_MARKER_PREFIX = '[note:';
     const REPLY_MARKER_RE = /^\[reply:([^\]|]{1,32})\|([^\]]{1,90})\]\n?([\s\S]*)$/;
     const RTC_CONFIG = {
@@ -59,9 +59,12 @@
     }
 
     function isStaticHostWithoutBackend() {
+        if (window.ImageServer && typeof window.ImageServer.isStaticHostWithoutBackend === 'function') {
+            return window.ImageServer.isStaticHostWithoutBackend();
+        }
         if (getBackendBaseUrl()) return false;
         const h = (location.hostname || '').toLowerCase();
-        return h.endsWith('.github.io') || location.protocol === 'file:';
+        return h.endsWith('.github.io') || h.endsWith('.gitlab.io') || h.endsWith('.pages.dev') || h.endsWith('.netlify.app') || h.endsWith('.vercel.app') || h.endsWith('.surge.sh') || h.endsWith('.bitbucket.io') || location.protocol === 'file:';
     }
 
     function wsUrl() {
@@ -927,33 +930,46 @@
 
             top.append(badge, trBtn);
 
-            const audio = document.createElement('audio');
-            audio.controls = true;
-            audio.preload = 'none';
-            audio.src = apiUrl('/api/voice-notes/' + voiceId);
-            audio.className = 'vc-audio-player';
+            if (isStaticHostWithoutBackend()) {
+                const offlineNote = document.createElement('div');
+                offlineNote.className = 'vc-transcript-box';
+                offlineNote.textContent = 'الرسالة الصوتية غير متاحة حالياً لعدم اتصال خادم الوسائط.';
+                card.append(top, offlineNote);
+            } else {
+                const audio = document.createElement('audio');
+                audio.controls = true;
+                audio.preload = 'none';
+                audio.src = apiUrl('/api/voice-notes/' + voiceId);
+                audio.className = 'vc-audio-player';
 
-            const trOut = document.createElement('div');
-            trOut.className = 'vc-transcript-box hidden';
+                const trOut = document.createElement('div');
+                trOut.className = 'vc-transcript-box hidden';
 
-            trBtn.onclick = async () => {
-                if (!window.Platform || !window.Platform.transcribeAudio) return;
-                trBtn.disabled = true;
-                trBtn.textContent = '⏳ جاري التفريغ...';
-                try {
-                    const out = await window.Platform.transcribeAudio({ voiceNoteId: voiceId });
-                    trOut.textContent = out || 'لم يتم التقاط كلام واضح في التسجيل.';
+                audio.addEventListener('error', () => {
+                    audio.classList.add('hidden');
+                    trOut.textContent = 'انتهت صلاحية الرسالة الصوتية المؤقتة على الخادم.';
                     trOut.classList.remove('hidden');
-                    trBtn.textContent = '✅ تم التفريغ';
-                } catch (err) {
-                    trOut.textContent = err.message || 'تعذر التفريغ الصوتي';
-                    trOut.classList.remove('hidden');
-                    trBtn.textContent = '📝 إعادة المحاولة';
-                    trBtn.disabled = false;
-                }
-            };
+                });
 
-            card.append(top, audio, trOut);
+                trBtn.onclick = async () => {
+                    if (!window.Platform || !window.Platform.transcribeAudio) return;
+                    trBtn.disabled = true;
+                    trBtn.textContent = '⏳ جاري التفريغ...';
+                    try {
+                        const out = await window.Platform.transcribeAudio({ voiceNoteId: voiceId });
+                        trOut.textContent = out || 'لم يتم التقاط كلام واضح في التسجيل.';
+                        trOut.classList.remove('hidden');
+                        trBtn.textContent = '✅ تم التفريغ';
+                    } catch (err) {
+                        trOut.textContent = err.message || 'تعذر التفريغ الصوتي';
+                        trOut.classList.remove('hidden');
+                        trBtn.textContent = '📝 إعادة المحاولة';
+                        trBtn.disabled = false;
+                    }
+                };
+
+                card.append(top, audio, trOut);
+            }
             container.appendChild(card);
             return;
         }
@@ -971,14 +987,27 @@
 
             const imgEl = document.createElement('img');
             imgEl.className = 'vc-chat-img';
-            imgEl.src = imgSrc;
             imgEl.loading = 'lazy';
             imgEl.alt = caption || 'صورة مرسلة';
-            imgEl.onclick = () => openImageLightbox(imgSrc, caption);
-            imgEl.onerror = () => {
-                imgEl.alt = 'انتهت صلاحية الصورة المؤقتة على الخادم';
+            const handleImgUnavailable = () => {
+                imgEl.classList.add('hidden');
+                const note = document.createElement('div');
+                note.className = 'ex-img-fallback';
+                note.textContent = 'انتهت صلاحية الصورة المؤقتة على الخادم';
+                wrap.insertBefore(note, wrap.firstChild);
+            };
+            imgEl.onclick = () => {
+                if (!imgEl.classList.contains('hidden')) openImageLightbox(imgSrc, caption);
             };
             wrap.appendChild(imgEl);
+            if (window.ImageServer && typeof window.ImageServer.attachSafeImage === 'function') {
+                window.ImageServer.attachSafeImage(imgEl, imgId, handleImgUnavailable);
+            } else if (imgSrc) {
+                imgEl.onerror = handleImgUnavailable;
+                imgEl.src = imgSrc;
+            } else {
+                handleImgUnavailable();
+            }
 
             if (caption) {
                 const capEl = document.createElement('div');

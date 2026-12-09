@@ -4,8 +4,18 @@ const {
     normalizeSubmission,
     filterSubmissions,
     validateGrade,
+    validateStudentId,
     extractImageUrls
 } = require('../exams-utils.js');
+
+test('validateStudentId validates non-empty student ID', () => {
+    assert.deepEqual(validateStudentId('STU-1234'), { valid: true, studentId: 'STU-1234' });
+    assert.deepEqual(validateStudentId('  1001  '), { valid: true, studentId: '1001' });
+
+    assert.equal(validateStudentId('').valid, false);
+    assert.equal(validateStudentId('   ').valid, false);
+    assert.equal(validateStudentId(null).valid, false);
+});
 
 test('extractImageUrls handles array of strings, object maps, and base64 descriptors', () => {
     const urls = extractImageUrls([
@@ -222,4 +232,169 @@ test('summarizePersonActivity counts matching exercises and submissions for a un
     assert.equal(summary.submissionsCount, 2);
 });
 
+test('sanitizeMediaUrl and extractImageUrls reject malformed img_ identifiers and keep valid URLs', () => {
+    const {
+        isValidImageId,
+        isValidVideoId,
+        sanitizeMediaUrl,
+        extractImageUrls
+    } = require('../exams-utils.js');
 
+    assert.equal(isValidImageId('img_a1b2c3d4e5f6'), true);
+    assert.equal(isValidImageId('im_12345678'), true);
+    assert.equal(isValidImageId('img_123'), false);
+    assert.equal(isValidImageId('bad_identifier'), false);
+    assert.equal(isValidVideoId('vid_1234567890ab'), true);
+    assert.equal(isValidVideoId('vid_12'), false);
+
+    assert.equal(sanitizeMediaUrl('img_broken'), '');
+    assert.equal(sanitizeMediaUrl('img_123'), '');
+    assert.equal(sanitizeMediaUrl('/api/images/bad'), '');
+    assert.equal(sanitizeMediaUrl('img_a1b2c3d4e5f6'), '/api/images/img_a1b2c3d4e5f6');
+    assert.equal(sanitizeMediaUrl('/api/images/img_a1b2c3d4e5f6'), '/api/images/img_a1b2c3d4e5f6');
+    assert.equal(sanitizeMediaUrl('https://example.com/ok.png'), 'https://example.com/ok.png');
+
+    const extracted = extractImageUrls([
+        'img_broken',
+        'img_123',
+        '/api/images/short',
+        'https://example.com/good.png',
+        { id: 'img_a1b2c3d4e5f6' },
+        { id: 'img_bad' }
+    ]);
+    assert.deepEqual(extracted, [
+        'https://example.com/good.png',
+        '/api/images/img_a1b2c3d4e5f6'
+    ]);
+});
+
+test('isStaticHostOrigin and resolveAiGradeEndpoint prevent 405 POSTs on static hosts without backend', () => {
+    const { isStaticHostOrigin, resolveAiGradeEndpoint } = require('../exams-utils.js');
+
+    assert.equal(isStaticHostOrigin({ hostname: 'user.github.io', protocol: 'https:' }), true);
+    assert.equal(isStaticHostOrigin({ hostname: 'demo.pages.dev', protocol: 'https:' }), true);
+    assert.equal(isStaticHostOrigin({ hostname: 'app.netlify.app', protocol: 'https:' }), true);
+    assert.equal(isStaticHostOrigin({ hostname: '', protocol: 'file:' }), true);
+    assert.equal(isStaticHostOrigin({ hostname: 'localhost', protocol: 'http:' }), false);
+    assert.equal(isStaticHostOrigin({ hostname: 'amine-student-platform.onrender.com', protocol: 'https:' }), false);
+
+    const staticNoBackend = resolveAiGradeEndpoint({
+        location: { hostname: 'student.github.io', protocol: 'https:' }
+    });
+    assert.equal(staticNoBackend.isStaticHost, true);
+    assert.equal(staticNoBackend.canCallServer, false);
+    assert.equal(staticNoBackend.url, '');
+
+    const staticWithBackend = resolveAiGradeEndpoint({
+        location: { hostname: 'student.github.io', protocol: 'https:' },
+        appBackendUrl: 'https://api.example.com/v1'
+    });
+    assert.equal(staticWithBackend.canCallServer, true);
+    assert.equal(staticWithBackend.url, 'https://api.example.com/api/ai-grade-paper');
+
+    const staticWithCustomEndpoint = resolveAiGradeEndpoint({
+        location: { hostname: 'student.github.io', protocol: 'https:' },
+        appAiGradeUrl: 'https://grader.example.com/custom-grade/'
+    });
+    assert.equal(staticWithCustomEndpoint.canCallServer, true);
+    assert.equal(staticWithCustomEndpoint.url, 'https://grader.example.com/custom-grade');
+
+    const dynamicOrigin = resolveAiGradeEndpoint({
+        location: { hostname: 'localhost', protocol: 'http:' }
+    });
+    assert.equal(dynamicOrigin.canCallServer, true);
+    assert.equal(dynamicOrigin.url, '/api/ai-grade-paper');
+});
+
+test('isPermissionDeniedError and formatFirebaseErrorAr produce clear Arabic permission feedback', () => {
+    const { isPermissionDeniedError, formatFirebaseErrorAr } = require('../exams-utils.js');
+
+    assert.equal(isPermissionDeniedError({ code: 'PERMISSION_DENIED' }), true);
+    assert.equal(isPermissionDeniedError(new Error('set at /exercises/y1/info/algebra failed: permission_denied')), true);
+    assert.equal(isPermissionDeniedError({ code: 'NETWORK_ERROR' }), false);
+
+    const msgDenied = formatFirebaseErrorAr({ code: 'PERMISSION_DENIED' }, 'تعذر نشر التمرين');
+    assert.match(msgDenied, /تعذر نشر التمرين/);
+    assert.match(msgDenied, /صلاحية/);
+    assert.match(msgDenied, /\/exercises/);
+
+    const msgNet = formatFirebaseErrorAr({ code: 'NETWORK_ERROR' }, 'تعذر الحفظ');
+    assert.equal(msgNet, 'تعذر الحفظ: NETWORK_ERROR');
+});
+
+test('extractAiJsonObject and parseSafeJsonReply handle <think> blocks, markdown fences, and embedded JSON', () => {
+    const { extractAiJsonObject, parseSafeJsonReply, normalizeAiGradingResult } = require('../exams-utils.js');
+
+    const nemotronReply = '<think>تحليل الخطوات... {ignored inside think}</think>\n```json\n{"grade": 17.5, "summary": "ممتاز", "mistakes": [], "annotations": []}\n```';
+    const obj = extractAiJsonObject(nemotronReply);
+    assert.equal(obj.grade, 17.5);
+    assert.equal(obj.summary, 'ممتاز');
+
+    const normalized = normalizeAiGradingResult(nemotronReply);
+    assert.equal(normalized.grade, 17.5);
+    assert.equal(normalized.summary, 'ممتاز');
+
+    const withPreamble = 'إليك النتيجة المطلوبة:\n{"empty": false, "transcript": "x = 2"}\nانتهى.';
+    const readRes = parseSafeJsonReply(withPreamble);
+    assert.equal(readRes.empty, false);
+    assert.equal(readRes.transcript, 'x = 2');
+
+    assert.equal(extractAiJsonObject('نص عادي بدون JSON'), null);
+});
+
+test('parseGradingServerResponse maps HTTP errors, HTML pages, missing fields, and valid payloads into clean Arabic outcomes', () => {
+    const { parseGradingServerResponse } = require('../exams-utils.js');
+
+    // Valid JSON response
+    const valid = parseGradingServerResponse({
+        ok: true,
+        status: 200,
+        contentType: 'application/json',
+        rawText: JSON.stringify({ ok: true, grade: 18, summary: 'أحسنت', mistakes: [], annotations: [] })
+    });
+    assert.equal(valid.ok, true);
+    assert.equal(valid.data.grade, 18);
+
+    // 503 with Arabic server JSON
+    const missingKey = parseGradingServerResponse({
+        ok: false,
+        status: 503,
+        contentType: 'application/json',
+        rawText: JSON.stringify({ ok: false, code: 'MISSING_API_KEY', error: 'لم يتم العثور على مفتاح NVIDIA_API_KEY أو GEMINI_API_KEY على الخادم.' })
+    });
+    assert.equal(missingKey.ok, false);
+    assert.equal(missingKey.code, 'MISSING_API_KEY');
+    assert.match(missingKey.error, /NVIDIA_API_KEY/);
+
+    // 413 HTML response from proxy/middleware
+    const tooLargeHtml = parseGradingServerResponse({
+        ok: false,
+        status: 413,
+        contentType: 'text/html',
+        rawText: '<html><body>Payload Too Large</body></html>'
+    });
+    assert.equal(tooLargeHtml.ok, false);
+    assert.equal(tooLargeHtml.code, 'PAYLOAD_TOO_LARGE');
+    assert.match(tooLargeHtml.error, /413/);
+
+    // 200 HTML fallback page (SPA index.html returned instead of API JSON)
+    const html200 = parseGradingServerResponse({
+        ok: true,
+        status: 200,
+        contentType: 'text/html; charset=utf-8',
+        rawText: '<!DOCTYPE html><html><title>SPA</title></html>'
+    });
+    assert.equal(html200.ok, false);
+    assert.equal(html200.code, 'HTML_FALLBACK_RESPONSE');
+    assert.match(html200.error, /HTML/);
+
+    // 200 JSON missing grading fields
+    const emptyJson = parseGradingServerResponse({
+        ok: true,
+        status: 200,
+        contentType: 'application/json',
+        rawText: JSON.stringify({ ok: true })
+    });
+    assert.equal(emptyJson.ok, false);
+    assert.equal(emptyJson.code, 'MISSING_GRADING_FIELDS');
+});

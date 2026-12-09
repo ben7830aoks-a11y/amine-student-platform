@@ -170,6 +170,11 @@
     function safeNoteImgSrc(raw) {
         const val = String(raw || '').trim();
         if (!val) return '';
+        if (window.ImageServer && typeof window.ImageServer.resolveUrl === 'function') {
+            return window.ImageServer.resolveUrl(val);
+        }
+        if (/^(im|img)_[a-zA-Z0-9_-]{8,40}$/.test(val)) return '/api/images/' + val;
+        if (/^(im|img|vid)_/i.test(val)) return '';
         if (val.startsWith('/api/') || /^https?:\/\//i.test(val)) return val;
         if (/^data:image\/(png|jpeg|jpg|webp|gif);base64,/i.test(val)) return val;
         return '';
@@ -183,10 +188,24 @@
         fig.style.width = '50%';
         const img = document.createElement('img');
         const safe = safeNoteImgSrc(src);
-        if (safe) img.src = safe;
         img.alt = String(alt || '');
         img.draggable = false;
         img.loading = 'lazy';
+        const markMissing = () => {
+            fig.classList.add('is-broken');
+            img.removeAttribute('src');
+            if (!img.alt) img.alt = 'الصورة غير متوفرة حالياً';
+        };
+        if (safe) {
+            if (window.ImageServer && typeof window.ImageServer.attachSafeImage === 'function') {
+                window.ImageServer.attachSafeImage(img, safe, markMissing);
+            } else {
+                img.onerror = markMissing;
+                img.src = safe;
+            }
+        } else {
+            markMissing();
+        }
         fig.appendChild(img);
         ['tl', 'tr', 'bl', 'br'].forEach((c) => {
             const h = document.createElement('span');

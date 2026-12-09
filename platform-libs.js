@@ -163,7 +163,10 @@
         return window.Zod ? (window.Zod.z || window.Zod) : null;
     };
     Platform.parseAiJson = function (text, schema) {
-        const clean = String(text || '').replace(/```json|```/g, '').trim();
+        const clean = String(text || '')
+            .replace(/<think\b[^>]*>[\s\S]*?<\/think>/gi, '')
+            .replace(/```(?:json)?|```/gi, '')
+            .trim();
         let data;
         try { data = JSON.parse(clean); } catch (_) { return { ok: false, error: 'invalid_json' }; }
         if (!schema || typeof schema.safeParse !== 'function') return { ok: true, data };
@@ -195,9 +198,29 @@
     };
 
     /* ---------- 9. AI requests through a server-side proxy (no keys in the browser) ---------- */
-    // When the site is served from GitHub Pages, the server routes live on the platform's server.
-    const API_BASE = (typeof location !== 'undefined' && location.hostname && location.hostname.endsWith('github.io'))
-        ? 'https://amine-student-platform.onrender.com' : '';
+    function resolveConfiguredApiBase() {
+        const candidates = [];
+        if (typeof window !== 'undefined') {
+            if (window.APP_BACKEND_URL) candidates.push(window.APP_BACKEND_URL);
+            if (window.APP_IMAGE_SERVER_URL) candidates.push(window.APP_IMAGE_SERVER_URL);
+        }
+        try {
+            const saved = typeof localStorage !== 'undefined' ? localStorage.getItem('ssp_backend_url') : '';
+            if (saved) candidates.push(saved);
+        } catch (_) {}
+        for (let i = 0; i < candidates.length; i++) {
+            try {
+                const u = new URL(String(candidates[i] || '').trim());
+                if (u.protocol === 'https:' || u.protocol === 'http:') return u.origin;
+            } catch (_) {}
+        }
+        if (typeof location !== 'undefined' && location.hostname && location.hostname.toLowerCase().endsWith('github.io')) {
+            return 'https://amine-student-platform.onrender.com';
+        }
+        return '';
+    }
+    const API_BASE = resolveConfiguredApiBase();
+    Platform.API_BASE = API_BASE;
     Platform.AI_PROXY_URL = (typeof location !== 'undefined' && location.hostname && location.hostname.endsWith('github.io'))
         ? 'https://ai-proxy.amine-student.workers.dev'
         : '/api/ai-proxy';

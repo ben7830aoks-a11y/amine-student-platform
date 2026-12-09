@@ -55,6 +55,10 @@
     function showApp(on) {
         document.getElementById('authScreen')?.classList.toggle('hidden', on);
         document.getElementById('appScreen')?.classList.toggle('hidden', !on);
+        if (on) {
+            try { if (typeof window.initFloatingBotWatcher === 'function') window.initFloatingBotWatcher(); } catch (_) {}
+            try { if (typeof window.syncFloatingBotLayout === 'function') window.syncFloatingBotLayout(); } catch (_) {}
+        }
     }
 
     // Random 6-digit student ID; reserved atomically in studentIndex.

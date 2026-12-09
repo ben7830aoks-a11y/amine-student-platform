@@ -72,6 +72,20 @@
     let isLoadingList = false;
     let lastLoadFailed = false;
     let pendingDeleteId = null;
+    let aiGradeServerUnavailableMsg = '';
+
+    function hasFirebaseAuthSession() {
+        try {
+            return Boolean(typeof firebase !== 'undefined' && firebase.auth && firebase.auth().currentUser && uid());
+        } catch (_) {
+            return Boolean(uid());
+        }
+    }
+
+    function isRealAdminTeacher() {
+        const curUser = window.currentUser || {};
+        return curUser.email === 'ben7830aoks@gmail.com' && hasFirebaseAuthSession();
+    }
 
     // Track expanded discussion threads, reference solutions, likes & duplicate-submit locks
     const openCommentThreads = new Set();
@@ -294,9 +308,14 @@
     function safeImgUrl(raw) {
         const val = String(raw || '').trim();
         if (!val) return '';
+        const utils = U();
+        if (utils && typeof utils.sanitizeMediaUrl === 'function') {
+            return utils.sanitizeMediaUrl(val, 'image');
+        }
         const resolved = (window.ImageServer && typeof window.ImageServer.resolveUrl === 'function')
             ? window.ImageServer.resolveUrl(val)
             : val;
+        if (/^(im|img|vid)_/i.test(resolved)) return '';
         if (resolved.startsWith('/api/') || /^https?:\/\//i.test(resolved)) return resolved;
         if (/^data:image\/(png|jpeg|jpg|webp|gif);base64,/i.test(resolved)) return resolved;
         return '';
@@ -304,10 +323,19 @@
     function imgSrc(i) {
         if (!i) return '';
         if (typeof i === 'string') return safeImgUrl(i);
+        if (i.url) {
+            const u = safeImgUrl(i.url);
+            if (u) return u;
+        }
+        if (i.serverUrl) {
+            const u = safeImgUrl(i.serverUrl);
+            if (u) return u;
+        }
+        if (i.previewUrl) {
+            const u = safeImgUrl(i.previewUrl);
+            if (u) return u;
+        }
         if (i.id) return safeImgUrl(i.id);
-        if (i.url) return safeImgUrl(i.url);
-        if (i.serverUrl) return safeImgUrl(i.serverUrl);
-        if (i.previewUrl) return safeImgUrl(i.previewUrl);
         if (i.mime && i.data) return safeImgUrl('data:' + i.mime + ';base64,' + i.data);
         return '';
     }
@@ -318,6 +346,34 @@
             s: $('exSpec')?.value || 'math',
             sub: $('exSubject')?.value || 'algebra'
         };
+    }
+
+    function renderSafeImgAttr(src) {
+        const clean = safeImgUrl(src);
+        if (!clean) return '';
+        if (window.ImageServer && typeof window.ImageServer.extractMediaIdFromUrl === 'function' && window.ImageServer.extractMediaIdFromUrl(clean)) {
+            return `data-safe-src="${esc(clean)}"`;
+        }
+        return `src="${esc(clean)}"`;
+    }
+
+    function hydrateSafeExamImages(rootEl) {
+        if (!rootEl) return;
+        const imgs = rootEl.querySelectorAll('img[data-safe-src]');
+        if (!imgs.length) return;
+        imgs.forEach((imgEl) => {
+            const targetSrc = imgEl.getAttribute('data-safe-src');
+            imgEl.removeAttribute('data-safe-src');
+            if (!targetSrc) {
+                window.exHandleImgError(imgEl);
+                return;
+            }
+            if (window.ImageServer && typeof window.ImageServer.attachSafeImage === 'function') {
+                window.ImageServer.attachSafeImage(imgEl, targetSrc, () => window.exHandleImgError(imgEl));
+            } else {
+                imgEl.src = targetSrc;
+            }
+        });
     }
 
     window.exHandleImgError = function (imgEl) {
@@ -442,10 +498,14 @@
             try {
                 const snap = await d.ref('exercises/' + y + '/' + s + '/' + sub).get();
                 if (snap && snap.forEach) {
+                    const canCleanupJunk = isRealAdminTeacher();
                     snap.forEach(c => {
                         const v = c.val() || {};
                         if (!v.verified && isJunkExerciseRecord(v)) {
-                            d.ref('exercises/' + y + '/' + s + '/' + sub + '/' + c.key).remove().catch(() => {});
+                            // Avoid firing unauthorized .remove() writes for students/guests (prevents Firebase permission_denied warnings)
+                            if (canCleanupJunk) {
+                                d.ref('exercises/' + y + '/' + s + '/' + sub + '/' + c.key).remove().catch(() => {});
+                            }
                             return;
                         }
                         items.push({
@@ -466,7 +526,10 @@
                     });
                 }
             } catch (err) {
-                const isPermDenied = err && /PERMISSION_DENIED|permission/i.test(String(err.code || err.message || ''));
+                const utils = U();
+                const isPermDenied = utils && typeof utils.isPermissionDeniedError === 'function'
+                    ? utils.isPermissionDeniedError(err)
+                    : (err && /PERMISSION_DENIED|permission/i.test(String(err.code || err.message || '')));
                 if (!isPermDenied || u) {
                     lastLoadFailed = true;
                 }
@@ -680,29 +743,37 @@
     function renderCommentPreviewHtml(exId) {
         const draft = getCommentDraft(exId);
         if (!draft.images.length) return '';
-        return `<div class="ex-comment-thumbs">${draft.images.map((img, idx) => `
+        return `<div class="ex-comment-thumbs">${draft.images.map((img, idx) => {
+            const src = safeImgUrl(img.previewUrl || img.url || imgSrc(img));
+            if (!src) return '';
+            return `
             <div class="ex-comment-thumb">
-                <img src="${esc(safeImgUrl(img.previewUrl || img.url || imgSrc(img)))}" alt="معاينة">
+                <img src="${esc(src)}" alt="معاينة" onerror="window.exHandleImgError(this)">
                 <button type="button" class="ex-rm" onclick="exCommentRmImg('${esc(exId)}', ${idx})" aria-label="حذف الصورة">✕</button>
             </div>
-        `).join('')}</div>`;
+        `;
+        }).join('')}</div>`;
     }
 
     function renderReplyPreviewHtml(exId, commentId) {
         const draft = getReplyDraft(exId, commentId);
         if (!draft.images.length) return '';
-        return `<div class="ex-comment-thumbs">${draft.images.map((img, idx) => `
+        return `<div class="ex-comment-thumbs">${draft.images.map((img, idx) => {
+            const src = safeImgUrl(img.previewUrl || img.url || imgSrc(img));
+            if (!src) return '';
+            return `
             <div class="ex-comment-thumb">
-                <img src="${esc(safeImgUrl(img.previewUrl || img.url || imgSrc(img)))}" alt="معاينة الرد">
+                <img src="${esc(src)}" alt="معاينة الرد" onerror="window.exHandleImgError(this)">
                 <button type="button" class="ex-rm" onclick="exReplyRmImg('${esc(exId)}', '${esc(commentId)}', ${idx})" aria-label="حذف الصورة">✕</button>
             </div>
-        `).join('')}</div>`;
+        `;
+        }).join('')}</div>`;
     }
 
     function renderSingleCommentHtml(exId, c) {
         const cImgs = (c.images ? Object.values(c.images) : []).map(i => safeImgUrl(imgSrc(i))).filter(Boolean);
         const cImgsHtml = cImgs.length
-            ? `<div class="ex-comment-media-grid">${cImgs.map(src => `<div class="ex-comment-img-card" onclick="openExImageLightbox('${esc(src)}')"><img src="${esc(src)}" alt="صورة تعليق" loading="lazy" onerror="window.exHandleImgError(this)"></div>`).join('')}</div>`
+            ? `<div class="ex-comment-media-grid">${cImgs.map(src => `<div class="ex-comment-img-card" onclick="openExImageLightbox('${esc(src)}')"><img ${renderSafeImgAttr(src)} alt="صورة تعليق" loading="lazy" onerror="window.exHandleImgError(this)"></div>`).join('')}</div>`
             : '';
 
         const initial = String(c.authorName || 'ط').charAt(0);
@@ -714,7 +785,7 @@
             ? `<div class="ex-comment-replies">${replies.map(r => {
                 const rImgs = (r.images ? Object.values(r.images) : []).map(i => safeImgUrl(imgSrc(i))).filter(Boolean);
                 const rImgsHtml = rImgs.length
-                    ? `<div class="ex-comment-media-grid">${rImgs.map(src => `<div class="ex-comment-img-card" onclick="openExImageLightbox('${esc(src)}')"><img src="${esc(src)}" alt="صورة رد" loading="lazy" onerror="window.exHandleImgError(this)"></div>`).join('')}</div>`
+                    ? `<div class="ex-comment-media-grid">${rImgs.map(src => `<div class="ex-comment-img-card" onclick="openExImageLightbox('${esc(src)}')"><img ${renderSafeImgAttr(src)} alt="صورة رد" loading="lazy" onerror="window.exHandleImgError(this)"></div>`).join('')}</div>`
                     : '';
                 const rInitial = String(r.authorName || 'ط').charAt(0);
                 const rAcctBadge = r.authorId ? `<span class="ex-comment-id-badge">#${esc(r.authorId)}</span>` : '';
@@ -844,7 +915,7 @@
 
         const d = db();
         const u = uid();
-        if (d && u) {
+        if (d && u && hasFirebaseAuthSession()) {
             const { y, s, sub } = current();
             try {
                 await d.ref('exerciseLikes/' + y + '/' + s + '/' + sub + '/' + exId + '/' + u).set(nextLiked ? true : null);
@@ -880,7 +951,10 @@
             countEl.textContent = exComms.length > 0 ? String(exComms.length) : '';
             countEl.classList.toggle('hidden', exComms.length <= 0);
         }
-        if (listEl) listEl.innerHTML = buildCommentsListHtml(exId);
+        if (listEl) {
+            listEl.innerHTML = buildCommentsListHtml(exId);
+            hydrateSafeExamImages(listEl);
+        }
     }
 
     function updateCommentPreviewDom(exId) {
@@ -952,6 +1026,7 @@
         };
 
         try {
+            if (!hasFirebaseAuthSession()) throw Object.assign(new Error('auth required'), { code: 'AUTH_REQUIRED' });
             await d.ref('exerciseComments/' + y + '/' + s + '/' + sub + '/' + exId + '/' + commentKey).set(commentRecord);
             commentDrafts[exId] = { text: '', images: [] };
             openCommentThreads.add(exId);
@@ -959,7 +1034,13 @@
             updateCommentPreviewDom(exId);
             msg('تم نشر التعليق بنجاح ✅');
         } catch (err) {
-            msg('تعذر نشر التعليق: ' + ((err && err.code) || 'تحقق من الشبكة'), true);
+            const utils = U();
+            const errTxt = err && err.code === 'AUTH_REQUIRED'
+                ? 'سجّل الدخول أولاً لإضافة تعليق'
+                : (utils && typeof utils.formatFirebaseErrorAr === 'function'
+                    ? utils.formatFirebaseErrorAr(err, 'تعذر نشر التعليق')
+                    : ('تعذر نشر التعليق: ' + ((err && err.code) || 'تحقق من الشبكة')));
+            msg(errTxt, true);
         } finally {
             inFlightOps.delete(lockKey);
             if (btn) { btn.disabled = false; btn.textContent = 'إرسال'; }
@@ -1040,13 +1121,20 @@
         };
 
         try {
+            if (!hasFirebaseAuthSession()) throw Object.assign(new Error('auth required'), { code: 'AUTH_REQUIRED' });
             await repliesRef.child(replyKey).set(replyRecord);
             replyDrafts[`${exId}::${commentId}`] = { open: false, text: '', images: [] };
             if (inputEl) inputEl.value = '';
             updateReplyPreviewDom(exId, commentId);
             msg('تم نشر الرد بنجاح ✅');
         } catch (err) {
-            msg('تعذر نشر الرد: ' + ((err && err.code) || 'تحقق من الشبكة'), true);
+            const utils = U();
+            const errTxt = err && err.code === 'AUTH_REQUIRED'
+                ? 'سجّل الدخول أولاً لإضافة رد'
+                : (utils && typeof utils.formatFirebaseErrorAr === 'function'
+                    ? utils.formatFirebaseErrorAr(err, 'تعذر نشر الرد')
+                    : ('تعذر نشر الرد: ' + ((err && err.code) || 'تحقق من الشبكة')));
+            msg(errTxt, true);
         } finally {
             inFlightOps.delete(lockKey);
             if (btn) { btn.disabled = false; btn.textContent = 'نشر الرد'; }
@@ -1161,7 +1249,7 @@
                 : '';
 
             const imgs = (it.statementImages || []).map(i => safeImgUrl(imgSrc(i))).filter(Boolean)
-                .map(src => `<img class="ex-pic" src="${esc(src)}" alt="صورة نص التمرين" loading="lazy" onclick="openExImageLightbox('${esc(src)}')" style="cursor:zoom-in;" onerror="window.exHandleImgError(this)">`).join('');
+                .map(src => `<img class="ex-pic" ${renderSafeImgAttr(src)} alt="صورة نص التمرين" loading="lazy" onclick="openExImageLightbox('${esc(src)}')" style="cursor:zoom-in;" onerror="window.exHandleImgError(this)">`).join('');
 
             const solPics = (it.solutionImages || []).map(i => safeImgUrl(imgSrc(i))).filter(Boolean);
             const hasRefSol = Boolean(solPics.length || it.solution);
@@ -1174,7 +1262,7 @@
                         <button type="button" class="ex-refsol-solve-link" onclick="exStartSolving('${esc(it.id)}')">أرسل حلك للتصحيح ←</button>
                     </div>
                     ${it.solution ? `<div class="ex-refsol-text">${formatExMathText(it.solution)}</div>` : ''}
-                    ${solPics.length ? `<div class="ex-refsol-pics">${solPics.map(src => `<img class="ex-pic" src="${esc(src)}" alt="صورة الحل المرجعي" loading="lazy" onclick="openExImageLightbox('${esc(src)}')" style="cursor:zoom-in;" onerror="window.exHandleImgError(this)">`).join('')}</div>` : ''}
+                    ${solPics.length ? `<div class="ex-refsol-pics">${solPics.map(src => `<img class="ex-pic" ${renderSafeImgAttr(src)} alt="صورة الحل المرجعي" loading="lazy" onclick="openExImageLightbox('${esc(src)}')" style="cursor:zoom-in;" onerror="window.exHandleImgError(this)">`).join('')}</div>` : ''}
                 </div>`
                 : '';
 
@@ -1272,6 +1360,7 @@
             `;
             box.appendChild(card);
         });
+        hydrateSafeExamImages(box);
     }
 
     function exId_safe(id) {
@@ -1280,13 +1369,23 @@
 
     window.exTeacherApprove = async function (id) {
         const d = db();
-        if (!d) return;
+        const utils = U();
+        if (!d || !hasFirebaseAuthSession()) {
+            msg('سجّل الدخول بحساب مخوّل أولاً للاعتماد', true);
+            return;
+        }
         const { y, s, sub } = current();
         try {
             await d.ref('exercises/' + y + '/' + s + '/' + sub + '/' + id).update({ verified: true });
             msg('تم اعتماد ونشر التمرين رسمياً ✅');
             load();
-        } catch (err) { msg('تعذر الاعتماد: ' + (err && err.code), true); }
+        } catch (err) {
+            const errTxt = utils && typeof utils.formatFirebaseErrorAr === 'function'
+                ? utils.formatFirebaseErrorAr(err, 'تعذر اعتماد التمرين')
+                : ('تعذر الاعتماد: ' + (err && err.code || 'تحقق من الصلاحيات'));
+            msg(errTxt, true);
+            if (typeof showToast === 'function') showToast(errTxt, true);
+        }
     };
 
     window.exTeacherCancelDelete = function () {
@@ -1302,13 +1401,23 @@
         }
         pendingDeleteId = null;
         const d = db();
-        if (!d) return;
+        const utils = U();
+        if (!d || !hasFirebaseAuthSession()) {
+            msg('سجّل الدخول بحساب مخوّل أولاً للحذف', true);
+            return;
+        }
         const { y, s, sub } = current();
         try {
             await d.ref('exercises/' + y + '/' + s + '/' + sub + '/' + id).remove();
             msg('تم حذف التمرين نهائياً');
             load();
-        } catch (err) { msg('تعذر الحذف: ' + (err && err.code), true); }
+        } catch (err) {
+            const errTxt = utils && typeof utils.formatFirebaseErrorAr === 'function'
+                ? utils.formatFirebaseErrorAr(err, 'تعذر حذف التمرين')
+                : ('تعذر الحذف: ' + (err && err.code || 'تحقق من الصلاحيات'));
+            msg(errTxt, true);
+            if (typeof showToast === 'function') showToast(errTxt, true);
+        }
     };
 
     function updateCorrectStepper() {
@@ -1456,11 +1565,18 @@
         };
 
         try {
-            await Promise.allSettled([
+            if (!hasFirebaseAuthSession()) {
+                throw Object.assign(new Error('auth required'), { code: 'AUTH_REQUIRED' });
+            }
+            const writeResults = await Promise.allSettled([
                 d.ref('submissions/' + subKey).set(subRecord),
                 d.ref('studentSubmissions/' + u + '/' + subKey).set(subRecord),
                 d.ref('examSubmissions/' + subKey).set(subRecord)
             ]);
+            if (writeResults.every(r => r.status === 'rejected')) {
+                const firstErr = writeResults.find(r => r.status === 'rejected');
+                throw (firstErr && firstErr.reason) || new Error('PERMISSION_DENIED');
+            }
 
             studentSubmissions[subKey] = subRecord;
             submissions[subKey] = subRecord;
@@ -1477,7 +1593,13 @@
 
             exSetView('history');
         } catch (err) {
-            msg('تعذر الإرسال: ' + ((err && err.code) || 'تحقق من الشبكة'), true);
+            const errTxt = err && err.code === 'AUTH_REQUIRED'
+                ? 'سجّل الدخول أولاً لإرسال الحل'
+                : (utils && typeof utils.formatFirebaseErrorAr === 'function'
+                    ? utils.formatFirebaseErrorAr(err, 'تعذر إرسال الحل')
+                    : ('تعذر الإرسال: ' + ((err && err.code) || 'تحقق من الشبكة')));
+            msg(errTxt, true);
+            if (typeof showToast === 'function') showToast(errTxt, true);
         } finally {
             inFlightOps.delete('submitDirect');
             if (btn) btn.textContent = 'إرسال الحل للأستاذ';
@@ -1554,16 +1676,16 @@
 
             const imgList = (item.images || []).map(i => safeImgUrl(imgSrc(i))).filter(Boolean);
             const thumbsHtml = imgList.length
-                ? `<div class="ex-thumbs" style="margin:8px 0 4px;">${imgList.map(src => `<div class="ex-thumb" style="cursor:pointer;" onclick="openExImageLightbox('${esc(src)}')"><img src="${esc(src)}" alt="ورقة الحل" loading="lazy" onerror="window.exHandleImgError(this)"></div>`).join('')}</div>`
+                ? `<div class="ex-thumbs" style="margin:8px 0 4px;">${imgList.map(src => `<div class="ex-thumb" style="cursor:pointer;" onclick="openExImageLightbox('${esc(src)}')"><img ${renderSafeImgAttr(src)} alt="ورقة الحل" loading="lazy" onerror="window.exHandleImgError(this)"></div>`).join('')}</div>`
                 : '';
 
-            const annotatedHtml = item.annotatedImageUrl
+            const annotatedHtml = item.annotatedImageUrl && safeImgUrl(item.annotatedImageUrl)
                 ? `<div class="ex-annotated-paper-box" style="margin-top:8px;">
                     <div class="ex-annotated-paper-head">
                         <span>ورقة الإجابة المصححة والمؤشرة</span>
                         <span style="opacity:0.8;">انقر للتكبير</span>
                     </div>
-                    <img class="ex-annotated-paper-img" src="${esc(safeImgUrl(item.annotatedImageUrl))}" alt="الورقة المؤشرة" onclick="openExImageLightbox('${esc(safeImgUrl(item.annotatedImageUrl))}')" onerror="window.exHandleImgError(this)">
+                    <img class="ex-annotated-paper-img" ${renderSafeImgAttr(safeImgUrl(item.annotatedImageUrl))} alt="الورقة المؤشرة" onclick="openExImageLightbox('${esc(safeImgUrl(item.annotatedImageUrl))}')" onerror="window.exHandleImgError(this)">
                 </div>`
                 : '';
 
@@ -1597,6 +1719,7 @@
         }).join('');
 
         box.innerHTML = summaryHtml + cardsHtml;
+        hydrateSafeExamImages(box);
         return allList.length;
     }
 
@@ -1654,14 +1777,67 @@
         const cur = current();
         const utils = U();
         const btn = $('tchDirectAiSubmitBtn');
+        const statusEl = $('tchDirectUploadStatus');
+
+        const showUnavailable = (arabicText) => {
+            if (statusEl) {
+                statusEl.textContent = '⚠️ ' + arabicText;
+                statusEl.classList.add('is-error');
+            }
+            msg(arabicText, true);
+            if (typeof showToast === 'function') showToast(arabicText, true);
+        };
+
+        if (statusEl) statusEl.classList.remove('is-error');
+
+        let storedBackendUrl = '';
+        try { storedBackendUrl = localStorage.getItem('ssp_backend_url') || ''; } catch (_) {}
+
+        const endpointInfo = utils && typeof utils.resolveAiGradeEndpoint === 'function'
+            ? utils.resolveAiGradeEndpoint({
+                location: typeof location !== 'undefined' ? location : null,
+                appAiGradeUrl: window.APP_AI_GRADE_URL,
+                appBackendUrl: window.APP_BACKEND_URL,
+                appImageServerUrl: window.APP_IMAGE_SERVER_URL,
+                storedBackendUrl,
+                platformApiBase: window.Platform && window.Platform.API_BASE,
+                imageServerBackendUrl: window.ImageServer && typeof window.ImageServer.getBackendUrl === 'function'
+                    ? window.ImageServer.getBackendUrl()
+                    : ''
+            })
+            : { url: '/api/ai-grade-paper', canCallServer: true, isStaticHost: false };
+
+        if (!endpointInfo.canCallServer) {
+            showUnavailable('خدمة التصحيح الآلي عبر الخادم غير متاحة على الاستضافة الثابتة (مثل GitHub Pages) بدون ربط خادم خلفي (Backend API). اربط رابط الخادم من الإعدادات أو شغّل المنصة على الخادم.');
+            return;
+        }
+
+        if (aiGradeServerUnavailableMsg) {
+            showUnavailable(aiGradeServerUnavailableMsg);
+            return;
+        }
+
+        // On static hosts using a fallback external backend URL, verify backend capability with GET /api/images/health before posting
+        if (endpointInfo.isStaticHost && !window.APP_AI_GRADE_URL && window.ImageServer && typeof window.ImageServer.probeBackendCapabilities === 'function') {
+            const caps = await window.ImageServer.probeBackendCapabilities();
+            if (!caps.ok || caps.unreachable || caps.aiGradePaper === false) {
+                const unavail = 'تعذر الوصول إلى خادم التصحيح الآلي (/api/ai-grade-paper) من هذه الاستضافة. يرجى التحقق من رابط الخادم الخارجي أو استخدام التقييم اليدوي.';
+                aiGradeServerUnavailableMsg = unavail;
+                showUnavailable(unavail);
+                return;
+            }
+        }
 
         if (btn) { btn.disabled = true; btn.textContent = '⏳ جارٍ التحليل والتأشير...'; }
+        const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const timeoutId = controller ? setTimeout(() => controller.abort(), 45000) : null;
+
         try {
             const headers = { 'Content-Type': 'application/json' };
             const clientApiKey = window.AiService && typeof window.AiService.resolveClientApiKey === 'function' ? window.AiService.resolveClientApiKey() : '';
             if (clientApiKey) headers['x-nvidia-api-key'] = clientApiKey;
 
-            const res = await fetch('/api/ai-grade-paper', {
+            const res = await fetch(endpointInfo.url, {
                 method: 'POST',
                 headers,
                 body: JSON.stringify({
@@ -1671,10 +1847,49 @@
                     year: utils ? utils.resolveYearLabel(cur.y) : cur.y,
                     major: utils ? utils.resolveMajorLabel(cur.s) : cur.s,
                     subject: utils ? utils.resolveSubjectLabel(cur.sub) : cur.sub
-                })
+                }),
+                signal: controller ? controller.signal : undefined
             });
-            const data = await res.json();
-            if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
+            if (timeoutId) clearTimeout(timeoutId);
+
+            if (res.status === 405 || res.status === 404 || res.status === 501) {
+                const unavail = 'خدمة التصحيح الآلي عبر الخادم غير مدعومة على هذا المضيف (المسار /api/ai-grade-paper غير متاح). يرجى ربط رابط خادم المنصة أو التقييم يدوياً.';
+                aiGradeServerUnavailableMsg = unavail;
+                showUnavailable(unavail);
+                return;
+            }
+
+            const contentType = res.headers && typeof res.headers.get === 'function'
+                ? String(res.headers.get('content-type') || '')
+                : '';
+            const rawText = await res.text();
+            let parsedOutcome;
+            if (utils && typeof utils.parseGradingServerResponse === 'function') {
+                parsedOutcome = utils.parseGradingServerResponse({
+                    ok: res.ok,
+                    status: res.status,
+                    contentType,
+                    rawText
+                });
+            } else {
+                let fallbackData = {};
+                try { fallbackData = rawText ? JSON.parse(rawText) : {}; } catch (_) { fallbackData = null; }
+                if (!res.ok) {
+                    parsedOutcome = {
+                        ok: false,
+                        error: (fallbackData && fallbackData.error) || ('خطأ من خادم التصحيح (' + res.status + ')')
+                    };
+                } else if (!fallbackData || typeof fallbackData !== 'object') {
+                    parsedOutcome = { ok: false, error: 'استجابة غير صالحة من خادم التصحيح' };
+                } else {
+                    parsedOutcome = { ok: true, data: fallbackData };
+                }
+            }
+
+            if (!parsedOutcome.ok) {
+                throw new Error(parsedOutcome.error || 'تعذرت قراءة نتيجة التصحيح من الخادم.');
+            }
+            const data = parsedOutcome.data;
 
             const normalizedAi = utils ? utils.normalizeAiGradingResult(data) : data;
             let annotatedUrl = '';
@@ -1719,7 +1934,7 @@
                 annotatedImageUrl: annotatedUrl || ''
             };
 
-            if (d) {
+            if (d && hasFirebaseAuthSession()) {
                 await Promise.allSettled([
                     d.ref('submissions/' + subKey).set(subRecord),
                     d.ref('examSubmissions/' + subKey).set(subRecord)
@@ -1736,8 +1951,14 @@
             openExGradingModal(subKey);
             msg(`تم تصحيح وتأشير الورقة (${normalizedAi.grade}/20) بمعرّف الأستاذ #${teacherId || '—'} ✅`);
         } catch (err) {
-            msg('تعذر التصحيح بالذكاء الاصطناعي: ' + (err && err.message || ''), true);
+            if (timeoutId) clearTimeout(timeoutId);
+            const isAbort = err && err.name === 'AbortError';
+            const friendly = isAbort
+                ? 'استغرق الاتصال بخادم التصحيح وقتاً طويلاً. يرجى المحاولة لاحقاً.'
+                : ('تعذر التصحيح بالذكاء الاصطناعي: ' + (err && err.message || 'الخادم غير متاح'));
+            showUnavailable(friendly);
         } finally {
+            if (timeoutId) clearTimeout(timeoutId);
             if (btn) {
                 btn.textContent = 'فحص وتصحيح الورقة';
                 btn.disabled = !tchDirectPhoto;
@@ -1791,7 +2012,7 @@
                 : `<span class="ex-tag warn">بانتظار التصحيح</span>`;
 
             const thumbsHtml = imgList.length
-                ? `<div class="ex-thumbs" style="margin:8px 0 4px;">${imgList.slice(0, 3).map(src => `<div class="ex-thumb" style="cursor:pointer;" onclick="openExImageLightbox('${esc(src)}')"><img src="${esc(src)}" alt="ورقة الإجابة" loading="lazy" onerror="window.exHandleImgError(this)"></div>`).join('')}</div>`
+                ? `<div class="ex-thumbs" style="margin:8px 0 4px;">${imgList.slice(0, 3).map(src => `<div class="ex-thumb" style="cursor:pointer;" onclick="openExImageLightbox('${esc(src)}')"><img ${renderSafeImgAttr(src)} alt="ورقة الإجابة" loading="lazy" onerror="window.exHandleImgError(this)"></div>`).join('')}</div>`
                 : (sub.exercisePrompt ? `<div class="ex-sub-prompt-snippet">${esc(sub.exercisePrompt.slice(0, 120))}${sub.exercisePrompt.length > 120 ? '...' : ''}</div>` : '<div class="ex-sub-empty-pics">لا توجد صور مرفقة</div>');
 
             const timeStr = sub.submittedAt ? formatRelativeTime(sub.submittedAt) : 'مؤخراً';
@@ -1820,6 +2041,7 @@
                 </div>
             </div>`;
         }).join('');
+        hydrateSafeExamImages(box);
         return filtered.length;
     }
 
@@ -1844,18 +2066,18 @@
             ? `<div style="margin-bottom:14px;">
                 <label style="font-size:13px; font-weight:700; display:block; margin-bottom:6px;">صور ورقة الحل (انقر لتكبير أي صورة وفحص الخطوات):</label>
                 <div style="display:flex; gap:10px; overflow-x:auto; padding-bottom:6px;">
-                    ${imgList.map(src => `<div style="flex-shrink:0; width:140px; height:180px; border-radius:8px; overflow:hidden; border:2px solid #e2e8f0; cursor:pointer;" onclick="openExImageLightbox('${esc(src)}')"><img src="${esc(src)}" alt="ورقة الحل" style="width:100%; height:100%; object-fit:contain; background:#000;"></div>`).join('')}
+                    ${imgList.map(src => `<div style="flex-shrink:0; width:140px; height:180px; border-radius:8px; overflow:hidden; border:2px solid #e2e8f0; cursor:pointer;" onclick="openExImageLightbox('${esc(src)}')"><img ${renderSafeImgAttr(src)} alt="ورقة الحل" style="width:100%; height:100%; object-fit:contain; background:#000;" onerror="window.exHandleImgError(this)"></div>`).join('')}
                 </div>
             </div>`
             : '';
 
-        const annotatedHtml = sub.annotatedImageUrl
+        const annotatedHtml = sub.annotatedImageUrl && safeImgUrl(sub.annotatedImageUrl)
             ? `<div class="ex-annotated-paper-box">
                 <div class="ex-annotated-paper-head">
                     <span>📌 الورقة المؤشرة بختم الأستاذ</span>
                     <button type="button" class="word-tool-btn" style="padding:2px 8px; font-size:11px;" onclick="window.ExamsCanvasAnnotator && window.ExamsCanvasAnnotator.downloadAnnotatedImage('${esc(safeImgUrl(sub.annotatedImageUrl))}')">⬇️ تحميل</button>
                 </div>
-                <img class="ex-annotated-paper-img" src="${esc(safeImgUrl(sub.annotatedImageUrl))}" alt="الورقة المؤشرة" onclick="openExImageLightbox('${esc(safeImgUrl(sub.annotatedImageUrl))}')">
+                <img class="ex-annotated-paper-img" ${renderSafeImgAttr(safeImgUrl(sub.annotatedImageUrl))} alt="الورقة المؤشرة" onclick="openExImageLightbox('${esc(safeImgUrl(sub.annotatedImageUrl))}')" onerror="window.exHandleImgError(this)">
             </div>`
             : '';
 
@@ -1887,6 +2109,7 @@
 
         const currentScore = sub.grade !== null && sub.grade !== undefined ? sub.grade : '';
         const currentFeedback = sub.teacherFeedback || '';
+        const currentStudentId = sub.studentId || sub.accountId || sub.studentUid || '';
 
         bodyEl.innerHTML = `
             <div style="font-size:13px; color:var(--c-muted); margin-bottom:10px;">
@@ -1900,13 +2123,21 @@
             <div style="background:var(--c-card); border:1px solid var(--c-border); padding:14px; border-radius:12px; margin-top:10px;">
                 <div style="font-weight:800; font-size:14px; margin-bottom:10px; color:#2563eb;">📝 تقييم وملاحظات الأستاذ:</div>
                 <div style="display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin-bottom:10px;">
-                    <label style="font-weight:700; font-size:13px;">العلامة المستحقة من 20:</label>
-                    <input type="number" id="gradingModalScore" min="0" max="20" step="0.25" placeholder="العلامة /20" value="${currentScore}" style="width:120px; padding:8px 10px; border-radius:8px; border:1px solid var(--c-border); font-size:14px; font-weight:bold;">
+                    <div style="flex:1; min-width:160px;">
+                        <label style="font-weight:700; font-size:13px; display:block; margin-bottom:4px;">معرّف الطالب (Student ID):</label>
+                        <input type="text" id="gradingModalStudentId" placeholder="معرّف الطالب / ID" value="${esc(currentStudentId)}" style="width:100%; box-sizing:border-box; padding:8px 10px; border-radius:8px; border:1px solid var(--c-border); font-size:13px; font-weight:bold;">
+                    </div>
+                    <div style="flex:1; min-width:140px;">
+                        <label style="font-weight:700; font-size:13px; display:block; margin-bottom:4px;">العلامة المستحقة من 20:</label>
+                        <input type="number" id="gradingModalScore" min="0" max="20" step="0.25" placeholder="العلامة /20" value="${currentScore}" style="width:100%; box-sizing:border-box; padding:8px 10px; border-radius:8px; border:1px solid var(--c-border); font-size:14px; font-weight:bold;">
+                    </div>
                 </div>
                 <label style="font-weight:700; font-size:13px; display:block; margin-bottom:6px;">الملاحظات والتوجيهات للطالب:</label>
                 <textarea id="gradingModalFeedback" rows="3" placeholder="اكتب الملاحظات والتصحيح المفصل للطالب هنا..." style="width:100%; box-sizing:border-box; padding:8px 10px; border-radius:8px; border:1px solid var(--c-border); font-size:13px; resize:vertical;">${esc(currentFeedback)}</textarea>
             </div>
         `;
+
+        hydrateSafeExamImages(bodyEl);
 
         if (submitBtn) {
             submitBtn.onclick = () => saveTeacherGrade(subId);
@@ -1920,7 +2151,7 @@
         if (modal) modal.classList.add('hidden');
     };
 
-    // Save and commit grade (strictly linked to teacher's 6-char account ID)
+    // Save and commit grade (strictly linked to studentId and teacher's 6-char account ID)
     window.saveTeacherGrade = async function (subId) {
         const lockKey = 'grade:' + subId;
         if (inFlightOps.has(lockKey)) return;
@@ -1929,8 +2160,22 @@
 
         const scoreInput = $('gradingModalScore');
         const feedbackInput = $('gradingModalFeedback');
+        const studentIdInput = $('gradingModalStudentId');
         const submitBtn = $('gradingModalSubmitBtn');
         const utils = U();
+
+        const studentIdVal = String(studentIdInput?.value || '').trim();
+        const studentIdValidation = utils && typeof utils.validateStudentId === 'function'
+            ? utils.validateStudentId(studentIdVal)
+            : { valid: Boolean(studentIdVal), studentId: studentIdVal, error: 'يرجى إدخال معرّف الطالب (Student ID)' };
+
+        if (!studentIdValidation.valid) {
+            msg(studentIdValidation.error || 'يرجى إدخال معرّف الطالب (Student ID)', true);
+            if (studentIdInput) studentIdInput.focus();
+            return;
+        }
+
+        const targetStudentId = studentIdValidation.studentId;
 
         const gradeValidation = utils
             ? utils.validateGrade(scoreInput?.value)
@@ -1955,6 +2200,8 @@
             status: 'graded',
             grade: scoreVal,
             teacherFeedback: feedbackVal,
+            studentId: targetStudentId,
+            accountId: targetStudentId,
             teacherId,
             teacherAccountId: teacherId,
             teacherName: getDisplayName(),
@@ -1963,28 +2210,34 @@
         };
 
         try {
-            if (d) {
+            if (d && hasFirebaseAuthSession()) {
+                const targetUid = sub.studentUid || targetStudentId;
                 const writes = [
                     d.ref('submissions/' + subId).update(patch),
                     d.ref('examSubmissions/' + subId).update(patch)
                 ];
-                if (sub.studentUid) {
-                    writes.push(d.ref('studentSubmissions/' + sub.studentUid + '/' + subId).update(patch));
-                    writes.push(d.ref('userExamResults/' + sub.studentUid + '/' + sub.exerciseId).set({
+                if (targetUid) {
+                    writes.push(d.ref('studentSubmissions/' + targetUid + '/' + subId).update(patch));
+                    writes.push(d.ref('userExamResults/' + targetUid + '/' + sub.exerciseId).set({
                         score: scoreVal,
                         feedback: feedbackVal,
                         exercise: sub.exerciseTitle || 'تمرين',
                         subject: sub.subjectKey || sub.subject,
                         gradedByTeacher: true,
                         teacherId,
+                        studentId: targetStudentId,
                         createdAt: ts()
                     }));
                 }
-                await Promise.allSettled(writes);
+                const writeResults = await Promise.allSettled(writes);
+                if (writeResults.every(r => r.status === 'rejected')) {
+                    const firstErr = writeResults.find(r => r.status === 'rejected');
+                    throw (firstErr && firstErr.reason) || new Error('PERMISSION_DENIED');
+                }
 
-                if (sub.studentUid && window.BellNotifications && typeof window.BellNotifications.pushNotification === 'function') {
-                    const notifyPreview = `👑 صحّح الأستاذ ورقة إجابتك في «${sub.exerciseTitle}» وحصلت على ${scoreVal}/20. ${feedbackVal ? 'ملاحظة: ' + feedbackVal : ''}`;
-                    await window.BellNotifications.pushNotification(sub.studentUid, {
+                if (targetUid && window.BellNotifications && typeof window.BellNotifications.pushNotification === 'function') {
+                    const notifyPreview = `👑 صحّح الأستاذ ورقة إجابتك في «${sub.exerciseTitle}» بمعرّف (${targetStudentId}) وحصلت على ${scoreVal}/20. ${feedbackVal ? 'ملاحظة: ' + feedbackVal : ''}`;
+                    await window.BellNotifications.pushNotification(targetUid, {
                         type: 'message',
                         preview: notifyPreview.slice(0, 110),
                         chatId: '',
@@ -2001,10 +2254,14 @@
             renderHistory();
 
             if (typeof showToast === 'function') {
-                showToast(`تم اعتماد التصحيح (${scoreVal}/20) وإرجاعه لسجل الطالب بنجاح ✅`);
+                showToast(`تم حفظ وإرجاع الورقة للطالب بمعرّف (${targetStudentId}) بنجاح ✅`);
             }
         } catch (err) {
-            msg('تعذر حفظ العلامة: ' + ((err && err.code) || 'تحقق من الشبكة'), true);
+            const errTxt = utils && typeof utils.formatFirebaseErrorAr === 'function'
+                ? utils.formatFirebaseErrorAr(err, 'تعذر حفظ العلامة')
+                : ('تعذر حفظ العلامة: ' + ((err && err.code) || 'تحقق من الشبكة'));
+            msg(errTxt, true);
+            if (typeof showToast === 'function') showToast(errTxt, true);
         } finally {
             inFlightOps.delete(lockKey);
             if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = '💾 تم — حفظ وإرجاع للطالب ✅'; }
@@ -2012,14 +2269,28 @@
     };
 
     window.openExImageLightbox = function (src) {
+        const clean = safeImgUrl(src);
+        if (!clean) {
+            msg('الصورة غير متوفرة للمعاينة', true);
+            return;
+        }
         const box = $('exImageLightbox');
         const img = $('exLightboxImg');
         if (!box || !img) return;
-        img.src = src;
+        if (window.ImageServer && typeof window.ImageServer.attachSafeImage === 'function') {
+            window.ImageServer.attachSafeImage(img, clean, () => {
+                window.closeExImageLightbox();
+                msg('تعذر عرض الصورة — الملف غير متوفر حالياً', true);
+            });
+        } else {
+            img.src = clean;
+        }
         box.classList.remove('hidden');
     };
     window.closeExImageLightbox = function () {
         const box = $('exImageLightbox');
+        const img = $('exLightboxImg');
+        if (img) img.removeAttribute('src');
         if (box) box.classList.add('hidden');
     };
 
@@ -2039,7 +2310,11 @@
         ['statement', 'solution'].forEach(kind => {
             const box = $(kind === 'statement' ? 'exShStThumbs' : 'exShSoThumbs');
             if (!box) return;
-            box.innerHTML = shareImgs[kind].map((x, i) => `<div class="ex-thumb"><img src="${esc(safeImgUrl(x.previewUrl || x.url || imgSrc(x)))}" alt=""><button type="button" class="ex-rm" onclick="exPublishRm('${kind}',${i})">✕</button></div>`).join('');
+            box.innerHTML = shareImgs[kind].map((x, i) => {
+                const src = safeImgUrl(x.previewUrl || x.url || imgSrc(x));
+                if (!src) return '';
+                return `<div class="ex-thumb"><img src="${esc(src)}" alt="" onerror="window.exHandleImgError(this)"><button type="button" class="ex-rm" onclick="exPublishRm('${kind}',${i})">✕</button></div>`;
+            }).join('');
         });
     }
     window.exShareRm = function (kind, i) { shareImgs[kind].splice(i, 1); drawShareImgs(); };
@@ -2086,12 +2361,26 @@
         drawShareImgs();
     };
 
+    function setPublishModalError(text) {
+        const errBox = $('exPublishModalError');
+        if (!errBox) return;
+        if (text) {
+            errBox.textContent = text;
+            errBox.classList.remove('hidden');
+        } else {
+            errBox.textContent = '';
+            errBox.classList.add('hidden');
+        }
+    }
+
     window.openExPublishModal = function () {
+        setPublishModalError('');
         const modal = $('exPublishModal');
         if (modal) modal.classList.remove('hidden');
     };
 
     window.closeExPublishModal = function () {
+        setPublishModalError('');
         const modal = $('exPublishModal');
         if (modal) modal.classList.add('hidden');
     };
@@ -2107,8 +2396,15 @@
 
     window.submitExPublishModal = async function () {
         if (inFlightOps.has('publishEx')) return;
+        setPublishModalError('');
         const d = db(); const u = uid();
-        if (!d || !u) { msg('سجّل الدخول أولاً', true); return; }
+        const utils = U();
+        if (!d || !hasFirebaseAuthSession()) {
+            const authErr = 'سجّل الدخول أولاً بحساب مفعل لنشر تمرين';
+            setPublishModalError(authErr);
+            msg(authErr, true);
+            return;
+        }
         const { y, s, sub } = current();
         const title = String($('exModalNewTitle')?.value || '').trim();
         const statement = String($('exModalNewStatement')?.value || '').trim();
@@ -2116,6 +2412,7 @@
 
         if (title.length < 3 || title === 'تمرين' || /^[.\s]+$/.test(title)) {
             const errText = 'أدخل عنواناً واضحاً ومفيداً للتمرين';
+            setPublishModalError(errText);
             if (typeof showToast === 'function') showToast(errText);
             else msg(errText, true);
             $('exModalNewTitle')?.focus();
@@ -2123,6 +2420,7 @@
         }
         if (statement.length < 10 && !shareImgs.statement.length) {
             const errText = 'اكتب نص التمرين كاملاً أو أرفق صورة للتمرين';
+            setPublishModalError(errText);
             if (typeof showToast === 'function') showToast(errText);
             else msg(errText, true);
             $('exModalNewStatement')?.focus();
@@ -2163,7 +2461,12 @@
             if (typeof showToast === 'function') showToast(msgText);
             load();
         } catch (err) {
-            msg('تعذر نشر التمرين: ' + ((err && err.code) || 'تحقق من الشبكة'), true);
+            const friendlyErr = utils && typeof utils.formatFirebaseErrorAr === 'function'
+                ? utils.formatFirebaseErrorAr(err, 'تعذر نشر التمرين')
+                : ('تعذر نشر التمرين: ' + ((err && err.code) || 'تحقق من الشبكة'));
+            setPublishModalError(friendlyErr);
+            msg(friendlyErr, true);
+            if (typeof showToast === 'function') showToast(friendlyErr, true);
         } finally {
             inFlightOps.delete('publishEx');
             if (btn) { btn.disabled = false; btn.textContent = 'نشر التمرين الآن'; }
@@ -2241,6 +2544,7 @@
     }
 
     async function callAi(prompt, withImages) {
+        const utils = U();
         const images = withImages ? shots.map(s => ({ mime: s.mime, data: s.data })) : [];
         let reply = '';
         if (window.AiService && typeof window.AiService.ask === 'function') {
@@ -2258,11 +2562,28 @@
                 method: 'POST', headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ prompt, taskProfile: 'grading', images })
             });
-            if (!res.ok) throw new Error('proxy ' + res.status);
-            const data = await res.json();
+            const rawText = await res.text().catch(() => '');
+            let data = null;
+            try { data = rawText ? JSON.parse(rawText) : {}; } catch (_) { data = null; }
+            if (!res.ok) {
+                throw new Error((data && data.error) || ('خطأ من خادم الذكاء الاصطناعي (' + res.status + ')'));
+            }
+            if (!data || typeof data !== 'object') {
+                throw new Error('استجابة غير صالحة من خادم الذكاء الاصطناعي.');
+            }
             reply = data.text || '';
         }
-        const cleaned = String(reply || '').replace(/```json|```/g, '').trim();
+        if (utils && typeof utils.parseSafeJsonReply === 'function') {
+            const parsed = utils.parseSafeJsonReply(reply);
+            if (!parsed || typeof parsed !== 'object') {
+                throw new Error('أعاد محرك الذكاء الاصطناعي تنسيقاً غير مكتمل. يرجى إعادة المحاولة.');
+            }
+            return parsed;
+        }
+        const cleaned = String(reply || '')
+            .replace(/<think\b[^>]*>[\s\S]*?<\/think>/gi, '')
+            .replace(/```(?:json)?|```/gi, '')
+            .trim();
         return JSON.parse(cleaned);
     }
 

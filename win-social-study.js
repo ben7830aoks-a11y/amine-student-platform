@@ -6,10 +6,14 @@ function resolveLocalProjectVideoUrl(idOrPath) {
         return window.ImageServer.resolveVideoUrl(idOrPath);
     }
     const str = String(idOrPath || '').trim();
+    if (!str) return '';
     if (/^vid_[a-zA-Z0-9_-]{8,40}$/.test(str)) {
         return '/api/videos/' + str;
     }
-    return str;
+    if (/^\/api\/videos\/(vid_[a-zA-Z0-9_-]{8,40})$/.test(str) || /^https?:\/\//i.test(str) || /^data:video\/(webm|mp4|ogg)/i.test(str)) {
+        return str;
+    }
+    return '';
 }
 
 function resolveLocalProjectVideo(proj) {
@@ -43,11 +47,15 @@ function resolveLocalProjectImages(proj) {
     const list = [];
     proj.images.slice(0, 4).forEach((item) => {
         if (!item) return;
-        if (item.kind === 'id' && /^[a-zA-Z0-9_-]{8,40}$/.test(String(item.id || ''))) {
+        const rawId = String(item.id || '').trim();
+        const isValidId = (window.ImageServer && typeof window.ImageServer.isValidImageId === 'function')
+            ? window.ImageServer.isValidImageId(rawId)
+            : /^(im|img)_[a-zA-Z0-9_-]{8,40}$/.test(rawId);
+        if (item.kind === 'id' && isValidId) {
             const src = (window.ImageServer && typeof window.ImageServer.resolveUrl === 'function')
-                ? window.ImageServer.resolveUrl(item.id)
-                : ('/api/images/' + item.id);
-            list.push({ kind: 'id', id: item.id, src });
+                ? window.ImageServer.resolveUrl(rawId)
+                : ('/api/images/' + rawId);
+            if (src) list.push({ kind: 'id', id: rawId, src });
         } else if (item.url || item.src) {
             const raw = String(item.url || item.src || '').trim();
             if (/^https:\/\//i.test(raw)) list.push({ kind: 'url', src: raw });
@@ -354,13 +362,26 @@ function renderSharedProjects() {
             videoEl.playsInline = true;
             videoEl.setAttribute('playsinline', '');
             videoEl.preload = 'metadata';
-            videoEl.src = videoMeta.src;
-            if (images[0] && images[0].src) videoEl.poster = images[0].src;
             videoEl.setAttribute('aria-label', proj.title || 'فيديو المشروع');
             const fallbackNote = document.createElement('div');
             fallbackNote.className = 'sp-video-error hidden';
-            fallbackNote.textContent = 'تعذر تشغيل ملف الفيديو حالياً.';
-            videoEl.addEventListener('error', () => fallbackNote.classList.remove('hidden'));
+            fallbackNote.textContent = 'تعذر تشغيل ملف الفيديو حالياً — الملف غير متوفر على الخادم.';
+            const showVideoFallback = () => {
+                videoEl.classList.add('hidden');
+                fallbackNote.classList.remove('hidden');
+            };
+            if (window.ImageServer && typeof window.ImageServer.attachSafeVideo === 'function') {
+                window.ImageServer.attachSafeVideo(
+                    videoEl,
+                    videoMeta.id || videoMeta.src,
+                    (images[0] && images[0].src) || '',
+                    showVideoFallback
+                );
+            } else {
+                videoEl.addEventListener('error', showVideoFallback);
+                videoEl.src = videoMeta.src;
+                if (images[0] && images[0].src) videoEl.poster = images[0].src;
+            }
             videoWrap.append(videoEl, fallbackNote);
             card.appendChild(videoWrap);
         }
@@ -373,10 +394,22 @@ function renderSharedProjects() {
                 const fig = document.createElement('div');
                 fig.className = 'sp-gallery-item';
                 const imgEl = document.createElement('img');
-                imgEl.src = imgObj.src;
                 imgEl.loading = 'lazy';
                 imgEl.alt = `${proj.title || 'صورة'} (${idx + 1})`;
+                const markBroken = () => {
+                    fig.classList.add('is-broken');
+                    const errEl = document.createElement('div');
+                    errEl.className = 'sp-img-fallback';
+                    errEl.textContent = 'الصورة غير متوفرة حالياً';
+                    fig.replaceChildren(errEl);
+                };
                 fig.appendChild(imgEl);
+                if (window.ImageServer && typeof window.ImageServer.attachSafeImage === 'function') {
+                    window.ImageServer.attachSafeImage(imgEl, imgObj.id || imgObj.src, markBroken);
+                } else {
+                    imgEl.onerror = markBroken;
+                    imgEl.src = imgObj.src;
+                }
                 gallery.appendChild(fig);
             });
             card.appendChild(gallery);
@@ -575,9 +608,21 @@ function openProjectPreview(projectId) {
         vEl.playsInline = true;
         vEl.setAttribute('playsinline', '');
         vEl.preload = 'metadata';
-        vEl.src = videoMeta.src;
-        if (images[0] && images[0].src) vEl.poster = images[0].src;
-        vWrap.appendChild(vEl);
+        const vFallback = document.createElement('div');
+        vFallback.className = 'sp-video-error hidden';
+        vFallback.textContent = 'تعذر تشغيل ملف الفيديو حالياً — الملف غير متوفر على الخادم.';
+        const onVidFail = () => {
+            vEl.classList.add('hidden');
+            vFallback.classList.remove('hidden');
+        };
+        if (window.ImageServer && typeof window.ImageServer.attachSafeVideo === 'function') {
+            window.ImageServer.attachSafeVideo(vEl, videoMeta.id || videoMeta.src, (images[0] && images[0].src) || '', onVidFail);
+        } else {
+            vEl.addEventListener('error', onVidFail);
+            vEl.src = videoMeta.src;
+            if (images[0] && images[0].src) vEl.poster = images[0].src;
+        }
+        vWrap.append(vEl, vFallback);
         box.appendChild(vWrap);
     } else if (images.length) {
         const gal = document.createElement('div');
@@ -587,9 +632,21 @@ function openProjectPreview(projectId) {
             const fig = document.createElement('div');
             fig.className = 'sp-gallery-item';
             const img = document.createElement('img');
-            img.src = imgObj.src;
             img.alt = proj.title || 'صورة المشروع';
+            const onImgFail = () => {
+                fig.classList.add('is-broken');
+                const errEl = document.createElement('div');
+                errEl.className = 'sp-img-fallback';
+                errEl.textContent = 'الصورة غير متوفرة حالياً';
+                fig.replaceChildren(errEl);
+            };
             fig.appendChild(img);
+            if (window.ImageServer && typeof window.ImageServer.attachSafeImage === 'function') {
+                window.ImageServer.attachSafeImage(img, imgObj.id || imgObj.src, onImgFail);
+            } else {
+                img.onerror = onImgFail;
+                img.src = imgObj.src;
+            }
             gal.appendChild(fig);
         });
         box.appendChild(gal);

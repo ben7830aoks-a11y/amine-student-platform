@@ -17,7 +17,7 @@
 }(typeof globalThis !== 'undefined' ? globalThis : (typeof self !== 'undefined' ? self : this), function () {
 
     const NVIDIA_NIM_ENDPOINT = 'https://integrate.api.nvidia.com/v1/chat/completions';
-    const NVIDIA_MODEL_ID = 'nvidia/nemotron-3-ultra-253b-a30b';
+    const NVIDIA_MODEL_ID = 'nvidia/nemotron-3-ultra-550b-a55b';
     const PROXY_URL = (typeof location !== 'undefined' && location.hostname && location.hostname.endsWith('github.io'))
         ? 'https://ai-proxy.amine-student.workers.dev'
         : '/api/ai-proxy';
@@ -139,6 +139,9 @@
         if (err.name === 'AbortError' || /timeout|aborted/i.test(msg)) {
             return 'استغرق نموذج NVIDIA Nemotron وقتاً أطول من المعتاد (انتهت مهلة الانتظار). يرجى إعادة المحاولة.';
         }
+        if (status === 413 || code === 'PAYLOAD_TOO_LARGE') {
+            return 'حجم البيانات أو الصورة المرسلة كبير جداً على الخادم (413). يرجى تقليل الحجم والمحاولة مجدداً.';
+        }
         if (
             code === 'MISSING_API_KEY' ||
             status === 503 ||
@@ -151,6 +154,11 @@
         }
         if (status === 429 || /429|rate limit|quota/i.test(msg)) {
             return 'تم تجاوز حد الاستخدام المؤقت لنموذج NVIDIA Nemotron. يرجى الانتظار بضع ثوانٍ ثم المحاولة.';
+        }
+        if (status === 502 || status === 504) {
+            return msg && !msg.startsWith('HTTP ')
+                ? msg
+                : 'تعذر الحصول على رد صالح من خادم الذكاء الاصطناعي (' + status + '). يرجى المحاولة بعد قليل.';
         }
         if (fallbackAttempted) {
             return 'تعذر إتمام الطلب عبر محرك NVIDIA Nemotron 3 Ultra والمزود الاحتياطي: ' + msg;
@@ -209,7 +217,15 @@
                 ? String(res.headers.get('content-type') || '').toLowerCase()
                 : 'application/json';
 
-            const data = await res.json().catch(() => null);
+            const rawText = await res.text().catch(() => '');
+            let data = null;
+            if (rawText) {
+                try {
+                    data = JSON.parse(rawText);
+                } catch (_) {
+                    data = null;
+                }
+            }
             if (!res.ok) {
                 const errObj = new Error((data && data.error) || ('HTTP ' + res.status));
                 errObj.status = res.status;
@@ -218,7 +234,7 @@
                 throw errObj;
             }
 
-            if (!data || (!contentType.includes('application/json') && !data.text)) {
+            if (!data || typeof data !== 'object' || (!contentType.includes('application/json') && !data.text)) {
                 throw new Error('تعذر الاتصال بخدمة الذكاء الاصطناعي (استجابة غير صالحة من الخادم).');
             }
 
@@ -301,7 +317,11 @@
             systemInstruction: 'أعد JSON array صالحة فقط بدون أي نصوص خارجية.'
         });
 
-        const match = String(raw || '').match(/\[[\s\S]*\]/);
+        const cleanedRaw = String(raw || '')
+            .replace(/<think\b[^>]*>[\s\S]*?<\/think>/gi, '')
+            .replace(/```(?:json)?|```/gi, '')
+            .trim();
+        const match = cleanedRaw.match(/\[[\s\S]*\]/);
         if (!match) throw new Error('تعذر استخراج أسئلة الاختبار بصيغة مهيكلة.');
         return JSON.parse(match[0]);
     }

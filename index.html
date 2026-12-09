@@ -10,6 +10,8 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="منصة الطالب">
     <link id="dynamicManifestLink" rel="manifest" href="./manifest.json">
+    <link rel="icon" href="./favicon.ico" sizes="any">
+    <link rel="icon" type="image/png" href="./icon-192.png">
     <link id="appleTouchIconLink" rel="apple-touch-icon" href="./icon-192.png">
     <title id="pageTitle">منصة الطالب الذكية</title>
     <!-- مكتبة رسم المنحنيات البيانية Chart.js -->
@@ -1585,6 +1587,7 @@
                                             <div id="exShSoThumbs" class="ex-thumbs" style="margin-top:6px;"></div>
                                         </div>
                                     </div>
+                                    <div id="exPublishModalError" class="ex-modal-error hidden" role="alert"></div>
                                 </div>
                                 <div class="ex-dialog-foot">
                                     <button type="button" class="word-tool-btn" onclick="closeExPublishModal()" style="background:#f1f5f9; color:#0f172a; min-height:40px; padding:8px 16px;">إلغاء</button>
@@ -1738,7 +1741,7 @@
                     <!-- عارض الصور المكبر (Lightbox) -->
                     <div id="exImageLightbox" class="ex-img-lightbox hidden" role="dialog" aria-modal="true" aria-label="عارض الصورة بالحجم الكامل" onclick="closeExImageLightbox()">
                         <button type="button" class="ex-img-lightbox-close" aria-label="إغلاق الصورة" onclick="closeExImageLightbox()">✕</button>
-                        <img id="exLightboxImg" src="" alt="ورقة الحل بالحجم الكامل" onclick="event.stopPropagation()">
+                        <img id="exLightboxImg" alt="ورقة الحل بالحجم الكامل" onclick="event.stopPropagation()">
                     </div>
                 </div>
             </div>
@@ -2067,11 +2070,11 @@
 
         <!-- أيقونة الروبوت الذكي العائم المراقب -->
         <div id="floatingBotWrapper" class="floating-bot-wrapper">
-            <button type="button" id="botHideX" class="bot-hide-x" title="إخفاء الروبوت" onclick="toggleBotVisibility()">✕</button>
-            <div id="botInspectorDrawer" class="bot-inspector-drawer hidden">
+            <button type="button" id="botHideX" class="bot-hide-x" title="إخفاء المساعد الذكي" aria-label="إخفاء المساعد الذكي" aria-controls="floatingBotWrapper" aria-expanded="true">✕</button>
+            <div id="botInspectorDrawer" class="bot-inspector-drawer hidden" role="dialog" aria-label="لوحة المساعد الأكاديمي الذكي">
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
                     <strong style="color:var(--accent); font-size:14px;">🤖 مراقب النافذة الذكي</strong>
-                    <button type="button" onclick="toggleBotDrawer(false)" style="background:transparent; border:none; color:#64748b; cursor:pointer; font-size:15px;">✕</button>
+                    <button type="button" id="botDrawerCloseBtn" aria-label="إغلاق لوحة المساعد" style="background:transparent; border:none; color:#64748b; cursor:pointer; font-size:15px;">✕</button>
                 </div>
                 <div id="botLiveContextBox" class="bot-context-box">جاري مراقبة النافذة الحالية...</div>
                 <div style="display:flex; gap:6px; margin-bottom:8px; flex-wrap:wrap;">
@@ -2079,18 +2082,18 @@
                     <button type="button" onclick="sendBotInsightToNote()" style="background:var(--primary); color:#fff; border:none; padding:7px 10px; border-radius:7px; cursor:pointer; font-size:11px; font-weight:bold;">📝 لملاحظة</button>
                 </div>
                 <div id="botMiniChat" class="bot-mini-chat"></div>
-                <div style="display:flex; gap:6px;">
-                    <input type="text" id="botMiniInput" placeholder="اسأل الروبوت عما تفعله..." style="flex:1; padding:8px; background:var(--bg-dark); color:#0f172a; border:1px solid var(--border); border-radius:7px; font-size:12px;" onkeypress="if(event.key==='Enter') sendBotMiniPrompt()">
-                    <button type="button" onclick="sendBotMiniPrompt()" style="background:var(--accent); color:#ffffff; border:none; padding:8px 11px; border-radius:7px; cursor:pointer; font-size:12px; font-weight:bold;">إرسال</button>
+                <div style="display:flex; gap:6px; align-items:center; width:100%;">
+                    <input type="text" id="botMiniInput" placeholder="اسأل الروبوت عما تفعله..." style="flex:1 1 0; min-width:0; width:0; padding:8px; background:var(--bg-dark); color:#0f172a; border:1px solid var(--border); border-radius:7px; font-size:12px;" onkeypress="if(event.key==='Enter') sendBotMiniPrompt()">
+                    <button type="button" onclick="sendBotMiniPrompt()" style="flex-shrink:0; background:var(--accent); color:#ffffff; border:none; padding:8px 11px; border-radius:7px; cursor:pointer; font-size:12px; font-weight:bold;">إرسال</button>
                 </div>
             </div>
 
             <div class="bot-controls-row">
-                <div id="botSpeechBubble" class="bot-speech-bubble" onclick="toggleBotDrawer()">أراقب نافذتك الآن... اضغط للتحدث أو اسحبني 🤖</div>
-                <button type="button" id="botQuietToggleBtn" class="bot-quiet-btn" onclick="toggleBotQuietMode()">🔇</button>
+                <div id="botSpeechBubble" class="bot-speech-bubble" role="button" tabindex="0">أراقب نافذتك الآن... اضغط للتحدث أو اسحبني 🤖</div>
+                <button type="button" id="botQuietToggleBtn" class="bot-quiet-btn" aria-label="كتم أو إظهار فقاعة المساعد">🔇</button>
             </div>
 
-            <button type="button" id="botFabBtn" class="bot-robot bot-fab-btn" title="الروبوت الذكي المراقب">
+            <button type="button" id="botFabBtn" class="bot-robot bot-fab-btn" title="الروبوت الذكي المراقب" aria-label="فتح أو إغلاق لوحة المساعد الذكي" aria-controls="botInspectorDrawer" aria-expanded="false">
                 <span class="bot-watch-tag" id="botMoodTag">👁️</span>
                 <div class="bot-antenna"></div>
                 <div class="bot-face-visor">
@@ -2099,6 +2102,7 @@
                 </div>
             </button>
         </div>
+        <button type="button" id="botShowBtn" class="bot-show-btn hidden" title="إظهار المساعد الذكي" aria-label="إظهار المساعد الذكي" aria-controls="floatingBotWrapper" aria-expanded="false">🤖</button>
 
         <!-- شريط التحديد العائم لأدوات التنسيق والذكاء الاصطناعي -->
         <div id="editorSelectionToolbar" class="editor-selection-toolbar" role="toolbar" aria-label="أدوات النص المحدد">
@@ -2457,6 +2461,7 @@
     <script src="share-project-utils.js"></script>
     <script src="win-social-study.js"></script>
     <script src="win-ai-ocr.js"></script>
+    <script src="bot-toggle-utils.js"></script>
     <script src="shell-bot.js"></script>
     <script src="bot-walker.js"></script>
     <script src="bot-anim.js"></script>
