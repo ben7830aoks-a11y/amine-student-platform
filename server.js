@@ -16,10 +16,27 @@ const HOST = '0.0.0.0';
 
 app.use(express.json({ limit: '10mb' }));
 
-/* ---------- Gemini SDK clients (server-side only) ---------- */
+/* ---------- AI Engines: NVIDIA Nemotron 3 Ultra (Primary) + Gemini SDK (Secondary) ---------- */
 const AI_HTTP_OPTIONS = {
   headers: { 'User-Agent': 'aistudio-build' }
 };
+
+const NVIDIA_ENDPOINT = process.env.NVIDIA_API_ENDPOINT || 'https://integrate.api.nvidia.com/v1/chat/completions';
+const NVIDIA_MODEL_ID = process.env.NVIDIA_MODEL || 'nvidia/nemotron-3-ultra-550b-a55b';
+const NVIDIA_FALLBACK_MODELS = [
+  NVIDIA_MODEL_ID,
+  'nvidia/llama-3.1-nemotron-ultra-253b-v1',
+  'nvidia/nemotron-3-super-120b-a12b'
+].filter((v, i, a) => v && a.indexOf(v) === i);
+
+function getNvidiaApiKey(req) {
+  return (
+    process.env.NVIDIA_API_KEY ||
+    process.env.VITE_NVIDIA_API_KEY ||
+    (req && req.headers && (req.headers['x-nvidia-api-key'] || (typeof req.headers['authorization'] === 'string' && req.headers['authorization'].replace(/^Bearer\s+/i, '')))) ||
+    ''
+  ).trim();
+}
 
 function getAiClient() {
   const apiKey = process.env.GEMINI_API_KEY;
@@ -33,84 +50,379 @@ function getTtsClient() {
   return new GoogleGenAI({ apiKey, apiVersion: 'v1beta', httpOptions: AI_HTTP_OPTIONS });
 }
 
-function formatAiError(err) {
-  const status = Number(err && (err.status || err.statusCode)) || 502;
-  const msg = String((err && err.message) || 'AI request failed');
-  if (status === 400 || /API_KEY_INVALID/i.test(msg)) {
-    return { status: 400, error: 'مفتاح Gemini API غير صالح أو مرفوض. تحقق من Settings > Secrets.' };
+const TASK_PROFILES = {
+  teacher_assistant: {
+    temperature: 0.5,
+    top_p: 0.95,
+    max_tokens: 3500,
+    deepReasoning: false,
+    roleDescription: 'مساعد أكاديمي ومرافق دراسي ذكي للطلاب في الحصص والمذاكرة اليومية، يقدم إجابات تربوية وشروحات سريعة ومبسطة.'
+  },
+  chat: {
+    temperature: 0.5,
+    top_p: 0.95,
+    max_tokens: 3500,
+    deepReasoning: false,
+    roleDescription: 'مساعد ذكي للحوار الدراسي المباشر مع الطلاب.'
+  },
+  grading: {
+    temperature: 0.2,
+    top_p: 0.90,
+    max_tokens: 4096,
+    deepReasoning: true,
+    roleDescription: 'أستاذ أكاديمي خبير ومصحح دقيق لأوراق الامتحانات والتمارين، يركز على التحليل الرياضي والمنطقي العميق والتصحيح المنصف خطوة بخطوة من 20 درجة.'
+  },
+  math_science: {
+    temperature: 0.2,
+    top_p: 0.90,
+    max_tokens: 4096,
+    deepReasoning: true,
+    roleDescription: 'خبير في الاستدلال الرياضي والعلمي والهندسي، يحلل المعادلات والمسائل المعقدة بدقة متناهية.'
+  },
+  quiz: {
+    temperature: 0.2,
+    top_p: 0.90,
+    max_tokens: 3000,
+    deepReasoning: true,
+    roleDescription: 'مختص في تصميم اختبارات ومسابقات تعليمية وبطاقات مراجعة بصيغة JSON مهيكلة ومنضبطة.'
+  },
+  notes: {
+    temperature: 0.3,
+    top_p: 0.92,
+    max_tokens: 3500,
+    deepReasoning: false,
+    roleDescription: 'مساعد في تلخيص وتنظيم وتوسيع الملاحظات الدراسية وصياغتها بلغة أكاديمية رصينة.'
   }
-  if (status === 403 || /PERMISSION_DENIED/i.test(msg)) {
-    return { status: 403, error: 'تم رفض الصلاحية لمفتاح Gemini API. تحقق من Settings > Secrets.' };
+};
+
+const ARABIC_FIRST_BASE_SYSTEM = `أنت المساعد الأكاديمي الذكي المعتمد في منصة الطالب الذكية، تعمل بمحرك الذكاء الاصطناعي فائق الدقة NVIDIA Nemotron 3 Ultra.
+التزم دائماً بالقواعد الصارمة التالية:
+1. الصياغة باللغة العربية الفصحى المبسطة: يجب أن تكون الإجابات بالعربية الفصحى الواضحة والمنظمة، المناسبة للطلاب، دون خلط لغوي عشوائي.
+2. سلامة المعادلات والرموز العلمية: اكتب الرموز والمعادلات الرياضية بصيغ واضحة (مثل LaTeX أو صيغ رياضية منضبطة مثل $f(x)$) مع المحافظة على اتجاه الرموز والمعادلات دون تشويه.
+3. المنهجية التربوية خطوة بخطوة: اشرح بأسلوب تفصيلي وسلس يعتمد الترتيب المنطقي والنقاط الواضحة.
+4. الأمانة والدقة: لا تختلق إجابات غير مؤكدة، والتزم بالمعطيات بدقة.`;
+
+function buildSystemPrompt(taskProfileKey, customInstruction) {
+  const profile = TASK_PROFILES[taskProfileKey] || TASK_PROFILES.teacher_assistant;
+  const parts = [
+    ARABIC_FIRST_BASE_SYSTEM,
+    `طبيعة المهمة الحالية: ${profile.roleDescription}`
+  ];
+  if (customInstruction && typeof customInstruction === 'string' && customInstruction.trim()) {
+    parts.push(`تعليمات إضافية خاصة بالمهمة:\n${customInstruction.trim()}`);
   }
-  if (status === 429 || /RESOURCE_EXHAUSTED/i.test(msg)) {
-    return { status: 429, error: 'تم تجاوز حد الاستخدام المؤقت للذكاء الاصطناعي. حاول بعد قليل.' };
-  }
-  return { status: status >= 400 && status < 600 ? status : 502, error: 'تعذر إتمام طلب الذكاء الاصطناعي حالياً.' };
+  return parts.join('\n\n');
 }
 
-// Unified AI generation endpoint (text, multimodal images, optional chat history + systemInstruction)
-app.post('/api/ai-proxy', async (req, res) => {
-  const ai = getAiClient();
-  if (!ai) {
-    return res.status(503).json({ error: 'GEMINI_API_KEY غير مضبوط على الخادم' });
+async function callNvidiaSingleModel({ modelId, messages, profile, apiKey, withThinkingKwargs }) {
+  const payload = {
+    model: modelId,
+    messages,
+    temperature: profile.temperature,
+    top_p: profile.top_p,
+    max_tokens: profile.max_tokens
+  };
+  if (withThinkingKwargs && typeof profile.deepReasoning === 'boolean') {
+    payload.chat_template_kwargs = { enable_thinking: profile.deepReasoning };
   }
 
-  const prompt = String((req.body && req.body.prompt) || '').slice(0, 16000).trim();
-  if (!prompt) {
-    return res.status(400).json({ error: 'Empty prompt' });
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 35000);
+
+  try {
+    const response = await fetch(NVIDIA_ENDPOINT, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${apiKey}`,
+        'Accept': 'application/json'
+      },
+      body: JSON.stringify(payload),
+      signal: controller.signal
+    });
+    clearTimeout(timeoutId);
+
+    if (!response.ok) {
+      const errBody = await response.text().catch(() => '');
+      const errObj = new Error(`NVIDIA NIM (${modelId}) returned ${response.status}: ${errBody.slice(0, 300)}`);
+      errObj.status = response.status;
+      errObj.isNvidiaError = true;
+      throw errObj;
+    }
+
+    const data = await response.json();
+    const rawMsg = data?.choices?.[0]?.message || {};
+    const text = String(rawMsg.content || '').trim();
+    if (!text) {
+      throw new Error(`NVIDIA NIM (${modelId}) returned empty completion text`);
+    }
+
+    return {
+      text,
+      provider: 'nvidia-nemotron-3-ultra',
+      model: modelId
+    };
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
+async function callNvidiaNemotron({ prompt, systemPrompt, taskProfile, history, images, apiKey }) {
+  const profile = TASK_PROFILES[taskProfile] || TASK_PROFILES.teacher_assistant;
+  const messages = [];
+
+  if (systemPrompt) {
+    messages.push({ role: 'system', content: systemPrompt });
   }
 
-  const systemInstruction = req.body && typeof req.body.systemInstruction === 'string'
-    ? req.body.systemInstruction.slice(0, 3000)
-    : undefined;
-
-  const images = Array.isArray(req.body && req.body.images) ? req.body.images.slice(0, 4) : [];
-  const history = Array.isArray(req.body && req.body.history) ? req.body.history.slice(-12) : [];
-
-  const userParts = [{ text: prompt }];
-  for (const img of images) {
-    if (img && typeof img.mime === 'string' && typeof img.data === 'string' && /^image\/(png|jpeg|jpg|webp|gif)$/i.test(img.mime)) {
-      userParts.push({
-        inlineData: {
-          mimeType: img.mime,
-          data: img.data
-        }
+  if (Array.isArray(history)) {
+    for (const h of history) {
+      if (!h || !h.text) continue;
+      messages.push({
+        role: h.role === 'model' || h.role === 'assistant' ? 'assistant' : 'user',
+        content: String(h.text).slice(0, 3000)
       });
     }
   }
 
+  let userContent = prompt;
+  if (Array.isArray(images) && images.length > 0) {
+    userContent = [{ type: 'text', text: prompt }];
+    for (const img of images) {
+      if (img && img.mime && img.data) {
+        userContent.push({
+          type: 'image_url',
+          image_url: {
+            url: `data:${img.mime};base64,${img.data}`
+          }
+        });
+      }
+    }
+  }
+
+  messages.push({
+    role: 'user',
+    content: userContent
+  });
+
+  let lastErr = null;
+  for (const modelId of NVIDIA_FALLBACK_MODELS) {
+    try {
+      return await callNvidiaSingleModel({
+        modelId,
+        messages,
+        profile,
+        apiKey,
+        withThinkingKwargs: true
+      });
+    } catch (err) {
+      lastErr = err;
+      if (err.status === 400 || err.status === 422) {
+        try {
+          return await callNvidiaSingleModel({
+            modelId,
+            messages,
+            profile,
+            apiKey,
+            withThinkingKwargs: false
+          });
+        } catch (retryErr) {
+          lastErr = retryErr;
+        }
+      }
+      if (err.status === 404) {
+        continue;
+      }
+      throw lastErr;
+    }
+  }
+  throw lastErr || new Error('NVIDIA NIM models unavailable');
+}
+
+async function callGeminiFallback({ prompt, systemPrompt, history, images }) {
+  const ai = getAiClient();
+  if (!ai) {
+    throw new Error('Neither NVIDIA_API_KEY nor GEMINI_API_KEY is configured on the server.');
+  }
+
+  const userParts = [{ text: prompt }];
+  if (Array.isArray(images)) {
+    for (const img of images) {
+      if (img && typeof img.mime === 'string' && typeof img.data === 'string') {
+        userParts.push({
+          inlineData: {
+            mimeType: img.mime,
+            data: img.data
+          }
+        });
+      }
+    }
+  }
+
   const contents = [];
-  for (const turn of history) {
-    if (!turn || typeof turn.text !== 'string' || !turn.text.trim()) continue;
-    contents.push({
-      role: turn.role === 'model' ? 'model' : 'user',
-      parts: [{ text: turn.text.slice(0, 3000) }]
-    });
+  if (Array.isArray(history)) {
+    for (const turn of history) {
+      if (!turn || typeof turn.text !== 'string' || !turn.text.trim()) continue;
+      contents.push({
+        role: turn.role === 'model' || turn.role === 'assistant' ? 'model' : 'user',
+        parts: [{ text: turn.text.slice(0, 3000) }]
+      });
+    }
   }
   contents.push({ role: 'user', parts: userParts });
 
   const model = process.env.AI_MODEL || 'gemini-4-hydrogen';
-  try {
-    const response = await ai.models.generateContent({
-      model,
-      contents,
-      config: systemInstruction ? { systemInstruction } : undefined
-    });
-    return res.json({ text: String(response.text || '') });
-  } catch (err) {
-    console.error('[ai-proxy]', err && err.message ? err.message : err);
-    const formatted = formatAiError(err);
-    return res.status(formatted.status).json({ error: formatted.error });
+  const response = await ai.models.generateContent({
+    model,
+    contents,
+    config: systemPrompt ? { systemInstruction: systemPrompt } : undefined
+  });
+
+  const text = String(response.text || '').trim();
+  if (!text) {
+    throw new Error('Gemini returned empty completion text');
   }
+
+  return {
+    text,
+    provider: 'gemini-fallback',
+    model
+  };
+}
+
+function formatAiError(err) {
+  const status = Number(err && (err.status || err.statusCode)) || 502;
+  const msg = String((err && err.message) || 'AI request failed');
+  if (err && err.name === 'AbortError') {
+    return { status: 504, code: 'AI_TIMEOUT', error: 'استغرق محرك الذكاء الاصطناعي وقتاً طويلاً للرد. حاول بسؤال أقصر أو أعد المحاولة.' };
+  }
+  if (status === 400 || /API_KEY_INVALID/i.test(msg)) {
+    return { status: 400, code: 'BAD_AI_REQUEST', error: 'مفتاح الذكاء الاصطناعي غير صالح أو مرفوض. تحقق من الإعدادات.' };
+  }
+  if (status === 401 || status === 403 || /PERMISSION_DENIED/i.test(msg)) {
+    return { status: 403, code: 'INVALID_API_KEY', error: 'تم رفض الصلاحية لمفتاح الذكاء الاصطناعي. تحقق من صحة المفتاح في الإعدادات.' };
+  }
+  if (status === 404) {
+    return { status: 502, code: 'MODEL_NOT_FOUND', error: 'معرّف نموذج الذكاء الاصطناعي غير متوفر حالياً على المزود. تحقق من إعدادات النموذج.' };
+  }
+  if (status === 429 || /RESOURCE_EXHAUSTED/i.test(msg)) {
+    return { status: 429, code: 'RATE_LIMITED', error: 'تم تجاوز حد الاستخدام المؤقت للذكاء الاصطناعي. حاول بعد قليل.' };
+  }
+  if (/fetch failed|ENOTFOUND|ECONNREFUSED|ETIMEDOUT|network/i.test(msg)) {
+    return { status: 502, code: 'UPSTREAM_UNREACHABLE', error: 'تعذر الوصول إلى خادم الذكاء الاصطناعي الخارجي حالياً.' };
+  }
+  return { status: status >= 400 && status < 600 ? status : 502, code: 'AI_UPSTREAM_ERROR', error: 'تعذر إتمام طلب الذكاء الاصطناعي حالياً.' };
+}
+
+// Lightweight status check for AI availability (never leaks keys)
+app.get('/api/ai-status', (req, res) => {
+  const hasNvidia = Boolean(getNvidiaApiKey(req));
+  const hasGemini = Boolean(process.env.GEMINI_API_KEY);
+  res.json({
+    ok: true,
+    configured: hasNvidia || hasGemini,
+    hasNvidia,
+    hasGemini,
+    primary: 'nvidia-nemotron-3-ultra',
+    model: NVIDIA_MODEL_ID
+  });
+});
+
+// Unified AI generation endpoint (NVIDIA Nemotron 3 Ultra primary with Gemini fallback)
+app.post('/api/ai-proxy', async (req, res) => {
+  const prompt = String((req.body && req.body.prompt) || '').slice(0, 16000).trim();
+  if (!prompt) {
+    return res.status(400).json({ error: 'الرجاء إدخال نص السؤال أو الملاحظة' });
+  }
+
+  const taskProfile = String((req.body && req.body.taskProfile) || 'teacher_assistant').trim();
+  const customInstruction = req.body && typeof req.body.systemInstruction === 'string'
+    ? req.body.systemInstruction.slice(0, 3000)
+    : undefined;
+
+  const systemPrompt = buildSystemPrompt(taskProfile, customInstruction);
+  const images = Array.isArray(req.body && req.body.images) ? req.body.images.slice(0, 4) : [];
+  const history = Array.isArray(req.body && req.body.history) ? req.body.history.slice(-12) : [];
+  const nvidiaKey = getNvidiaApiKey(req);
+  const geminiConfigured = Boolean(process.env.GEMINI_API_KEY);
+
+  if (!nvidiaKey && !geminiConfigured) {
+    console.warn('[ai-service] Neither NVIDIA_API_KEY nor GEMINI_API_KEY is configured on the server.');
+    return res.status(503).json({
+      code: 'MISSING_API_KEY',
+      error: 'محرك الذكاء الاصطناعي غير مفعّل حالياً على الخادم. يرجى إضافة مفتاح NVIDIA_API_KEY أو GEMINI_API_KEY في متغيرات البيئة (Secrets).'
+    });
+  }
+
+  // 1. Primary Engine: NVIDIA Nemotron 3 Ultra
+  let nvidiaErr = null;
+  if (nvidiaKey) {
+    try {
+      const result = await callNvidiaNemotron({
+        prompt,
+        systemPrompt,
+        taskProfile,
+        history,
+        images,
+        apiKey: nvidiaKey
+      });
+      return res.json({
+        ok: true,
+        text: result.text,
+        provider: result.provider,
+        model: result.model,
+        taskProfile
+      });
+    } catch (err) {
+      nvidiaErr = err;
+      console.warn('[ai-service: nvidia-fallback]', err && err.message ? err.message : err);
+      if ((err.status === 401 || err.status === 403) && !geminiConfigured) {
+        return res.status(401).json({
+          code: 'INVALID_API_KEY',
+          error: 'مفتاح NVIDIA API غير صالح أو غير مصرح به. يرجى التحقق من المفتاح في الإعدادات.'
+        });
+      }
+    }
+  } else {
+    console.info('[ai-service] NVIDIA_API_KEY not configured, falling back to secondary Gemini model.');
+  }
+
+  // 2. Secondary Engine: Gemini Fallback (only when GEMINI_API_KEY is configured)
+  if (geminiConfigured) {
+    try {
+      const result = await callGeminiFallback({
+        prompt,
+        systemPrompt,
+        history,
+        images
+      });
+      return res.json({
+        ok: true,
+        text: result.text,
+        provider: result.provider,
+        model: result.model,
+        taskProfile,
+        notice: !nvidiaKey ? 'يعمل بالمزود الاحتياطي (NVIDIA_API_KEY غير مضبوط)' : 'تم الانتقال تلقائياً للمزود الاحتياطي'
+      });
+    } catch (fallbackErr) {
+      console.warn('[ai-service: all providers failed]', fallbackErr && fallbackErr.message ? fallbackErr.message : fallbackErr);
+      const formatted = formatAiError(fallbackErr);
+      return res.status(formatted.status).json({
+        code: formatted.code,
+        error: formatted.error || 'تعذر إتمام طلب الذكاء الاصطناعي حالياً من المزودين.'
+      });
+    }
+  }
+
+  const formattedNvidia = formatAiError(nvidiaErr);
+  return res.status(formattedNvidia.status).json({
+    code: formattedNvidia.code,
+    error: formattedNvidia.error
+  });
 });
 
 // Dedicated AI exam & test paper grading with error breakdown and visual coordinates
 app.post('/api/ai-grade-paper', async (req, res) => {
-  const ai = getAiClient();
-  if (!ai) {
-    return res.status(503).json({ error: 'GEMINI_API_KEY غير مضبوط على الخادم' });
-  }
-
   const rawImages = Array.isArray(req.body && req.body.images)
     ? req.body.images
     : (req.body && req.body.image ? [req.body.image] : []);
@@ -206,6 +518,48 @@ ${teacherId ? '- معرّف الأستاذ المصحح: ' + teacherId : ''}
 3. إذا كان الحل ممتازاً وبدون أي أخطاء، امنح 20 واجعل mistakes فارغة وضع إشارات صح في annotations.
 4. أجب بكائن JSON صالح ومباشر.`;
 
+  const nvidiaKey = getNvidiaApiKey(req);
+  const ai = getAiClient();
+  if (!nvidiaKey && !ai) {
+    return res.status(503).json({ error: 'لم يتم العثور على مفتاح NVIDIA_API_KEY أو GEMINI_API_KEY على الخادم' });
+  }
+
+  // 1. Primary Engine: NVIDIA Nemotron 3 Ultra for Exercise Grading
+  if (nvidiaKey) {
+    try {
+      const imagesForNvidia = imageParts.map(p => ({
+        mime: p.inlineData.mimeType,
+        data: p.inlineData.data
+      }));
+      const nResult = await callNvidiaNemotron({
+        prompt: promptText,
+        systemPrompt: buildSystemPrompt('grading', 'أعد كائن JSON خالص وصحيح فقط وفق الحقول والمواصفات المحددة بدون أي نص خارجي.'),
+        taskProfile: 'grading',
+        images: imagesForNvidia,
+        apiKey: nvidiaKey
+      });
+
+      const rawOutput = String(nResult.text || '').trim();
+      let parsed = {};
+      try {
+        parsed = JSON.parse(rawOutput);
+      } catch (_) {
+        const match = rawOutput.match(/\{[\s\S]*\}/);
+        if (match) parsed = JSON.parse(match[0]);
+      }
+
+      const { normalizeAiGradingResult } = require('./exams-utils.js');
+      const result = normalizeAiGradingResult(parsed);
+      return res.json({ ok: true, provider: 'nvidia-nemotron-3-ultra', ...result });
+    } catch (nvidiaErr) {
+      console.warn('[ai-grade-paper: nvidia-fallback]', nvidiaErr && nvidiaErr.message ? nvidiaErr.message : nvidiaErr);
+      if (!ai) {
+        return res.status(502).json({ error: 'تعذر تصحيح الورقة عبر NVIDIA Nemotron 3 Ultra، والمزود الاحتياطي غير متاح.' });
+      }
+    }
+  }
+
+  // 2. Secondary Engine: Gemini Fallback
   const contents = [
     {
       role: 'user',
@@ -239,7 +593,7 @@ ${teacherId ? '- معرّف الأستاذ المصحح: ' + teacherId : ''}
 
     const { normalizeAiGradingResult } = require('./exams-utils.js');
     const result = normalizeAiGradingResult(parsed);
-    return res.json({ ok: true, ...result });
+    return res.json({ ok: true, provider: 'gemini-fallback', ...result });
   } catch (err) {
     console.error('[ai-grade-paper]', err && err.message ? err.message : err);
     const formatted = formatAiError(err);

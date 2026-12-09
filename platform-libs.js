@@ -201,10 +201,15 @@
     Platform.AI_PROXY_URL = (typeof location !== 'undefined' && location.hostname && location.hostname.endsWith('github.io'))
         ? 'https://ai-proxy.amine-student.workers.dev'
         : '/api/ai-proxy';
+
     Platform.askAi = async function (prompt, options = {}) {
+        if (typeof window !== 'undefined' && window.AiService && typeof window.AiService.ask === 'function') {
+            return window.AiService.ask(prompt, options);
+        }
         if (!Platform.AI_PROXY_URL) throw new Error('AI proxy URL not configured');
         const payload = {
-            prompt: String(prompt || '').slice(0, 16000)
+            prompt: String(prompt || '').slice(0, 16000),
+            taskProfile: options.taskProfile || 'teacher_assistant'
         };
         if (options.systemInstruction) payload.systemInstruction = String(options.systemInstruction).slice(0, 3000);
         if (Array.isArray(options.history) && options.history.length) payload.history = options.history.slice(-12);

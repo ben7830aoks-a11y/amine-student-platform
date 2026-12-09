@@ -73,9 +73,12 @@
     let lastLoadFailed = false;
     let pendingDeleteId = null;
 
-    // Track expanded discussion threads & duplicate-submit locks
+    // Track expanded discussion threads, reference solutions, likes & duplicate-submit locks
     const openCommentThreads = new Set();
+    const openRefSolutions = new Set();
     const inFlightOps = new Set();
+    const likesData = {};        // exId -> { count: number, liked: boolean }
+    const LS_EX_LIKES = 'ssp_ex_local_likes_v1';
 
     // Facebook-style comments & nested replies draft state (kept strictly inside module, accessed via window handlers)
     const commentsData = {};     // exId -> array of comments (each has replies array)
@@ -159,14 +162,34 @@
         if (view === 'teacher') renderTeacher();
     };
 
+    function getRawSearchInput() {
+        const unified = $('exSearch');
+        const legacy = $('exPersonIdInput');
+        return String((unified && unified.value) || (legacy && legacy.value) || '').trim();
+    }
+
+    function isLikelyIdQuery(raw) {
+        const s = String(raw || '').trim();
+        if (!s) return false;
+        if (/^#[a-zA-Z0-9]{2,6}$/.test(s)) return true;
+        if (/^[0-9]{4,6}$/.test(s)) return true;
+        if (/^[a-zA-Z0-9]{6}$/.test(s)) return true;
+        return false;
+    }
+
     function getPersonSearchQuery() {
-        return sanitizeAcctId(($('exPersonIdInput') && $('exPersonIdInput').value) || '');
+        const legacy = $('exPersonIdInput');
+        if (legacy && legacy.value) return sanitizeAcctId(legacy.value);
+        const raw = String(($('exSearch') && $('exSearch').value) || '').trim();
+        if (isLikelyIdQuery(raw)) return sanitizeAcctId(raw);
+        return '';
     }
 
     function renderPersonSummary() {
         const bar = $('exPersonSummaryBar');
+        const rawSearch = getRawSearchInput();
         const q = getPersonSearchQuery();
-        $('exPersonIdClearBtn')?.classList.toggle('hidden', !q.length);
+        $('exPersonIdClearBtn')?.classList.toggle('hidden', !rawSearch.length);
         if (!bar) return;
         if (!q) {
             bar.classList.add('hidden');
@@ -202,6 +225,27 @@
         if (view === 'teacher' && isTeacherMode) renderTeacher();
     }
 
+    window.onExUnifiedSearchInput = function (val) {
+        const raw = String(val || '');
+        if ($('exPersonIdInput')) {
+            $('exPersonIdInput').value = isLikelyIdQuery(raw.trim()) ? sanitizeAcctId(raw) : '';
+        }
+        refreshAllPersonFilteredViews();
+    };
+
+    window.triggerExUnifiedSearch = function () {
+        const raw = getRawSearchInput();
+        if (!raw) {
+            refreshAllPersonFilteredViews();
+            return;
+        }
+        if (isLikelyIdQuery(raw)) {
+            window.searchExPersonById();
+        } else {
+            refreshAllPersonFilteredViews();
+        }
+    };
+
     window.onExPersonIdInput = function (val) {
         const cleaned = sanitizeAcctId(val);
         const el = $('exPersonIdInput');
@@ -210,12 +254,10 @@
     };
 
     window.searchExPersonById = function () {
-        const el = $('exPersonIdInput');
-        const q = sanitizeAcctId(el ? el.value : '');
-        if (el && el.value !== q) el.value = q;
+        const q = getPersonSearchQuery();
         if (!q) {
             msg('أدخل معرّف الشخص (6 رموز) للبحث', true);
-            el?.focus();
+            $('exSearch')?.focus();
             refreshAllPersonFilteredViews();
             return;
         }
@@ -232,10 +274,10 @@
     };
 
     window.clearExPersonId = function () {
-        const el = $('exPersonIdInput');
-        if (el) el.value = '';
+        if ($('exSearch')) $('exSearch').value = '';
+        if ($('exPersonIdInput')) $('exPersonIdInput').value = '';
         refreshAllPersonFilteredViews();
-        el?.focus();
+        $('exSearch')?.focus();
     };
 
     function getDisplayName() {
@@ -356,6 +398,32 @@
         return false;
     }
 
+    function loadLocalLikes() {
+        try {
+            const raw = localStorage.getItem(LS_EX_LIKES);
+            return raw ? JSON.parse(raw) : {};
+        } catch (_) {
+            return {};
+        }
+    }
+
+    function saveLocalLike(exId, liked) {
+        try {
+            const map = loadLocalLikes();
+            if (liked) map[exId] = true;
+            else delete map[exId];
+            localStorage.setItem(LS_EX_LIKES, JSON.stringify(map));
+        } catch (_) {}
+    }
+
+    function getLikeState(exId) {
+        const entry = likesData[exId];
+        if (entry) return entry;
+        const local = loadLocalLikes();
+        const liked = Boolean(local && local[exId]);
+        return { count: liked ? 1 : 0, liked };
+    }
+
     // Load exercises list and permanently delete bot/junk exercises from Firebase
     async function load() {
         const { y, s, sub } = current();
@@ -365,6 +433,7 @@
         lastLoadFailed = false;
 
         const d = db();
+        const u = uid();
         if (d) {
             isLoadingList = true;
             if (view === 'list' && $('exList')) {
@@ -390,18 +459,22 @@
                             teacherId: v.teacherId || '',
                             authorId: v.authorId || '',
                             studentName: v.studentName || '',
+                            createdAt: Number(v.createdAt || v.timestamp || 0),
                             statementImages: toArr(v.statementImages),
                             solutionImages: toArr(v.solutionImages)
                         });
                     });
                 }
-            } catch (_) {
-                lastLoadFailed = true;
+            } catch (err) {
+                const isPermDenied = err && /PERMISSION_DENIED|permission/i.test(String(err.code || err.message || ''));
+                if (!isPermDenied || u) {
+                    lastLoadFailed = true;
+                }
             } finally {
                 isLoadingList = false;
             }
 
-            // Bind real-time comment listeners once per loaded exercise
+            // Bind real-time comment & like listeners once per loaded exercise
             items.forEach(it => {
                 const ref = d.ref('exerciseComments/' + y + '/' + s + '/' + sub + '/' + it.id);
                 const cb = (snap) => {
@@ -430,6 +503,19 @@
                 };
                 ref.on('value', cb, () => {});
                 activeCommentRefs.push({ ref, cb });
+
+                const likeRef = d.ref('exerciseLikes/' + y + '/' + s + '/' + sub + '/' + it.id);
+                const likeCb = (snap) => {
+                    const val = (snap && snap.val && snap.val()) || {};
+                    const keys = Object.keys(val).filter(k => Boolean(val[k]));
+                    likesData[it.id] = {
+                        count: keys.length,
+                        liked: Boolean(u && val[u])
+                    };
+                    if (view === 'list') updateLikeDom(it.id);
+                };
+                likeRef.on('value', likeCb, () => {});
+                activeCommentRefs.push({ ref: likeRef, cb: likeCb });
             });
         }
         updateNetworkBanner();
@@ -488,14 +574,24 @@
     }
 
     function visibleItems() {
-        const q = String(($('exSearch') && $('exSearch').value) || '').trim().toLowerCase();
+        const rawQ = String(($('exSearch') && $('exSearch').value) || '').trim();
+        const q = rawQ.toLowerCase();
+        const qNorm = rawQ.replace(/^#/, '').toUpperCase();
         const qId = getPersonSearchQuery();
         const f = ($('exFilter') && $('exFilter').value) || 'all';
         const utils = U();
         return items.filter(it => {
-            const text = (it.title + ' ' + it.statement).toLowerCase();
-            if (q && !text.includes(q)) return false;
-            if (qId) {
+            if (q) {
+                const hay = [it.title, it.statement, it.studentName, it.id, it.teacherId, it.authorId, it.createdBy]
+                    .map(v => String(v || '').toLowerCase())
+                    .join(' ');
+                const comms = commentsData[it.id] || [];
+                const textMatch = hay.includes(q) || (qNorm && String(it.id || '').toUpperCase().includes(qNorm));
+                const idMatch = qId && utils && typeof utils.matchesExerciseIdQuery === 'function'
+                    ? utils.matchesExerciseIdQuery(it, comms, qId)
+                    : false;
+                if (!textMatch && !idMatch) return false;
+            } else if (qId) {
                 const comms = commentsData[it.id] || [];
                 const idMatch = utils && typeof utils.matchesExerciseIdQuery === 'function'
                     ? utils.matchesExerciseIdQuery(it, comms, qId)
@@ -533,7 +629,7 @@
 
         const teacherBadge = $('exTeacherToggleBtn');
         if (teacherBadge) {
-            teacherBadge.textContent = isTeacherMode ? '👑 وضع الأستاذ ✓' : '🎓 وضع الأستاذ';
+            teacherBadge.textContent = isTeacherMode ? 'وضع الأستاذ ✓' : 'وضع الأستاذ';
             teacherBadge.className = isTeacherMode ? 'ex-teacher-toggle active' : 'ex-teacher-toggle';
             teacherBadge.setAttribute('aria-pressed', isTeacherMode ? 'true' : 'false');
         }
@@ -688,7 +784,7 @@
     function buildCommentsListHtml(exId) {
         const exComms = commentsData[exId] || [];
         if (!exComms.length) {
-            return '<div style="font-size:12.5px; color:var(--c-muted); text-align:center; padding:10px;">لا توجد تعليقات بعد. شارك حلك أو ناقش زملاءك هنا!</div>';
+            return '<div class="ex-comments-empty">لا توجد تعليقات بعد. كن أول من يشارك حله أو يسأل هنا.</div>';
         }
         return exComms.map(c => renderSingleCommentHtml(exId, c)).join('');
     }
@@ -699,23 +795,90 @@
         const bodyEl = $('ex-comments-body-' + exId);
         const toggleEl = $('ex-comments-toggle-' + exId);
         const isOpen = openCommentThreads.has(exId);
-        if (bodyEl) bodyEl.classList.toggle('hidden', !isOpen);
+        if (bodyEl) {
+            bodyEl.classList.toggle('hidden', !isOpen);
+            if (isOpen) {
+                setTimeout(() => $('ex-comment-input-' + exId)?.focus(), 40);
+            }
+        }
         if (toggleEl) {
+            toggleEl.classList.toggle('is-active', isOpen);
             toggleEl.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
-            const hint = toggleEl.querySelector('.ex-comments-toggle-hint');
-            if (hint) hint.textContent = isOpen ? 'إخفاء ▲' : 'عرض والمشاركة ▼';
+        }
+    };
+
+    window.exToggleRefSolution = function (exId) {
+        if (openRefSolutions.has(exId)) openRefSolutions.delete(exId);
+        else openRefSolutions.add(exId);
+        const box = $('ex-refsol-' + exId);
+        const btn = $('ex-refsol-btn-' + exId);
+        const isOpen = openRefSolutions.has(exId);
+        if (box) box.classList.toggle('hidden', !isOpen);
+        if (btn) {
+            btn.classList.toggle('is-active', isOpen);
+            btn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+        }
+    };
+
+    function updateLikeDom(exId) {
+        const btn = $('ex-like-btn-' + exId);
+        const countEl = $('ex-like-count-' + exId);
+        const state = getLikeState(exId);
+        if (btn) {
+            btn.classList.toggle('is-liked', Boolean(state.liked));
+            btn.setAttribute('aria-pressed', state.liked ? 'true' : 'false');
+        }
+        if (countEl) {
+            countEl.textContent = state.count > 0 ? String(state.count) : '';
+            countEl.classList.toggle('hidden', state.count <= 0);
+        }
+    }
+
+    window.exToggleLike = async function (exId) {
+        const prev = getLikeState(exId);
+        const nextLiked = !prev.liked;
+        const nextCount = Math.max(0, prev.count + (nextLiked ? 1 : -1));
+        likesData[exId] = { count: nextCount, liked: nextLiked };
+        saveLocalLike(exId, nextLiked);
+        updateLikeDom(exId);
+
+        const d = db();
+        const u = uid();
+        if (d && u) {
+            const { y, s, sub } = current();
+            try {
+                await d.ref('exerciseLikes/' + y + '/' + s + '/' + sub + '/' + exId + '/' + u).set(nextLiked ? true : null);
+            } catch (_) {}
+        }
+    };
+
+    window.exShareExercise = async function (exId) {
+        const it = items.find(x => x.id === exId);
+        if (!it) return;
+        const cur = current();
+        const shareText = `📚 ${it.title} (#${String(it.teacherId || it.authorId || it.id).toUpperCase()})\n${YEARS[cur.y] || ''} · ${SPECS[cur.s] || ''} · ${SUBJECTS[cur.sub] || ''}\n\n${it.statement}`;
+        try {
+            if (typeof copyTextToClipboard === 'function') {
+                copyTextToClipboard(shareText, 'تم نسخ التمرين للمشاركة ✅');
+            } else if (navigator.clipboard && navigator.clipboard.writeText) {
+                await navigator.clipboard.writeText(shareText);
+                msg('تم نسخ التمرين للمشاركة ✅');
+                if (typeof showToast === 'function') showToast('تم نسخ التمرين للمشاركة ✅');
+            } else {
+                msg('التمرين جاهز للمشاركة ✅');
+            }
+        } catch (_) {
+            msg('تم نسخ التمرين للمشاركة ✅');
         }
     };
 
     function updateCommentsThreadDom(exId) {
         const listEl = $('ex-comments-list-' + exId);
         const countEl = $('ex-comments-count-' + exId);
-        const previewEl = $('ex-comments-preview-' + exId);
         const exComms = commentsData[exId] || [];
-        if (countEl) countEl.textContent = String(exComms.length);
-        if (previewEl) {
-            const last = exComms[exComms.length - 1];
-            previewEl.textContent = last ? `${last.authorName || 'طالب'}: ${last.text || '📷 صورة حل'}` : '';
+        if (countEl) {
+            countEl.textContent = exComms.length > 0 ? String(exComms.length) : '';
+            countEl.classList.toggle('hidden', exComms.length <= 0);
         }
         if (listEl) listEl.innerHTML = buildCommentsListHtml(exId);
     }
@@ -799,7 +962,7 @@
             msg('تعذر نشر التعليق: ' + ((err && err.code) || 'تحقق من الشبكة'), true);
         } finally {
             inFlightOps.delete(lockKey);
-            if (btn) { btn.disabled = false; btn.textContent = 'نشر'; }
+            if (btn) { btn.disabled = false; btn.textContent = 'إرسال'; }
         }
     };
 
@@ -920,6 +1083,30 @@
         exSetView('correct');
     };
 
+    function formatExMathText(raw) {
+        const mathTokenRe = /([A-Za-z0-9][A-Za-z0-9\s()[\]{}.,/:+\-*^·•=<>−×÷→∫ˣ³²¹⁰]*[=+\-*^·÷→∫ˣ³²¹⁰/()][A-Za-z0-9\s()[\]{}.,/:+\-*^·•=<>−×÷→∫ˣ³²¹⁰]*)/g;
+        const lines = String(raw || '').split('\n');
+        return lines.map(line => {
+            let html = '';
+            let lastIdx = 0;
+            let m;
+            mathTokenRe.lastIndex = 0;
+            while ((m = mathTokenRe.exec(line)) !== null) {
+                if (m.index > lastIdx) {
+                    html += esc(line.slice(lastIdx, m.index));
+                }
+                const trimmedEnd = m[0].replace(/\s+$/, '');
+                const trailingWs = m[0].slice(trimmedEnd.length);
+                html += '<bdi dir="ltr" class="ex-math-bdi">' + esc(trimmedEnd) + '</bdi>' + esc(trailingWs);
+                lastIdx = mathTokenRe.lastIndex;
+            }
+            if (lastIdx < line.length) {
+                html += esc(line.slice(lastIdx));
+            }
+            return `<div class="ex-rtl-line">${html}</div>`;
+        }).join('');
+    }
+
     function renderList() {
         const box = $('exList');
         if (!box) return;
@@ -932,54 +1119,74 @@
         const shown = visibleItems();
         if (!items.length) {
             box.innerHTML = `<div class="ex-empty">
-                <div style="font-size:32px; margin-bottom:8px;">📚</div>
-                <div style="font-weight:700; color:var(--c-text); margin-bottom:4px;">لا توجد تمارين في هذا القسم بعد</div>
-                <div>يمكنك مشاركة تمرين جديد مع زملائك باستخدام زر «➕ نشر تمرين» بالأعلى.</div>
+                <div class="ex-empty-title">لا توجد تمارين في هذا القسم بعد</div>
+                <div class="ex-empty-sub">يمكنك مشاركة تمرين جديد مع زملائك باستخدام زر «+ نشر تمرين» بالأعلى.</div>
             </div>`;
             return;
         }
         if (!shown.length) {
             box.innerHTML = `<div class="ex-empty">
-                <div style="font-weight:700; color:var(--c-text); margin-bottom:6px;">لا توجد تمارين تطابق البحث أو الفلتر المحدد</div>
-                <button type="button" class="word-tool-btn" onclick="if(document.getElementById('exSearch'))document.getElementById('exSearch').value=''; if(document.getElementById('exFilter'))document.getElementById('exFilter').value='all'; clearExPersonId();">↺ إعادة ضبط البحث والفلتر</button>
+                <div class="ex-empty-title">لا توجد تمارين تطابق البحث أو الفلتر المحدد</div>
+                <button type="button" class="ex-btn-ghost ex-btn-sm" onclick="if(document.getElementById('exFilter'))document.getElementById('exFilter').value='all'; clearExPersonId();">↺ إعادة ضبط البحث والفلتر</button>
             </div>`;
             return;
         }
 
-        shown.forEach(it => {
-            const card = document.createElement('div');
-            card.className = 'ex-card';
+        const cur = current();
+        const levelLabel = YEARS[cur.y] || 'السنة الأولى';
+        const specLabel = SPECS[cur.s] || 'إعلام آلي';
+        const subjectLabel = SUBJECTS[cur.sub] || 'جبر';
+        const myInitial = getDisplayName().charAt(0) || 'ط';
 
-            const sourceLabel = it.verified
-                ? '<span class="ex-meta-ok">✓ معتمد</span>'
-                : '<span class="ex-meta-warn">' + esc(it.studentName || 'طالب') + '</span>';
-            const metaParts = [sourceLabel];
-            if (it.createdBy && it.createdBy === uid()) metaParts.push('<span class="ex-meta-accent">مشاركتي</span>');
-            const displayId = it.teacherId || it.authorId;
-            if (displayId) metaParts.push(`<span class="ex-comment-id-badge">#${esc(displayId)}</span>`);
-            const metaLine = `<div class="ex-meta-line">${metaParts.join('<span class="ex-meta-sep">·</span>')}</div>`;
+        shown.forEach(it => {
+            const card = document.createElement('article');
+            card.className = 'ex-card ex-post-card';
+
+            const authorName = it.studentName
+                ? it.studentName
+                : (it.verified ? 'منصة طلاب الأمين' : 'طالب');
+            const avatarChar = String(authorName || 'م').charAt(0);
+            const verifiedIcon = it.verified
+                ? '<span class="ex-verified-tick" title="تمرين معتمد" aria-label="معتمد">✓</span>'
+                : '<span class="ex-pending-dot">بانتظار الاعتماد</span>';
+            const timeLabel = it.createdAt ? formatRelativeTime(it.createdAt) : 'منشور تعليمي';
+            const shortId = String(it.teacherId || it.authorId || it.id || '').replace(/^#/, '').toUpperCase().slice(0, 8);
+
+            const metaItems = [timeLabel, `${levelLabel} · ${specLabel}`];
+            if (it.createdBy && it.createdBy === uid()) metaItems.push('مشاركتي');
 
             const res = attempted[it.id];
             const scoreBadge = res && res.score !== undefined
-                ? `<span class="ex-tag done">🏆 ${res.score} / 20</span>`
+                ? `<span class="ex-score-chip">${res.score} / 20</span>`
                 : '';
 
             const imgs = (it.statementImages || []).map(i => safeImgUrl(imgSrc(i))).filter(Boolean)
                 .map(src => `<img class="ex-pic" src="${esc(src)}" alt="صورة نص التمرين" loading="lazy" onclick="openExImageLightbox('${esc(src)}')" style="cursor:zoom-in;" onerror="window.exHandleImgError(this)">`).join('');
+
             const solPics = (it.solutionImages || []).map(i => safeImgUrl(imgSrc(i))).filter(Boolean);
-            const sol = solPics.length
-                ? `<details class="ex-solpics"><summary>🖼️ عرض صور الحل المرجعي</summary>${solPics.map(src => `<img class="ex-pic" src="${esc(src)}" alt="صورة الحل المرجعي" loading="lazy" onclick="openExImageLightbox('${esc(src)}')" style="cursor:zoom-in;" onerror="window.exHandleImgError(this)">`).join('')}</details>`
-                : (it.solution ? `<details class="ex-solpics"><summary>💡 عرض الحل المرجعي والتلميحات</summary><div class="ex-statement" style="font-size:13.5px; color:var(--c-muted); margin-top:8px; margin-bottom:0;">${esc(it.solution).replace(/\n/g, '<br>')}</div></details>` : '');
+            const hasRefSol = Boolean(solPics.length || it.solution);
+            const isRefOpen = openRefSolutions.has(it.id);
+
+            const refSolDrawer = hasRefSol
+                ? `<div id="ex-refsol-${esc(it.id)}" class="ex-refsol-drawer ${isRefOpen ? '' : 'hidden'}">
+                    <div class="ex-refsol-head">
+                        <span>الحل المرجعي</span>
+                        <button type="button" class="ex-refsol-solve-link" onclick="exStartSolving('${esc(it.id)}')">أرسل حلك للتصحيح ←</button>
+                    </div>
+                    ${it.solution ? `<div class="ex-refsol-text">${formatExMathText(it.solution)}</div>` : ''}
+                    ${solPics.length ? `<div class="ex-refsol-pics">${solPics.map(src => `<img class="ex-pic" src="${esc(src)}" alt="صورة الحل المرجعي" loading="lazy" onclick="openExImageLightbox('${esc(src)}')" style="cursor:zoom-in;" onerror="window.exHandleImgError(this)">`).join('')}</div>` : ''}
+                </div>`
+                : '';
 
             let teacherActions = '';
             if (isTeacherMode && !it.verified) {
                 const isConfirmDel = pendingDeleteId === it.id;
-                teacherActions = `<div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:10px;">
-                    <button type="button" class="vc-btn vc-btn-ok" style="color:#fff; min-height:40px;" onclick="exTeacherApprove('${esc(it.id)}')">✅ اعتماد ونشر التمرين</button>
+                teacherActions = `<div class="ex-mod-actions">
+                    <button type="button" class="ex-btn-primary ex-btn-sm" onclick="exTeacherApprove('${esc(it.id)}')">اعتماد ونشر التمرين</button>
                     ${isConfirmDel
-                        ? `<button type="button" class="vc-btn vc-btn-danger" style="color:#fff; min-height:40px;" onclick="exTeacherDelete('${esc(it.id)}', true)">⚠️ تأكيد الحذف النهائي</button>
-                           <button type="button" class="word-tool-btn" style="min-height:40px;" onclick="exTeacherCancelDelete()">إلغاء</button>`
-                        : `<button type="button" class="vc-btn vc-btn-danger" style="color:#fff; min-height:40px;" onclick="exTeacherDelete('${esc(it.id)}')">🗑️ حذف</button>`}
+                        ? `<button type="button" class="ex-btn-danger ex-btn-sm" onclick="exTeacherDelete('${esc(it.id)}', true)">تأكيد الحذف</button>
+                           <button type="button" class="ex-btn-ghost ex-btn-sm" onclick="exTeacherCancelDelete()">إلغاء</button>`
+                        : `<button type="button" class="ex-btn-ghost ex-btn-sm" onclick="exTeacherDelete('${esc(it.id)}')">حذف</button>`}
                 </div>`;
             }
 
@@ -987,38 +1194,82 @@
             const commDraft = getCommentDraft(it.id);
             const hasDraft = Boolean((commDraft.text && commDraft.text.trim()) || (commDraft.images && commDraft.images.length));
             const isOpen = openCommentThreads.has(it.id) || hasDraft;
-            const lastComm = exComms[exComms.length - 1];
-            const previewSnippet = lastComm ? `${lastComm.authorName || 'طالب'}: ${lastComm.text || '📷 صورة حل'}` : '';
+            const likeState = getLikeState(it.id);
 
-            const commentsSection = `
-                <div class="ex-comments-section" id="ex-comments-wrap-${esc(it.id)}">
-                    <button type="button" id="ex-comments-toggle-${esc(it.id)}" class="ex-comments-toggle" aria-expanded="${isOpen ? 'true' : 'false'}" onclick="exToggleCommentsThread('${esc(it.id)}')">
-                        <span class="ex-comments-toggle-meta">
-                            <span>💬 مناقشة الحلول (<span id="ex-comments-count-${esc(it.id)}">${exComms.length}</span>)</span>
-                            <span id="ex-comments-preview-${esc(it.id)}" class="ex-comments-toggle-preview">${esc(previewSnippet)}</span>
-                        </span>
-                        <span class="ex-comments-toggle-hint" style="font-size:12px; color:var(--c-accent); flex-shrink:0;">${isOpen ? 'إخفاء ▲' : 'عرض والمشاركة ▼'}</span>
+            const actionBarHtml = `
+                <div class="ex-post-actions">
+                    <button type="button" id="ex-like-btn-${esc(it.id)}" class="ex-post-action-btn ${likeState.liked ? 'is-liked' : ''}" aria-pressed="${likeState.liked ? 'true' : 'false'}" onclick="exToggleLike('${esc(it.id)}')">
+                        <svg class="ex-action-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3H14z"/><path d="M7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3"/></svg>
+                        <span>إعجاب</span>
+                        <span id="ex-like-count-${esc(it.id)}" class="ex-action-count ${likeState.count > 0 ? '' : 'hidden'}">${likeState.count > 0 ? likeState.count : ''}</span>
                     </button>
-                    <div id="ex-comments-body-${esc(it.id)}" class="ex-comments-body ${isOpen ? '' : 'hidden'}">
-                        <div id="ex-comments-list-${esc(it.id)}" style="max-height:360px; overflow-y:auto; margin-bottom:8px;">
-                            ${buildCommentsListHtml(it.id)}
-                        </div>
-                        <div class="ex-comment-form">
-                            <input type="text" id="ex-comment-input-${esc(it.id)}" class="ex-comment-input" placeholder="اكتب تعليقاً أو أرفق حلّك بالصور..." value="${esc(commDraft.text || '')}" oninput="exCommentTextChanged('${esc(exId_safe(it.id))}', this.value)">
-                            <label class="word-tool-btn" style="cursor:pointer; min-height:44px; padding:8px 12px; font-size:12.5px; background:var(--c-surface); border:1px solid var(--c-border); display:inline-flex; align-items:center; gap:4px;">
-                                <span>📷 صورة</span>
-                                <input type="file" accept="image/*" multiple hidden onchange="exCommentAddImgs('${esc(it.id)}', this.files); this.value='';">
-                            </label>
-                            <button type="button" id="ex-comment-submit-${esc(it.id)}" class="vc-btn vc-btn-primary" onclick="exSubmitComment('${esc(it.id)}')" style="min-height:44px; color:#fff; padding:8px 16px; font-size:12.5px; font-weight:700;">نشر</button>
-                        </div>
-                        <div id="ex-comment-preview-${esc(it.id)}">${renderCommentPreviewHtml(it.id)}</div>
-                    </div>
+                    <button type="button" id="ex-comments-toggle-${esc(it.id)}" class="ex-post-action-btn ${isOpen ? 'is-active' : ''}" aria-expanded="${isOpen ? 'true' : 'false'}" onclick="exToggleCommentsThread('${esc(it.id)}')">
+                        <svg class="ex-action-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
+                        <span>تعليقات</span>
+                        <span id="ex-comments-count-${esc(it.id)}" class="ex-action-count ${exComms.length > 0 ? '' : 'hidden'}">${exComms.length > 0 ? exComms.length : ''}</span>
+                    </button>
+                    <button type="button" class="ex-post-action-btn" onclick="exShareExercise('${esc(it.id)}')">
+                        <svg class="ex-action-svg" viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+                        <span>مشاركة</span>
+                    </button>
+                    ${hasRefSol
+                        ? `<button type="button" id="ex-refsol-btn-${esc(it.id)}" class="ex-post-action-btn ${isRefOpen ? 'is-active' : ''}" aria-expanded="${isRefOpen ? 'true' : 'false'}" onclick="exToggleRefSolution('${esc(it.id)}')">
+                            <svg class="ex-action-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.2 1 2h6c0-.8.4-1.5 1-2A7 7 0 0 0 12 2z"/></svg>
+                            <span>الحل المرجعي</span>
+                        </button>`
+                        : `<button type="button" class="ex-post-action-btn" onclick="exStartSolving('${esc(it.id)}')">
+                            <svg class="ex-action-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+                            <span>إرسال حل</span>
+                        </button>`}
                 </div>
             `;
 
-            card.innerHTML = `<div class="ex-card-head">${metaLine}${scoreBadge}</div>`
-                + `<div class="ex-title">${esc(it.title)}</div>`
-                + `<div class="ex-statement">${esc(it.statement).replace(/\n/g, '<br>')}</div>${imgs}${sol}${teacherActions}${commentsSection}`;
+            const commentsDrawerHtml = `
+                <div id="ex-comments-body-${esc(it.id)}" class="ex-comments-drawer ${isOpen ? '' : 'hidden'}">
+                    <div id="ex-comments-list-${esc(it.id)}" class="ex-comments-scroll">
+                        ${buildCommentsListHtml(it.id)}
+                    </div>
+                    <div class="ex-fb-composer">
+                        <div class="ex-comment-avatar ex-composer-avatar" aria-hidden="true">${esc(myInitial)}</div>
+                        <input type="text" id="ex-comment-input-${esc(it.id)}" class="ex-comment-input" placeholder="اكتب تعليقاً أو أرفق حلك..." value="${esc(commDraft.text || '')}" oninput="exCommentTextChanged('${esc(exId_safe(it.id))}', this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();exSubmitComment('${esc(exId_safe(it.id))}');}">
+                        <label class="ex-composer-photo-btn" title="إرفاق صورة">
+                            <svg class="ex-action-svg" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="12" cy="12" r="3"/></svg>
+                            <input type="file" accept="image/*" multiple hidden onchange="exCommentAddImgs('${esc(it.id)}', this.files); this.value='';">
+                        </label>
+                        <button type="button" id="ex-comment-submit-${esc(it.id)}" class="ex-btn-primary ex-btn-sm" onclick="exSubmitComment('${esc(it.id)}')">إرسال</button>
+                    </div>
+                    <div id="ex-comment-preview-${esc(it.id)}">${renderCommentPreviewHtml(it.id)}</div>
+                </div>
+            `;
+
+            card.innerHTML = `
+                <div class="ex-post-head">
+                    <div class="ex-post-author-wrap">
+                        <div class="ex-post-avatar" aria-hidden="true">${esc(avatarChar)}</div>
+                        <div class="ex-post-author-info">
+                            <div class="ex-post-author-line">
+                                <span class="ex-post-author">${esc(authorName)}</span>
+                                ${verifiedIcon}
+                            </div>
+                            <div class="ex-meta-line">${metaItems.join('<span class="ex-meta-sep">·</span>')}</div>
+                        </div>
+                    </div>
+                    <div class="ex-post-head-end">
+                        <span class="ex-subject-badge">${esc(subjectLabel)}</span>
+                        ${shortId ? `<span class="ex-id-chip">#${esc(shortId)}</span>` : ''}
+                        ${scoreBadge}
+                    </div>
+                </div>
+                <div class="ex-post-body">
+                    <h4 class="ex-title">${esc(it.title)}</h4>
+                    <div class="ex-statement">${formatExMathText(it.statement)}</div>
+                    ${imgs}
+                    ${teacherActions}
+                </div>
+                ${actionBarHtml}
+                ${refSolDrawer}
+                ${commentsDrawerHtml}
+            `;
             box.appendChild(card);
         });
     }
@@ -1229,7 +1480,7 @@
             msg('تعذر الإرسال: ' + ((err && err.code) || 'تحقق من الشبكة'), true);
         } finally {
             inFlightOps.delete('submitDirect');
-            if (btn) btn.textContent = '📤 إرسال الحل للأستاذ للتصحيح';
+            if (btn) btn.textContent = 'إرسال الحل للأستاذ';
             updateCorrectButtons();
         }
     };
@@ -1260,52 +1511,46 @@
                 .sort((a, b) => (b.submittedAt || b.timestamp || 0) - (a.submittedAt || a.timestamp || 0));
         }
 
-        if (!allList.length && (searchId || !Object.keys(attempted).length)) {
-            if (searchId) {
-                box.innerHTML = `<div class="ex-empty" style="text-align:center; padding:32px 16px;">
-                    <div style="font-size:38px; margin-bottom:10px;">🔎</div>
-                    <div style="font-weight:800; font-size:15px; margin-bottom:6px; color:var(--c-text);">لا توجد سجلات للمعرّف #${esc(searchId)}</div>
-                    <div style="font-size:13px; color:var(--c-muted); margin-bottom:14px;">تحقق من كتابة المعرّف (6 رموز) أو امسح البحث لعرض سجلّك الكامل.</div>
-                    <button type="button" class="word-tool-btn" onclick="clearExPersonId()">↺ عرض سجلّي الكامل</button>
-                </div>`;
-                return 0;
-            }
-            box.innerHTML = `<div class="ex-empty" style="text-align:center; padding:36px 16px;">
-                <div style="font-size:42px; margin-bottom:12px;">📋</div>
-                <div style="font-weight:800; font-size:16px; margin-bottom:6px; color:#0f172a;">سجل حلولك فارغ حالياً</div>
-                <div style="font-size:13px; color:var(--c-muted); margin-bottom:16px; max-width:440px; margin-inline:auto; line-height:1.6;">
-                    لم تقم بإرسال أي ورقة إجابة للتصحيح بعد. اختر تمريناً وصوّر حلّك بخط يدك أو اكتبه، وسيتم تصحيحه واعتماده من الأستاذ فوراً.
-                </div>
-                <button type="button" class="vc-btn vc-btn-primary" onclick="exSetView('list')" style="font-size:13px; font-weight:700; padding:10px 18px;">🎯 تصفح التمارين وابدأ الحل</button>
-            </div>`;
-            return 0;
-        }
-
         const gradedSubs = allList.filter(s => s.status === 'graded' && s.grade !== null);
         const avg = gradedSubs.length
             ? (gradedSubs.reduce((acc, c) => acc + Number(c.grade), 0) / gradedSubs.length).toFixed(1)
-            : '—';
+            : '-';
 
         const summaryHtml = `
-            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; padding:12px 14px; background:var(--c-surface); border:1px solid var(--c-border); border-radius:12px; margin-bottom:14px;">
-                <div>
-                    <span style="font-weight:700; font-size:14px; color:#0f172a;">${searchId ? `سجل #${esc(searchId)}` : 'ملخص أدائك الدراسي'}</span>
-                    <div style="font-size:12px; color:var(--c-muted); margin-top:2px;">${allList.length} حلول · ${gradedSubs.length} مصححة</div>
+            <div class="ex-card ex-history-summary-card">
+                <div class="ex-history-summary-info">
+                    <div class="ex-history-summary-title">${searchId ? `سجل #${esc(searchId)}` : 'ملخص أدائك الدراسي'}</div>
+                    <div class="ex-history-summary-meta">${allList.length} حلول · ${gradedSubs.length} مصححة</div>
                 </div>
-                <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                    ${searchId ? '<button type="button" class="word-tool-btn" onclick="clearExPersonId()">↺ عرض سجلّي</button>' : ''}
-                    <div style="font-size:13.5px; font-weight:800; color:var(--c-accent); background:rgba(37,99,235,0.1); padding:6px 12px; border-radius:8px;">
-                        المعدل: ${avg} / 20
-                    </div>
+                <div class="ex-history-summary-end">
+                    ${searchId ? '<button type="button" class="ex-btn-ghost ex-btn-sm" onclick="clearExPersonId()">↺ عرض سجلّي</button>' : ''}
+                    <div class="ex-avg-chip">المعدل: ${avg} / 20</div>
                 </div>
             </div>
         `;
 
+        if (!allList.length && (searchId || !Object.keys(attempted).length)) {
+            if (searchId) {
+                box.innerHTML = summaryHtml + `<div class="ex-empty">
+                    <div class="ex-empty-title">لا توجد سجلات للمعرّف #${esc(searchId)}</div>
+                    <div class="ex-empty-sub">تحقق من كتابة المعرّف (6 رموز) أو امسح البحث لعرض سجلّك الكامل.</div>
+                    <button type="button" class="ex-btn-ghost ex-btn-sm" onclick="clearExPersonId()">↺ عرض سجلّي الكامل</button>
+                </div>`;
+                return 0;
+            }
+            box.innerHTML = summaryHtml + `<div class="ex-empty">
+                <div class="ex-empty-title">سجل حلولك فارغ حالياً</div>
+                <div class="ex-empty-sub">لم تقم بإرسال أي ورقة إجابة للتصحيح بعد. اختر تمريناً وصوّر حلّك بخط يدك أو اكتبه، وسيتم تصحيحه واعتماده من الأستاذ.</div>
+                <button type="button" class="ex-btn-primary ex-btn-sm" onclick="exSetView('list')">تصفح التمارين وابدأ الحل</button>
+            </div>`;
+            return 0;
+        }
+
         const cardsHtml = allList.map(item => {
             const isGraded = item.status === 'graded' && item.grade !== null;
             const statusBadge = isGraded
-                ? `<span class="ex-tag ok">✅ تم التصحيح: <b>${item.grade} / 20</b></span>`
-                : `<span class="ex-tag warn">⏳ بانتظار مراجعة وتصحيح الأستاذ</span>`;
+                ? `<span class="ex-tag ok">تم التصحيح: ${item.grade} / 20</span>`
+                : `<span class="ex-tag warn">بانتظار التصحيح</span>`;
 
             const imgList = (item.images || []).map(i => safeImgUrl(imgSrc(i))).filter(Boolean);
             const thumbsHtml = imgList.length
@@ -1315,7 +1560,7 @@
             const annotatedHtml = item.annotatedImageUrl
                 ? `<div class="ex-annotated-paper-box" style="margin-top:8px;">
                     <div class="ex-annotated-paper-head">
-                        <span>📌 ورقة الإجابة المصححة والمؤشرة</span>
+                        <span>ورقة الإجابة المصححة والمؤشرة</span>
                         <span style="opacity:0.8;">انقر للتكبير</span>
                     </div>
                     <img class="ex-annotated-paper-img" src="${esc(safeImgUrl(item.annotatedImageUrl))}" alt="الورقة المؤشرة" onclick="openExImageLightbox('${esc(safeImgUrl(item.annotatedImageUrl))}')" onerror="window.exHandleImgError(this)">
@@ -1324,7 +1569,7 @@
 
             const feedbackHtml = item.teacherFeedback
                 ? `<div class="ex-feedback-box">
-                    <b>💬 ملاحظات الأستاذ${item.teacherAccountId || item.teacherId ? ` (#${esc(item.teacherAccountId || item.teacherId)})` : ''}:</b> ${esc(item.teacherFeedback)}
+                    <strong>ملاحظات الأستاذ${item.teacherAccountId || item.teacherId ? ` (#${esc(item.teacherAccountId || item.teacherId)})` : ''}:</strong> ${esc(item.teacherFeedback)}
                 </div>`
                 : '';
 
@@ -1339,7 +1584,7 @@
                         <span>${esc(item.major || '')}</span>
                         <span class="ex-meta-sep">·</span>
                         <span>${esc(item.subject || '')}</span>
-                        ${acctDisplay ? `<span class="ex-meta-sep">·</span><span class="ex-comment-id-badge">#${esc(acctDisplay)}</span>` : ''}
+                        ${acctDisplay ? `<span class="ex-meta-sep">·</span><span class="ex-id-chip">#${esc(acctDisplay)}</span>` : ''}
                     </div>
                     ${statusBadge}
                 </div>
@@ -1347,7 +1592,7 @@
                 ${thumbsHtml}
                 ${annotatedHtml}
                 ${feedbackHtml}
-                <div style="font-size:11.5px; color:var(--c-muted); margin-top:8px; font-variant-numeric:tabular-nums;">🕒 أُرسل ${timeStr}</div>
+                <div class="ex-sub-time">أُرسل ${timeStr}</div>
             </div>`;
         }).join('');
 
@@ -1412,9 +1657,13 @@
 
         if (btn) { btn.disabled = true; btn.textContent = '⏳ جارٍ التحليل والتأشير...'; }
         try {
+            const headers = { 'Content-Type': 'application/json' };
+            const clientApiKey = window.AiService && typeof window.AiService.resolveClientApiKey === 'function' ? window.AiService.resolveClientApiKey() : '';
+            if (clientApiKey) headers['x-nvidia-api-key'] = clientApiKey;
+
             const res = await fetch('/api/ai-grade-paper', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers,
                 body: JSON.stringify({
                     image: { mime: tchDirectPhoto.mime, data: tchDirectPhoto.data },
                     studentName,
@@ -1490,7 +1739,7 @@
             msg('تعذر التصحيح بالذكاء الاصطناعي: ' + (err && err.message || ''), true);
         } finally {
             if (btn) {
-                btn.textContent = '🚀 فحص وتصحيح الورقة بالذكاء الاصطناعي';
+                btn.textContent = 'فحص وتصحيح الورقة';
                 btn.disabled = !tchDirectPhoto;
             }
         }
@@ -1526,11 +1775,10 @@
             : allSubs;
 
         if (!filtered.length) {
-            box.innerHTML = `<div class="ex-empty" style="text-align:center; padding:28px 14px;">
-                <div style="font-size:36px; margin-bottom:8px;">📥</div>
-                <div style="font-weight:700; color:#0f172a; margin-bottom:4px;">${searchId ? `لا توجد أوراق مطابقة للمعرّف #${esc(searchId)}` : 'لا توجد حلول مطابقة للفلتر المحدد'}</div>
-                <div style="font-size:12px; color:var(--c-muted); margin-bottom:8px;">عندما يُرسل الطلاب حلولهم ستظهر هنا للتصحيح.</div>
-                ${searchId ? '<button type="button" class="word-tool-btn" onclick="clearExPersonId()">↺ عرض جميع الأوراق</button>' : ''}
+            box.innerHTML = `<div class="ex-empty">
+                <div class="ex-empty-title">${searchId ? `لا توجد أوراق مطابقة للمعرّف #${esc(searchId)}` : 'لا توجد حلول مطابقة للفلتر المحدد'}</div>
+                <div class="ex-empty-sub">عندما يُرسل الطلاب حلولهم ستظهر هنا للتصحيح.</div>
+                ${searchId ? '<button type="button" class="ex-btn-ghost ex-btn-sm" onclick="clearExPersonId()">↺ عرض جميع الأوراق</button>' : ''}
             </div>`;
             return 0;
         }
@@ -1539,12 +1787,12 @@
             const imgList = (sub.images || []).map(i => safeImgUrl(imgSrc(i))).filter(Boolean);
             const isGraded = sub.status === 'graded' && sub.grade !== null;
             const statusBadge = isGraded
-                ? `<span class="ex-tag ok">✅ تم التصحيح: <b>${sub.grade} / 20</b></span>`
-                : `<span class="ex-tag warn">⏳ بانتظار التصحيح</span>`;
+                ? `<span class="ex-tag ok">تم التصحيح: ${sub.grade} / 20</span>`
+                : `<span class="ex-tag warn">بانتظار التصحيح</span>`;
 
             const thumbsHtml = imgList.length
                 ? `<div class="ex-thumbs" style="margin:8px 0 4px;">${imgList.slice(0, 3).map(src => `<div class="ex-thumb" style="cursor:pointer;" onclick="openExImageLightbox('${esc(src)}')"><img src="${esc(src)}" alt="ورقة الإجابة" loading="lazy" onerror="window.exHandleImgError(this)"></div>`).join('')}</div>`
-                : (sub.exercisePrompt ? `<div style="font-size:12.5px; color:var(--c-muted); margin:6px 0; background:var(--c-surface); padding:8px 10px; border-radius:8px; max-width:65ch;">📝 ${esc(sub.exercisePrompt.slice(0, 120))}${sub.exercisePrompt.length > 120 ? '...' : ''}</div>` : '<div style="font-size:12px; color:var(--c-muted); margin:4px 0;">لا توجد صور مرفقة</div>');
+                : (sub.exercisePrompt ? `<div class="ex-sub-prompt-snippet">${esc(sub.exercisePrompt.slice(0, 120))}${sub.exercisePrompt.length > 120 ? '...' : ''}</div>` : '<div class="ex-sub-empty-pics">لا توجد صور مرفقة</div>');
 
             const timeStr = sub.submittedAt ? formatRelativeTime(sub.submittedAt) : 'مؤخراً';
             const studentAcct = sub.accountId || sub.studentId || '1001';
@@ -1553,21 +1801,21 @@
             return `<div class="ex-sub-card">
                 <div class="ex-card-head">
                     <div class="ex-meta-line">
-                        <strong style="color:var(--c-text); font-size:14px;">👤 ${esc(sub.studentName || 'طالب')}</strong>
+                        <strong class="ex-sub-student">${esc(sub.studentName || 'طالب')}</strong>
                         <span class="ex-meta-sep">·</span>
-                        <span class="ex-comment-id-badge">#${esc(studentAcct)}</span>
-                        ${teacherAcct ? `<span class="ex-meta-sep">·</span><span class="ex-comment-id-badge">أستاذ #${esc(teacherAcct)}</span>` : ''}
+                        <span class="ex-id-chip">#${esc(studentAcct)}</span>
+                        ${teacherAcct ? `<span class="ex-meta-sep">·</span><span class="ex-id-chip">أستاذ #${esc(teacherAcct)}</span>` : ''}
                         <span class="ex-meta-sep">·</span>
                         <span>${esc(sub.subject || sub.major || '')}</span>
                     </div>
                     ${statusBadge}
                 </div>
-                <div class="ex-title" style="font-size:14.5px; margin-bottom:6px;">📖 ${esc(sub.exerciseTitle || 'تمرين')}</div>
+                <div class="ex-title" style="font-size:15px; margin-bottom:6px;">${esc(sub.exerciseTitle || 'تمرين')}</div>
                 ${thumbsHtml}
-                <div style="display:flex; justify-content:space-between; align-items:center; margin-top:10px; flex-wrap:wrap; gap:8px;">
-                    <span style="font-size:11.5px; color:var(--c-muted); font-variant-numeric:tabular-nums;">🕒 أُرسل ${timeStr} · ${imgList.length} صور</span>
-                    <button type="button" class="vc-btn vc-btn-primary" onclick="openExGradingModal('${esc(sub.id)}')" style="min-height:40px; color:#fff; font-size:12.5px; padding:7px 14px;">
-                        ${isGraded ? '👁️ عرض وتعديل التصحيح' : '📝 تصحيح ورقة الإجابة'}
+                <div class="ex-sub-card-foot">
+                    <span class="ex-sub-time">أُرسل ${timeStr} · ${imgList.length} صور</span>
+                    <button type="button" class="ex-btn-primary ex-btn-sm" onclick="openExGradingModal('${esc(sub.id)}')">
+                        ${isGraded ? 'عرض وتعديل التصحيح' : 'تصحيح ورقة الإجابة'}
                     </button>
                 </div>
             </div>`;
@@ -1918,7 +2166,7 @@
             msg('تعذر نشر التمرين: ' + ((err && err.code) || 'تحقق من الشبكة'), true);
         } finally {
             inFlightOps.delete('publishEx');
-            if (btn) { btn.disabled = false; btn.textContent = 'نشر التمرين الآن 🚀'; }
+            if (btn) { btn.disabled = false; btn.textContent = 'نشر التمرين الآن'; }
         }
     };
 
@@ -1993,13 +2241,29 @@
     }
 
     async function callAi(prompt, withImages) {
-        const res = await fetch(window.Platform.AI_PROXY_URL, {
-            method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ prompt, images: withImages ? shots.map(s => ({ mime: s.mime, data: s.data })) : [] })
-        });
-        if (!res.ok) throw new Error('proxy ' + res.status);
-        const data = await res.json();
-        return JSON.parse(String(data.text || '').replace(/```json|```/g, '').trim());
+        const images = withImages ? shots.map(s => ({ mime: s.mime, data: s.data })) : [];
+        let reply = '';
+        if (window.AiService && typeof window.AiService.ask === 'function') {
+            reply = await window.AiService.ask(prompt, {
+                taskProfile: 'grading',
+                images
+            });
+        } else if (window.Platform && typeof window.Platform.askAi === 'function') {
+            reply = await window.Platform.askAi(prompt, {
+                taskProfile: 'grading',
+                images
+            });
+        } else {
+            const res = await fetch(window.Platform.AI_PROXY_URL, {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ prompt, taskProfile: 'grading', images })
+            });
+            if (!res.ok) throw new Error('proxy ' + res.status);
+            const data = await res.json();
+            reply = data.text || '';
+        }
+        const cleaned = String(reply || '').replace(/```json|```/g, '').trim();
+        return JSON.parse(cleaned);
     }
 
     window.exRead = async function () {
@@ -2022,11 +2286,12 @@
                 box.innerHTML = '<div class="ex-block warn">لم أتمكن من قراءة نص واضح في الصورة. تأكد من الإضاءة والوضوح أو أعد التقاطها.</div>';
             }
         } catch (err) {
-            console.error(err);
-            if (box) box.innerHTML = '<div class="ex-block warn">تعذرت قراءة الصور الآن. تحقق من الشبكة وحاول مجدداً. <button type="button" class="ai-retry-inline" onclick="exRead()">↻ إعادة المحاولة</button></div>';
+            console.warn('[exams:read]', err && err.message ? err.message : err);
+            const reason = (err && err.message) ? esc(err.message) : 'تعذرت قراءة الصور الآن. تحقق من الشبكة وحاول مجدداً.';
+            if (box) box.innerHTML = `<div class="ex-block warn">${reason} <button type="button" class="ai-retry-inline" onclick="exRead()">↻ إعادة المحاولة</button></div>`;
         } finally {
             inFlightOps.delete('read');
-            if (readBtn) readBtn.textContent = '🤖 تصحيح فوري بالذكاء الاصطناعي';
+            if (readBtn) readBtn.textContent = 'تصحيح بالذكاء الاصطناعي';
             updateCorrectButtons();
         }
     };
@@ -2145,13 +2410,14 @@
             msg('تم التصحيح الفوري وإرسال ورقة الحل لمراجعة وتأكيد الأستاذ بنجاح ✅');
             updateCorrectStepper();
         } catch (err) {
-            console.error(err);
-            if (out) out.innerHTML = '<div class="ex-block warn">تعذر التصحيح الآن. تحقق من الشبكة وحاول مجدداً. <button type="button" class="ai-retry-inline" onclick="exGrade()">↻ إعادة المحاولة</button></div>';
+            console.warn('[exams:grade]', err && err.message ? err.message : err);
+            const reason = (err && err.message) ? esc(err.message) : 'تعذر التصحيح الآن. تحقق من الشبكة وحاول مجدداً.';
+            if (out) out.innerHTML = `<div class="ex-block warn">${reason} <button type="button" class="ai-retry-inline" onclick="exGrade()">↻ إعادة المحاولة</button></div>`;
         } finally {
             inFlightOps.delete('grade');
             const gradeBtn = $('exGradeBtn');
             if (gradeBtn) {
-                gradeBtn.textContent = '3) اعتماد الحل والتصحيح الآلي الفوري';
+                gradeBtn.textContent = 'اعتماد الحل والتصحيح الآلي الفوري';
                 gradeBtn.disabled = !transcript;
             }
         }

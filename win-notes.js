@@ -726,6 +726,7 @@
             try {
                 saveNoteSnapshot(false);
                 const reply = await window.Platform.askAi(prompts[mode] || prompts.summarize, {
+                    taskProfile: mode === 'quiz' ? 'quiz' : 'notes',
                     systemInstruction: 'أنت مساعد دراسي ذكي تساعد الطالب في صياغة وتنظيم ملاحظاته.'
                 });
                 const htmlOut = window.Platform.markdownToSafeHtml ? window.Platform.markdownToSafeHtml(reply) : `<p>${escapeHtml(reply)}</p>`;
@@ -775,7 +776,10 @@
             try {
                 const raw = await window.Platform.askAi(
                     `حوّل هذا المحتوى إلى 5 بطاقات مراجعة (سؤال وجواب قصير). أعد النتيجة حصراً بصيغة JSON array صالحة بدون أي نص خارجي هكذا: [{"q":"السؤال","a":"الجواب"}]\n\nالمحتوى:\n${noteTxt}`,
-                    { systemInstruction: 'أعد JSON array فقط بصيغة [{"q":"...","a":"..."}].' }
+                    {
+                        taskProfile: 'quiz',
+                        systemInstruction: 'أعد JSON array فقط بصيغة [{"q":"...","a":"..."}].'
+                    }
                 );
                 const match = String(raw || '').match(/\[[\s\S]*\]/);
                 const cards = match ? JSON.parse(match[0]) : [];

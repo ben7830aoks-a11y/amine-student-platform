@@ -171,6 +171,7 @@
 
         try {
             const reply = await window.Platform.askAi(q, {
+                taskProfile: 'teacher_assistant',
                 systemInstruction: sys,
                 history: history.slice(-10)
             });
@@ -183,7 +184,7 @@
 
             bubble('المساعد', window.Platform.markdownToSafeHtml(cleanReply), false, cleanReply);
         } catch (err) {
-            console.error('[ai-window]', err);
+            console.warn('[ai-window]', err && err.message ? err.message : err);
             if (thinking) thinking.remove();
             const errMsg = (err && err.message) ? err.message : 'تعذر الحصول على الرد الآن. تحقق من الاتصال أو من الخادم.';
             bubble('المساعد', errMsg, false, '', lastFailedQuery);

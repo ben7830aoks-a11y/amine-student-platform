@@ -192,7 +192,9 @@
         const out = $('notePdfOutput');
         out.classList.add('hidden');
         try {
-            const reply = await window.Platform.askAi(prompt_for(mode, text, question));
+            const reply = await window.Platform.askAi(prompt_for(mode, text, question), {
+                taskProfile: mode === 'questions' ? 'quiz' : 'notes'
+            });
             lastOutput = String(reply || '').trim();
             out.innerHTML = window.Platform.markdownToSafeHtml(lastOutput);
             out.classList.remove('hidden');

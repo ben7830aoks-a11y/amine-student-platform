@@ -45,7 +45,26 @@
         function toggleBotDrawer(forceState = null) { const d = document.getElementById('botInspectorDrawer'); if (!d) return; const open = forceState !== null ? forceState : d.classList.contains('hidden'); d.classList.toggle('hidden', !open); if (open) { refreshBotLiveObservation(); clampBotIntoViewport(); } }
         function appendBotMiniMsg(sender, text, isUser) { const box = document.getElementById('botMiniChat'); if (!box) return; const div = document.createElement('div'); div.style.padding = '7px 10px'; div.style.borderRadius = '8px'; div.style.fontSize = '12px'; div.style.whiteSpace = 'pre-wrap'; div.style.background = isUser ? 'var(--primary)' : 'var(--card-bg)'; div.style.color = isUser ? '#fff' : '#0f172a'; div.style.border = isUser ? 'none' : '1px solid var(--border)'; div.innerHTML = `<strong style="font-size:10px;opacity:0.85;">${escapeHtml(sender)}:</strong><br>${escapeHtml(text)}`; box.appendChild(div); box.scrollTop = box.scrollHeight; }
         function analyzeCurrentActivityWithBot() { const ctx = getCurrentLiveContextSummary(); lastBotInsight = `[${ctx.windowName}] ${ctx.detail}`; appendBotMiniMsg('روبوت المراقبة 🤖', ctx.detail, false); }
-        function sendBotMiniPrompt() { const inp = document.getElementById('botMiniInput'), text = inp.value.trim(); if (!text) return; appendBotMiniMsg(currentUser ? currentUser.username : 'أنت', text, true); inp.value = ''; const reply = generateSmartAiResponse(text); lastBotInsight = reply; setTimeout(() => appendBotMiniMsg('روبوت المراقبة 🤖', reply, false), 250); }
+        function sendBotMiniPrompt() {
+            const inp = document.getElementById('botMiniInput'), text = (inp && inp.value) ? inp.value.trim() : '';
+            if (!text) return;
+            appendBotMiniMsg(currentUser ? currentUser.username : 'أنت', text, true);
+            if (inp) inp.value = '';
+            if (window.Platform && typeof window.Platform.askAi === 'function') {
+                window.Platform.askAi(text, { taskProfile: 'teacher_assistant' })
+                    .then(reply => {
+                        lastBotInsight = reply;
+                        appendBotMiniMsg('روبوت المراقبة 🤖', reply, false);
+                    })
+                    .catch(err => {
+                        appendBotMiniMsg('روبوت المراقبة 🤖', err.message || 'تعذر الحصول على الرد الآن.', false);
+                    });
+            } else {
+                const reply = 'أهلاً بك! تم استلام سؤالك وجاري المتابعة.';
+                lastBotInsight = reply;
+                setTimeout(() => appendBotMiniMsg('روبوت المراقبة 🤖', reply, false), 250);
+            }
+        }
         function sendBotInsightToNote() { if (!lastBotInsight) analyzeCurrentActivityWithBot(); appendToActiveNote(`🤖 ملاحظة الروبوت:\n${lastBotInsight}`); }
 
         /* ==================== التنقل ولوحة الأوامر ==================== */

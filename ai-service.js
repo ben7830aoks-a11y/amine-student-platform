@@ -1,0 +1,329 @@
+/* ==========================================================================
+   ai-service.js
+   Centralized AI Service Layer for Smart Student Platform
+   Primary Engine: NVIDIA Nemotron 3 Ultra (nvidia/nemotron-3-ultra-253b-a30b)
+   Secondary / Resilience Engine: Gemini SDK via secure server proxy
+   ========================================================================== */
+(function (root, factory) {
+    if (typeof module === 'object' && module.exports) {
+        module.exports = factory();
+    } else {
+        const targetRoot = root || (typeof window !== 'undefined' ? window : globalThis);
+        targetRoot.AiService = factory();
+        if (!targetRoot.Platform) targetRoot.Platform = {};
+        targetRoot.Platform.askAi = targetRoot.AiService.ask;
+        targetRoot.callGeminiOrAiModel = targetRoot.AiService.ask;
+    }
+}(typeof globalThis !== 'undefined' ? globalThis : (typeof self !== 'undefined' ? self : this), function () {
+
+    const NVIDIA_NIM_ENDPOINT = 'https://integrate.api.nvidia.com/v1/chat/completions';
+    const NVIDIA_MODEL_ID = 'nvidia/nemotron-3-ultra-253b-a30b';
+    const PROXY_URL = (typeof location !== 'undefined' && location.hostname && location.hostname.endsWith('github.io'))
+        ? 'https://ai-proxy.amine-student.workers.dev'
+        : '/api/ai-proxy';
+
+    /**
+     * Task Profiles as required by NVIDIA Nemotron 3 Ultra specifications:
+     * - teacher_assistant / chat: lower reasoning overhead & moderate temp (~0.5) for fast replies
+     * - grading / math_science / quiz: lower temp (~0.2) & deeper reasoning for accurate step-by-step logic
+     * - notes: temp (~0.3) for concise, structured summaries
+     */
+    const TASK_PROFILES = {
+        teacher_assistant: {
+            id: 'teacher_assistant',
+            name: 'المعلم المرافق / المحادثة السريعة',
+            temperature: 0.5,
+            top_p: 0.95,
+            max_tokens: 3500,
+            systemPrefix: 'أنت المعلم الأكاديمي المرافق للطالب في منصة الطالب الذكية (مدعوم بنموذج NVIDIA Nemotron 3 Ultra). أجب بأسلوب تربوي مبسط وسريع، واشرح خطوة بخطوة مع توجيه ذكي.'
+        },
+        chat: {
+            id: 'chat',
+            name: 'المساعد الأكاديمي الذكي',
+            temperature: 0.5,
+            top_p: 0.95,
+            max_tokens: 3500,
+            systemPrefix: 'أنت المساعد الأكاديمي الذكي المخصص لطلاب الجامعات والمدارس. أجب بالعربية الفصحى الواضحة والمنظمة خطوة بخطوة.'
+        },
+        grading: {
+            id: 'grading',
+            name: 'تصحيح الأوراق والتمارين',
+            temperature: 0.2,
+            top_p: 0.90,
+            max_tokens: 4096,
+            systemPrefix: 'أنت أستاذ أكاديمي خبير ومصحح دقيق لأوراق الامتحانات والتمارين (مدعوم بنموذج NVIDIA Nemotron 3 Ultra). حلل كل خطوة رياضية ومنطقية بدقة متناهية، واكتشف الأخطاء ونقاط الضعف مع تقييم أكاديمي منصف من 20 درجة.'
+        },
+        math_science: {
+            id: 'math_science',
+            name: 'الاستدلال الرياضي والعلمي',
+            temperature: 0.2,
+            top_p: 0.90,
+            max_tokens: 4096,
+            systemPrefix: 'أنت خبير في الاستدلال الرياضي والعلمي والهندسي. حلل المعادلات والمسائل المعقدة بدقة متناهية واكتب الرموز بصيغ LaTeX منضبطة.'
+        },
+        quiz: {
+            id: 'quiz',
+            name: 'توليد الأسئلة والمسابقات',
+            temperature: 0.2,
+            top_p: 0.90,
+            max_tokens: 3000,
+            systemPrefix: 'أنت مصمم اختبارات وبطاقات تعليمية ذكي. صمم أسئلة واضحة وشاملة بصيغة JSON منضبطة بدون أي نصوص خارجية.'
+        },
+        notes: {
+            id: 'notes',
+            name: 'تلخيص وتنسيق الملاحظات',
+            temperature: 0.3,
+            top_p: 0.92,
+            max_tokens: 3500,
+            systemPrefix: 'أنت مساعد دراسي متخصص في صياغة وتلخيص الملاحظات الأكاديمية بنقاط مكثفة ومنظمة خالية من الحشو.'
+        }
+    };
+
+    /**
+     * Master Strict Arabic-First System Prompt
+     */
+    const MASTER_ARABIC_PROMPT = `أنت المساعد الأكاديمي الذكي في منصة الطالب الذكية، تعمل بمحرك NVIDIA Nemotron 3 Ultra.
+التزم دائماً بالقواعد الصارمة التالية:
+1. الصياغة بالعربية الفصحى المبسطة: يجب أن تكون الإجابات بلغة عربية فصحى سليمة، مبسطة، ومناسبة للطلاب، وتجنب الخلط اللغوي غير المبرر.
+2. سلامة المعادلات والرموز العلمية: حافظ على دقة الصيغ والرموز الرياضية والفيزيائية والكيميائية (LaTeX / KaTeX مثل $f(x) = \dots$) مع مراعاة الترتيب المنطقي الصحيح للرموز.
+3. الترتيب والوضوح: نظّم الحل والشرح في نقاط وعناوين واضحة وخطوات مرقمة ومترابطة.
+4. الأمانة الأكاديمية: قدّم إجابات موثوقة ومثبتة، وإن كانت هناك نقطة تحتمل التقدير فبين ذلك بصراحة.`;
+
+    /**
+     * Resolves the NVIDIA API key securely from supported client environments:
+     * - import.meta.env.VITE_NVIDIA_API_KEY (Vite runtime)
+     * - window.__NVIDIA_API_KEY__ (injected runtime config)
+     * - localStorage override (ssp_nvidia_api_key)
+     */
+    function resolveClientApiKey() {
+        try {
+            const metaEnv = (new Function("try { return import.meta.env; } catch(_) { return null; }"))();
+            if (metaEnv && metaEnv.VITE_NVIDIA_API_KEY) {
+                return String(metaEnv.VITE_NVIDIA_API_KEY).trim();
+            }
+        } catch (_) {}
+
+        if (typeof window !== 'undefined') {
+            if (window.__NVIDIA_API_KEY__) return String(window.__NVIDIA_API_KEY__).trim();
+            if (window.VITE_NVIDIA_API_KEY) return String(window.VITE_NVIDIA_API_KEY).trim();
+            const stored = localStorage.getItem('ssp_nvidia_api_key');
+            if (stored) return String(stored).trim();
+        }
+        return '';
+    }
+
+    /**
+     * Builds the full Arabic-first system prompt for a given task profile.
+     */
+    function composeSystemPrompt(profileKey, customInstruction) {
+        const profile = TASK_PROFILES[profileKey] || TASK_PROFILES.teacher_assistant;
+        const chunks = [
+            MASTER_ARABIC_PROMPT,
+            profile.systemPrefix
+        ];
+        if (customInstruction && typeof customInstruction === 'string' && customInstruction.trim()) {
+            chunks.push('تعليمات خاصة بالمهمة:\n' + customInstruction.trim());
+        }
+        return chunks.join('\n\n');
+    }
+
+    /**
+     * Formats user-facing Arabic error feedback.
+     */
+    function formatArabicError(err, fallbackAttempted) {
+        if (!err) return 'حدث خطأ غير متوقع أثناء معالجة طلب الذكاء الاصطناعي.';
+        const msg = String(err.message || err.error || err || '');
+        const code = String(err.code || (err.data && err.data.code) || '');
+        const status = Number(err.status) || 0;
+
+        if (err.name === 'AbortError' || /timeout|aborted/i.test(msg)) {
+            return 'استغرق نموذج NVIDIA Nemotron وقتاً أطول من المعتاد (انتهت مهلة الانتظار). يرجى إعادة المحاولة.';
+        }
+        if (
+            code === 'MISSING_API_KEY' ||
+            status === 503 ||
+            /MISSING_API_KEY|Neither NVIDIA_API_KEY|غير مفعّل|لم يتم العثور على مفتاح|غير مضبوط/i.test(msg)
+        ) {
+            return 'محرك الذكاء الاصطناعي غير مفعّل حالياً على الخادم. يرجى إضافة مفتاح NVIDIA_API_KEY أو GEMINI_API_KEY في إعدادات البيئة (Secrets).';
+        }
+        if (status === 401 || status === 403 || code === 'INVALID_API_KEY' || /401|403|unauthorized|forbidden|API_KEY_INVALID|Invalid API key/i.test(msg)) {
+            return 'مفتاح NVIDIA API غير صالح أو غير معتمد. يرجى التحقق من مفتاح VITE_NVIDIA_API_KEY في الإعدادات.';
+        }
+        if (status === 429 || /429|rate limit|quota/i.test(msg)) {
+            return 'تم تجاوز حد الاستخدام المؤقت لنموذج NVIDIA Nemotron. يرجى الانتظار بضع ثوانٍ ثم المحاولة.';
+        }
+        if (fallbackAttempted) {
+            return 'تعذر إتمام الطلب عبر محرك NVIDIA Nemotron 3 Ultra والمزود الاحتياطي: ' + msg;
+        }
+        return msg.startsWith('HTTP') || msg.includes('Failed to fetch')
+            ? 'تعذر الاتصال بخدمة الذكاء الاصطناعي. تأكد من اتصال الإنترنت وحاول مجدداً.'
+            : msg;
+    }
+
+    /**
+     * Main unified AI execution method with task profiles, Arabic prompts,
+     * timeout handling, and automatic secondary fallback.
+     */
+    async function ask(prompt, options = {}) {
+        const textPrompt = String(prompt || '').trim();
+        if (!textPrompt) throw new Error('الرجاء إدخال نص السؤال أو المسألة.');
+
+        const taskProfileKey = options.taskProfile || options.profile || 'teacher_assistant';
+        const profile = TASK_PROFILES[taskProfileKey] || TASK_PROFILES.teacher_assistant;
+        const systemInstruction = composeSystemPrompt(taskProfileKey, options.systemInstruction);
+
+        const payload = {
+            prompt: textPrompt,
+            taskProfile: profile.id,
+            systemInstruction,
+            temperature: typeof options.temperature === 'number' ? options.temperature : profile.temperature
+        };
+
+        if (Array.isArray(options.history) && options.history.length) {
+            payload.history = options.history.slice(-12);
+        }
+        if (Array.isArray(options.images) && options.images.length) {
+            payload.images = options.images.slice(0, 4);
+        }
+
+        const clientApiKey = resolveClientApiKey();
+        const headers = { 'Content-Type': 'application/json' };
+        if (clientApiKey) {
+            headers['x-nvidia-api-key'] = clientApiKey;
+        }
+
+        const timeoutMs = Number(options.timeoutMs) || 35000;
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+
+        try {
+            const res = await fetch(PROXY_URL, {
+                method: 'POST',
+                headers,
+                body: JSON.stringify(payload),
+                signal: options.signal || controller.signal
+            });
+            clearTimeout(timeoutId);
+
+            const contentType = res.headers && typeof res.headers.get === 'function'
+                ? String(res.headers.get('content-type') || '').toLowerCase()
+                : 'application/json';
+
+            const data = await res.json().catch(() => null);
+            if (!res.ok) {
+                const errObj = new Error((data && data.error) || ('HTTP ' + res.status));
+                errObj.status = res.status;
+                errObj.code = (data && data.code) || '';
+                errObj.data = data || {};
+                throw errObj;
+            }
+
+            if (!data || (!contentType.includes('application/json') && !data.text)) {
+                throw new Error('تعذر الاتصال بخدمة الذكاء الاصطناعي (استجابة غير صالحة من الخادم).');
+            }
+
+            const outputText = String(data.text || '').trim();
+            if (!outputText) {
+                throw new Error('لم يرسل نموذج الذكاء الاصطناعي إجابة نصية. أعد صياغة السؤال وحاول مجدداً.');
+            }
+
+            // Expose active engine metadata for UI badges if needed
+            if (typeof window !== 'undefined' && data.provider) {
+                window.__LAST_AI_PROVIDER__ = data.provider;
+                window.__LAST_AI_MODEL__ = data.model || NVIDIA_MODEL_ID;
+            }
+
+            return outputText;
+        } catch (err) {
+            clearTimeout(timeoutId);
+            const userFriendly = formatArabicError(err);
+            console.warn('[AiService.ask]', err && err.message ? err.message : err);
+            const enrichedErr = new Error(userFriendly);
+            enrichedErr.code = (err && err.code) || '';
+            enrichedErr.status = (err && err.status) || 0;
+            enrichedErr.originalError = err;
+            throw enrichedErr;
+        }
+    }
+
+    /**
+     * Task-Specific Convenience Wrappers
+     */
+    async function teacherAssist(prompt, options = {}) {
+        return ask(prompt, {
+            ...options,
+            taskProfile: 'teacher_assistant'
+        });
+    }
+
+    async function gradeExercise(exercisePrompt, images = [], referenceSolution = '', options = {}) {
+        let fullPrompt = exercisePrompt;
+        if (referenceSolution) {
+            fullPrompt += '\n\nالحل المرجعي المطلوب مطابقته:\n' + referenceSolution;
+        }
+        return ask(fullPrompt, {
+            ...options,
+            images,
+            taskProfile: 'grading'
+        });
+    }
+
+    async function summarizeNote(noteText, mode = 'summarize', options = {}) {
+        const modesMap = {
+            summarize: 'لخّص الملاحظة التالية في نقاط واضحة ومكثفة ومترابطة بدون حشو:\n\n',
+            improve: 'أعد صياغة وتحسين النص التالي بلغة أكاديمية راقية وتصحيح أي أخطاء لغوية مع الحفاظ على الأفكار الأصلية:\n\n',
+            expand: 'اشرح ووسّع المفاهيم التالية بأسلوب تعليمي رصين مع أمثلة تطبيقية:\n\n'
+        };
+        const prompt = (modesMap[mode] || modesMap.summarize) + noteText;
+        return ask(prompt, {
+            ...options,
+            taskProfile: 'notes'
+        });
+    }
+
+    async function generateQuiz(topic, count = 4, difficulty = 'medium', sourceText = '', options = {}) {
+        const diffMap = {
+            easy: 'سهل ومباشر للتمارين السريعة',
+            medium: 'متوسط ومتنوع التحدي',
+            hard: 'متقدم ويتطلب تحليلاً دقيقاً'
+        };
+        let prompt = `أنشئ ${Math.min(10, Math.max(2, count))} أسئلة اختيار من متعدد (4 خيارات لكل سؤال) باللغة العربية في موضوع: «${topic}».
+مستوى الصعوبة: ${diffMap[difficulty] || diffMap.medium}.
+أعد النتيجة حصراً بصيغة JSON array صالحة هكذا:
+[{"q":"نص السؤال","options":["أ","ب","ج","د"],"answer":0,"explanation":"شرح سبب صحة الإجابة"}]`;
+        if (sourceText) {
+            prompt += `\n\nالاعتماد على هذا المحتوى الدراسي:\n${sourceText}`;
+        }
+
+        const raw = await ask(prompt, {
+            ...options,
+            taskProfile: 'quiz',
+            systemInstruction: 'أعد JSON array صالحة فقط بدون أي نصوص خارجية.'
+        });
+
+        const match = String(raw || '').match(/\[[\s\S]*\]/);
+        if (!match) throw new Error('تعذر استخراج أسئلة الاختبار بصيغة مهيكلة.');
+        return JSON.parse(match[0]);
+    }
+
+    async function mathScienceReasoning(problemText, options = {}) {
+        return ask(problemText, {
+            ...options,
+            taskProfile: 'math_science'
+        });
+    }
+
+    return {
+        ask,
+        teacherAssist,
+        gradeExercise,
+        summarizeNote,
+        generateQuiz,
+        mathScienceReasoning,
+        composeSystemPrompt,
+        resolveClientApiKey,
+        TASK_PROFILES,
+        NVIDIA_MODEL_ID,
+        NVIDIA_NIM_ENDPOINT
+    };
+}));

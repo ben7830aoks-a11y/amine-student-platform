@@ -91,7 +91,10 @@
 
         const prompt = `${currentContext()}\n\nسؤال الطالب:\n${q}`.slice(0, MAX_PROMPT);
         try {
-            const reply = await window.Platform.askAi(prompt, { systemInstruction: SYSTEM });
+            const reply = await window.Platform.askAi(prompt, {
+                systemInstruction: SYSTEM,
+                taskProfile: 'teacher_assistant'
+            });
             const clean = String(reply || '').trim() || 'لم يصل رد.';
             const html = window.Platform.markdownToSafeHtml(clean);
             if (thinking) thinking.remove();
@@ -99,7 +102,7 @@
             setBotState('bot-speaking', 2600);
             setTimeout(() => setBotState('bot-nod', 1400), 600);
         } catch (err) {
-            console.error('[academic-assistant]', err);
+            console.warn('[academic-assistant]', err && err.message ? err.message : err);
             if (thinking) thinking.remove();
             appendMsg('المساعد', (err && err.message) ? err.message : 'تعذر الحصول على الرد الآن.', false);
             setBotState('bot-error', 1600);
