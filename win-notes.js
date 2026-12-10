@@ -727,7 +727,7 @@
                 saveNoteSnapshot(false);
                 const reply = await window.Platform.askAi(prompts[mode] || prompts.summarize, {
                     taskProfile: mode === 'quiz' ? 'quiz' : 'notes',
-                    systemInstruction: 'أنت مساعد دراسي ذكي تساعد الطالب في صياغة وتنظيم ملاحظاته.'
+                    systemInstruction: 'أنت المساعد الذكي الرسمي لمنصة «مرساة طالب» لمساعدة الطالب في صياغة وتنظيم ملاحظاته بأسلوب واضح وهادئ.'
                 });
                 const htmlOut = window.Platform.markdownToSafeHtml ? window.Platform.markdownToSafeHtml(reply) : `<p>${escapeHtml(reply)}</p>`;
                 if (mode === 'improve' && hasSelection && sel.rangeCount > 0) {

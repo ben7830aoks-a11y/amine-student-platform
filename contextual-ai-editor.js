@@ -659,7 +659,7 @@
             };
             el.textContent = subMap[activeSubTabId] || 'بناء مشاريع';
         } else {
-            el.textContent = map[sec] || 'منصة الطالب';
+            el.textContent = map[sec] || 'مرساة طالب';
         }
     }
 

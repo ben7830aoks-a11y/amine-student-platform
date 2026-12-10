@@ -1,5 +1,5 @@
 /* ==========================================================================
-   exams.js  (الاختبارات - منصة طلاب الأمين)
+   exams.js  (الاختبارات - مرساة طالب)
    - Permanent cleanup of bot/junk exercises from Firebase Database
    - 6-character alphanumeric account ID in photo/text grading submission
    - Facebook-style comments + nested threaded replies + live image previews
@@ -1261,7 +1261,7 @@
 
             const authorName = it.studentName
                 ? it.studentName
-                : (it.verified ? 'منصة طلاب الأمين' : 'طالب');
+                : (it.verified ? 'مرساة طالب' : 'طالب');
             const avatarChar = String(authorName || 'م').charAt(0);
             const verifiedIcon = it.verified
                 ? '<span class="ex-verified-tick" title="تمرين معتمد" aria-label="معتمد">✓</span>'

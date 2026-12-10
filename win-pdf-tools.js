@@ -1,6 +1,6 @@
 /**
  * win-pdf-tools.js
- * Enhanced PDF Processor for "منصة الطالب الذكية - بناء مشاريع"
+ * Enhanced PDF Processor for "مرساة طالب - بناء مشاريع"
  * Supports Merge, Inspect, Split, Images-to-PDF, Reordering, Page Summaries, and Notes/Tasks dispatch.
  */
 (function () {

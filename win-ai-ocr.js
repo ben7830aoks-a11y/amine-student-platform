@@ -236,7 +236,7 @@ async function runQuickAiNoteTask(promptText, noteTitle, fallbackFn) {
     try {
         if (window.Platform && window.Platform.askAi) {
             const reply = await window.Platform.askAi(promptText, {
-                systemInstruction: "أنت مساعد أكاديمي ذكي. أجب بالعربية الواضحة والمنظمة."
+                systemInstruction: "أنت المساعد الذكي الرسمي لمنصة «مرساة طالب». أجب بالعربية الواضحة والهادئة والمنظمة."
             });
             if (thinking) thinking.remove();
             const clean = String(reply || "").trim();

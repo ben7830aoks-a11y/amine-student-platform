@@ -302,7 +302,7 @@
           }
 
           if (watermarkChk && watermarkChk.checked) {
-            const author = (window.currentUser && window.currentUser.username) || 'منصة الطالب';
+            const author = (window.currentUser && window.currentUser.username) || 'مرساة طالب';
             ctx.globalAlpha = alpha * 0.65;
             ctx.fillStyle = '#e2e8f0';
             ctx.font = `bold ${Math.max(12, Math.round(cw * 0.015))}px Tahoma, Arial, sans-serif`;
@@ -334,7 +334,7 @@
 
           ctx.fillStyle = '#38bdf8';
           ctx.font = `${Math.max(16, Math.round(cw * 0.02))}px Tahoma, Arial, sans-serif`;
-          const author = (window.currentUser && window.currentUser.username) || 'منصة الطالب الذكية';
+          const author = (window.currentUser && window.currentUser.username) || 'مرساة طالب';
           ctx.fillText(author, cw / 2, ch / 2 + 40, cw - 80);
           ctx.restore();
         }

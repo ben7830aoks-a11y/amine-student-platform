@@ -534,7 +534,7 @@ function showStudentProfileModal(author, authorId) {
             <div style="width:64px; height:64px; border-radius:50%; background:var(--accent); color:#fff; font-size:24px; font-weight:bold; display:flex; align-items:center; justify-content:center; margin:0 auto 12px;">👤</div>
             <h3 style="color:#0f172a; margin-bottom:4px; overflow-wrap:anywhere; word-break:break-word;" class="sensitive-content">${escapeHtml(author || 'طالب')}</h3>
             <div style="font-size:13px; color:var(--accent); font-weight:700; margin-bottom:12px;" class="player-id-pill">${escapeHtml(authorId || '#1001')}</div>
-            <p style="font-size:12px; color:#64748b; line-height:1.6; margin-bottom:16px;">طالب نشط في منصة الأستاذ أمين الذكية. يشارك بانتظام في المشاريع البرمجية والمناظرات العلمية.</p>
+            <p style="font-size:12px; color:#64748b; line-height:1.6; margin-bottom:16px;">طالب نشط في مرساة طالب. يشارك بانتظام في المشاريع البرمجية والمناظرات العلمية.</p>
             <div style="display:flex; gap:8px; justify-content:center;">
                 <button type="button" class="btn" onclick="document.getElementById('studentProfileModal').classList.add('hidden')" style="background:#cbd5e1; color:#0f172a; font-size:12px;">إغلاق</button>
             </div>

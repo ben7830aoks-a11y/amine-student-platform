@@ -166,7 +166,7 @@
 
         const i18n = {
             ar: {
-                dir: 'rtl', pageTitle: 'منصة الطالب الذكية - بناء مشاريع', loginHeaderTitle: 'منصة الطالب الذكية',
+                dir: 'rtl', pageTitle: 'مرساة طالب - بناء مشاريع', loginHeaderTitle: 'مرساة طالب',
                 loginSubTitle: 'الآلة الحاسبة المتقدمة والرسوم البيانية', lblEmail: 'البريد الإلكتروني', lblPass: 'كلمة المرور',
                 btnLoginBtn: 'دخول المنصة', noAccountText: 'ليس لديك حساب؟', linkToggleReg: 'إنشاء حساب جديد',
                 lblRegUser: 'اسم المستخدم', lblRegEmail: 'البريد الإلكتروني', lblRegPass: 'كلمة المرور',
@@ -186,7 +186,7 @@
                 aiTitle: '🤖 المساعد الأكاديمي الذكي AI'
             },
             fr: {
-                dir: 'ltr', pageTitle: 'Plateforme Étudiante Intelligente', loginHeaderTitle: 'Plateforme Étudiante',
+                dir: 'ltr', pageTitle: 'Mersat Talib · Plateforme Étudiante', loginHeaderTitle: 'Mersat Talib',
                 loginSubTitle: 'Calculatrice scientifique et graphiques', lblEmail: 'Adresse Email', lblPass: 'Mot de passe',
                 btnLoginBtn: 'Se connecter', noAccountText: 'Pas de compte ?', linkToggleReg: 'Créer un compte',
                 lblRegUser: 'Nom d’utilisateur', lblRegEmail: 'Adresse Email', lblRegPass: 'Mot de passe',
@@ -206,7 +206,7 @@
                 aiTitle: '🤖 Assistant Académique Intelligent IA'
             },
             en: {
-                dir: 'ltr', pageTitle: 'Smart Student Platform', loginHeaderTitle: 'Smart Student Platform',
+                dir: 'ltr', pageTitle: 'Mersat Talib · Student Platform', loginHeaderTitle: 'Mersat Talib',
                 loginSubTitle: 'Advanced Calculator & Math Graphing', lblEmail: 'Email Address', lblPass: 'Password',
                 btnLoginBtn: 'Login to Platform', noAccountText: 'Don’t have an account?', linkToggleReg: 'Create new account',
                 lblRegUser: 'Username', lblRegEmail: 'Email Address', lblRegPass: 'Password',

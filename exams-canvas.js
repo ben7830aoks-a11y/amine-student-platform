@@ -72,7 +72,7 @@
         ctx.fillStyle = '#b91c1c';
         ctx.font = `bold ${Math.round(11 * scale)}px "Tajawal", "Segoe UI", Arial, sans-serif`;
         ctx.textAlign = 'center';
-        ctx.fillText('منصة طلاب الأمين • تصحيح أكاديمي', x + stampW / 2, y + 22 * scale);
+        ctx.fillText('مرساة طالب • تصحيح أكاديمي', x + stampW / 2, y + 22 * scale);
 
         // Grade Score
         const displayGrade = grade != null ? grade : '—';
@@ -196,7 +196,7 @@
         ctx.font = `600 ${Math.round(10.5 * scale)}px "Tajawal", "Segoe UI", Arial, sans-serif`;
         ctx.textAlign = 'right';
         const teacherText = opts.teacherId ? `الأستاذ المصحح: ${opts.teacherName || ''} (${opts.teacherId})` : 'التصحيح المعتمد';
-        ctx.fillText(`👑 ${teacherText} | منصة طلاب الأمين`, width - 16 * scale, bannerY + 18 * scale);
+        ctx.fillText(`👑 ${teacherText} | مرساة طالب`, width - 16 * scale, bannerY + 18 * scale);
 
         ctx.textAlign = 'left';
         ctx.fillStyle = '#94a3b8';

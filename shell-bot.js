@@ -292,7 +292,7 @@
                 const title = document.getElementById('activeNoteTitle')?.value.trim() || 'بدون عنوان';
                 return { windowName: '📝 دفتر الملاحظات', mood: '✍️', shortBubble: `أراقب "${title}"`, detail: `الملاحظة: "${title}"` };
             }
-            return { windowName: 'منصة الطالب الذكية', mood: '👁️', shortBubble: 'أراقب نافذتك...', detail: `القسم: ${sec}` };
+            return { windowName: 'مرساة طالب', mood: '👁️', shortBubble: 'أراقب نافذتك...', detail: `القسم: ${sec}` };
         }
 
         function refreshBotLiveObservation(actionLabel = '') {

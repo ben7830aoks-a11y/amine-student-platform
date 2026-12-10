@@ -339,7 +339,7 @@
                 </div>
 
                 <div class="hub-banner-copy">
-                    <h1 class="hub-banner-title">منصة الطالب الذكية</h1>
+                    <h1 class="hub-banner-title">مرساة طالب</h1>
                     <p class="hub-banner-subtitle">اختر مسارك الدراسي للوصول السريع إلى التمارين، المشاريع، المذاكرة الجماعية أو أدوات الحساب.</p>
                 </div>
 
