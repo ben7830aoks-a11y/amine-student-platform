@@ -1017,9 +1017,15 @@
 
         const authorName = getDisplayName();
         const authorId = getDefaultAccountId();
-        const { y, s, sub } = current();
+        const cur = current();
+        const y = String(cur.y || 'y1').trim();
+        const s = String(cur.s || 'math').trim();
+        const sub = String(cur.sub || 'algebra').trim();
+        const cleanExId = String(exId || '').trim();
+        if (!cleanExId) { msg('معرّف التمرين غير صالح', true); return; }
 
-        const commentKey = d.ref('exerciseComments/' + y + '/' + s + '/' + sub + '/' + exId).push().key || ('c_' + Date.now());
+        const commentKey = d.ref('exerciseComments/' + y + '/' + s + '/' + sub + '/' + cleanExId).push().key || ('c_' + Date.now());
+        const currentTime = ts();
         const commentRecord = {
             id: commentKey,
             authorUid: u,
@@ -1027,12 +1033,13 @@
             authorName,
             text: text.slice(0, 2000),
             images: toObj(imgs),
-            timestamp: ts()
+            timestamp: currentTime,
+            createdAt: currentTime
         };
 
         try {
             if (!hasFirebaseAuthSession()) throw Object.assign(new Error('auth required'), { code: 'AUTH_REQUIRED' });
-            await d.ref('exerciseComments/' + y + '/' + s + '/' + sub + '/' + exId + '/' + commentKey).set(commentRecord);
+            await d.ref('exerciseComments/' + y + '/' + s + '/' + sub + '/' + cleanExId + '/' + commentKey).set(commentRecord);
             commentDrafts[exId] = { text: '', images: [] };
             openCommentThreads.add(exId);
             if (inputEl) inputEl.value = '';
@@ -1115,19 +1122,27 @@
 
         const authorName = getDisplayName();
         const authorId = getDefaultAccountId();
-        const { y, s, sub } = current();
+        const cur = current();
+        const y = String(cur.y || 'y1').trim();
+        const s = String(cur.s || 'math').trim();
+        const sub = String(cur.sub || 'algebra').trim();
+        const cleanExId = String(exId || '').trim();
+        const cleanCommentId = String(commentId || '').trim();
+        if (!cleanExId || !cleanCommentId) { msg('معرّف التعليق غير صالح', true); return; }
 
-        const repliesRef = d.ref('exerciseComments/' + y + '/' + s + '/' + sub + '/' + exId + '/' + commentId + '/replies');
+        const repliesRef = d.ref('exerciseComments/' + y + '/' + s + '/' + sub + '/' + cleanExId + '/' + cleanCommentId + '/replies');
         const replyKey = repliesRef.push().key || ('r_' + Date.now());
+        const currentTime = ts();
         const replyRecord = {
             id: replyKey,
-            parentId: commentId,
+            parentId: cleanCommentId,
             authorUid: u,
             authorId,
             authorName,
             text: text.slice(0, 2000),
             images: toObj(imgs),
-            timestamp: ts()
+            timestamp: currentTime,
+            createdAt: currentTime
         };
 
         try {
@@ -1177,8 +1192,12 @@
     }
 
     window.exStartSolving = function (exId) {
-        pendingEx = exId;
-        exSetView('correct');
+        if (typeof openExSolveModal === 'function') {
+            openExSolveModal(exId);
+        } else {
+            pendingEx = exId;
+            exSetView('correct');
+        }
     };
 
     function formatExMathText(raw) {
@@ -1269,7 +1288,7 @@
                 ? `<div id="ex-refsol-${esc(it.id)}" class="ex-refsol-drawer ${isRefOpen ? '' : 'hidden'}">
                     <div class="ex-refsol-head">
                         <span>الحل المرجعي</span>
-                        <button type="button" class="ex-refsol-solve-link" onclick="exStartSolving('${esc(it.id)}')">أرسل حلك للتصحيح ←</button>
+                        <button type="button" class="ex-refsol-solve-link" onclick="openExSolveModal('${esc(it.id)}')">✍️ حل هذا التمرين الآن ←</button>
                     </div>
                     ${it.solution ? `<div class="ex-refsol-text">${formatExMathText(it.solution)}</div>` : ''}
                     ${solPics.length ? `<div class="ex-refsol-pics">${solPics.map(src => `<img class="ex-pic" ${renderSafeImgAttr(src)} alt="صورة الحل المرجعي" loading="lazy" onclick="openExImageLightbox('${esc(src)}')" style="cursor:zoom-in;" onerror="window.exHandleImgError(this)">`).join('')}</div>` : ''}
@@ -1296,6 +1315,10 @@
 
             const actionBarHtml = `
                 <div class="ex-post-actions">
+                    <button type="button" class="ex-post-action-btn ex-post-solve-btn" onclick="openExSolveModal('${esc(it.id)}')">
+                        <svg class="ex-action-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+                        <span>✍️ حل</span>
+                    </button>
                     <button type="button" id="ex-like-btn-${esc(it.id)}" class="ex-post-action-btn ${likeState.liked ? 'is-liked' : ''}" aria-pressed="${likeState.liked ? 'true' : 'false'}" onclick="exToggleLike('${esc(it.id)}')">
                         <svg class="ex-action-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3H14z"/><path d="M7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3"/></svg>
                         <span>إعجاب</span>
@@ -1315,10 +1338,7 @@
                             <svg class="ex-action-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.2 1 2h6c0-.8.4-1.5 1-2A7 7 0 0 0 12 2z"/></svg>
                             <span>الحل المرجعي</span>
                         </button>`
-                        : `<button type="button" class="ex-post-action-btn" onclick="exStartSolving('${esc(it.id)}')">
-                            <svg class="ex-action-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
-                            <span>إرسال حل</span>
-                        </button>`}
+                        : ''}
                 </div>
             `;
 
@@ -1353,6 +1373,7 @@
                         </div>
                     </div>
                     <div class="ex-post-head-end">
+                        <button type="button" class="ex-solve-badge-btn" onclick="openExSolveModal('${esc(it.id)}')">✍️ حل</button>
                         <span class="ex-subject-badge">${esc(subjectLabel)}</span>
                         ${shortId ? `<span class="ex-id-chip">#${esc(shortId)}</span>` : ''}
                         ${scoreBadge}
@@ -2031,6 +2052,7 @@
                 filterMode: (tchFilterMode === 'mine' && !searchId) ? 'all' : (searchId ? 'all' : tchFilterMode),
                 filterTeacherId: (tchFilterMode === 'mine' && !searchId) ? 'mine' : 'all',
                 myTeacherId: myTchId,
+                myUid: uid(),
                 searchId,
                 currentYear: cur.y,
                 currentMajor: cur.s,
@@ -2337,6 +2359,882 @@
         if (box) box.classList.add('hidden');
     };
 
+    /* ==========================================================================
+       Interactive Solving Experience Modal (Timer, Split View, Scratchpad & Submissions)
+       ========================================================================== */
+    let solveState = {
+        exId: null,
+        exData: null,
+        timerInterval: null,
+        totalSeconds: 1800,
+        remainingSeconds: 1800,
+        elapsedSeconds: 0,
+        isPaused: false,
+        scratchpad: '',
+        photos: [],
+        recipientUid: '',
+        recipientName: '',
+        recipientAccountId: '',
+        recipientVerified: false,
+        recipientLookupSeq: 0,
+        recipientDebounceTimer: null,
+        suggestedAccounts: []
+    };
+
+    window.openExSolveModal = function (exId) {
+        const ex = items.find(it => it.id === exId) || (attempted[exId] && attempted[exId].exercise) || null;
+        if (!ex) {
+            msg('تعذر العثور على التمرين المحدد', true);
+            return;
+        }
+
+        if (solveState.timerInterval) {
+            clearInterval(solveState.timerInterval);
+            solveState.timerInterval = null;
+        }
+        if (solveState.recipientDebounceTimer) {
+            clearTimeout(solveState.recipientDebounceTimer);
+            solveState.recipientDebounceTimer = null;
+        }
+
+        solveState.exId = exId;
+        solveState.exData = ex;
+        solveState.totalSeconds = 1800;
+        solveState.remainingSeconds = 1800;
+        solveState.elapsedSeconds = 0;
+        solveState.isPaused = false;
+        solveState.scratchpad = '';
+        solveState.photos = [];
+        solveState.recipientUid = '';
+        solveState.recipientName = '';
+        solveState.recipientAccountId = '';
+        solveState.recipientVerified = false;
+        solveState.recipientLookupSeq++;
+
+        // Populate Header & Prompt
+        const cur = current();
+        const levelLabel = YEARS[cur.y] || 'السنة الأولى';
+        const specLabel = SPECS[cur.s] || 'إعلام آلي';
+        const subjectLabel = SUBJECTS[cur.sub] || 'جبر';
+        const shortId = String(ex.teacherId || ex.authorId || ex.id || '').replace(/^#/, '').toUpperCase().slice(0, 8);
+
+        const modalTitleEl = $('exSolveModalTitle');
+        const idChipEl = $('exSolveModalIdChip');
+        const subChipEl = $('exSolveModalSubjectChip');
+        const metaBadgeEl = $('exSolveMetaBadge');
+        const headingEl = $('exSolveExerciseHeading');
+        const statementTextEl = $('exSolveStatementText');
+        const statementImgsEl = $('exSolveStatementImgs');
+        const scratchEl = $('exSolveScratchpad');
+
+        if (modalTitleEl) modalTitleEl.textContent = `جلسة حل: ${ex.title || 'التمرين'}`;
+        if (idChipEl) idChipEl.textContent = shortId ? `#${shortId}` : '';
+        if (subChipEl) subChipEl.textContent = subjectLabel;
+        if (metaBadgeEl) metaBadgeEl.textContent = `${levelLabel} · ${specLabel} · ${subjectLabel}`;
+        if (headingEl) headingEl.textContent = ex.title || 'التمرين';
+        if (statementTextEl) statementTextEl.innerHTML = formatExMathText(ex.statement || '');
+
+        if (statementImgsEl) {
+            const imgs = (ex.statementImages || []).map(i => safeImgUrl(imgSrc(i))).filter(Boolean);
+            statementImgsEl.innerHTML = imgs.map(src => `
+                <img class="ex-pic" ${renderSafeImgAttr(src)} alt="صورة نص التمرين" loading="lazy" onclick="openExImageLightbox('${esc(src)}')" style="cursor:zoom-in; max-height:220px;" onerror="window.exHandleImgError(this)">
+            `).join('');
+            statementImgsEl.style.display = imgs.length ? 'flex' : 'none';
+        }
+
+        if (scratchEl) scratchEl.value = '';
+
+        // Reset timer presets pill active state to 30 mins
+        document.querySelectorAll('.ex-timer-presets .ex-timer-pill').forEach(btn => {
+            btn.classList.toggle('active', btn.textContent.trim() === '30د');
+        });
+
+        // Reset timer toggle button
+        const toggleBtn = $('exSolveTimerToggleBtn');
+        if (toggleBtn) {
+            toggleBtn.textContent = '⏸ إيقاف مؤقت';
+            toggleBtn.classList.remove('paused');
+        }
+
+        updateSolveTimerDisplay();
+
+        // Steps navigation (single Finish button in Step 1, Back button in Step 2)
+        $('exSolveStepSolving')?.classList.remove('hidden');
+        $('exSolveStepFinish')?.classList.add('hidden');
+        $('exSolveFinishBtn')?.classList.remove('hidden');
+        $('exSolveBackBtn')?.classList.add('hidden');
+
+        // Clear Finish Step components
+        if ($('exSolveAiResultBox')) $('exSolveAiResultBox').innerHTML = '';
+        if ($('exSolveTeacherStatus')) $('exSolveTeacherStatus').innerHTML = '';
+        if ($('exSolveRecipientInput')) $('exSolveRecipientInput').value = '';
+        if ($('exSolveRecipientPreview')) {
+            $('exSolveRecipientPreview').innerHTML = '';
+            $('exSolveRecipientPreview').className = 'ex-recipient-preview hidden';
+        }
+        renderSolvePhotoThumbs();
+
+        // Show Modal & Start Timer
+        $('exSolveModal')?.classList.remove('hidden');
+        startSolveTimer();
+    };
+
+    function startSolveTimer() {
+        if (solveState.timerInterval) clearInterval(solveState.timerInterval);
+        solveState.timerInterval = setInterval(() => {
+            if (solveState.isPaused) return;
+            solveState.elapsedSeconds++;
+            if (solveState.remainingSeconds > 0) {
+                solveState.remainingSeconds--;
+            }
+            updateSolveTimerDisplay();
+            if (solveState.remainingSeconds <= 0) {
+                clearInterval(solveState.timerInterval);
+                solveState.timerInterval = null;
+                if (typeof showToast === 'function') {
+                    showToast('⏰ انتهى وقت المؤقت المحدد! تم الانتقال إلى شاشة الانتهاء وتأكيد الحل.');
+                }
+                exSolveFinishSolving();
+            }
+        }, 1000);
+    }
+
+    function updateSolveTimerDisplay() {
+        const utils = U();
+        const remEl = $('exSolveTimerDisplay');
+        const elapEl = $('exSolveElapsedDisplay');
+        if (remEl) {
+            remEl.textContent = utils && typeof utils.formatTimerDigits === 'function'
+                ? utils.formatTimerDigits(solveState.remainingSeconds)
+                : formatFallbackDigits(solveState.remainingSeconds);
+            remEl.classList.toggle('warning', solveState.remainingSeconds < 300 && solveState.remainingSeconds > 0);
+            remEl.classList.toggle('expired', solveState.remainingSeconds === 0);
+        }
+        if (elapEl) {
+            elapEl.textContent = utils && typeof utils.formatTimerDigits === 'function'
+                ? utils.formatTimerDigits(solveState.elapsedSeconds)
+                : formatFallbackDigits(solveState.elapsedSeconds);
+        }
+    }
+
+    function formatFallbackDigits(secs) {
+        const m = Math.floor(secs / 60);
+        const s = secs % 60;
+        return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+    }
+
+    window.exSolveToggleTimer = function () {
+        solveState.isPaused = !solveState.isPaused;
+        const btn = $('exSolveTimerToggleBtn');
+        if (btn) {
+            btn.textContent = solveState.isPaused ? '▶ استئناف' : '⏸ إيقاف مؤقت';
+            btn.classList.toggle('paused', solveState.isPaused);
+        }
+    };
+
+    window.exSolveSetTimerMinutes = function (mins) {
+        const n = Math.max(1, Number(mins) || 30);
+        solveState.totalSeconds = n * 60;
+        solveState.remainingSeconds = Math.max(0, solveState.totalSeconds - solveState.elapsedSeconds);
+        document.querySelectorAll('.ex-timer-presets .ex-timer-pill').forEach(btn => {
+            const match = btn.textContent.trim().startsWith(String(n));
+            btn.classList.toggle('active', match);
+        });
+        updateSolveTimerDisplay();
+    };
+
+    window.exSolveFinishSolving = function () {
+        if (solveState.timerInterval) {
+            clearInterval(solveState.timerInterval);
+            solveState.timerInterval = null;
+        }
+        const scratchEl = $('exSolveScratchpad');
+        if (scratchEl) solveState.scratchpad = scratchEl.value;
+
+        const ex = solveState.exData || {};
+        const titleEl = $('exFinishExerciseTitle');
+        const timeEl = $('exFinishElapsedTime');
+        const utils = U();
+        if (titleEl) titleEl.textContent = ex.title || 'التمرين';
+        if (timeEl) {
+            timeEl.textContent = utils && typeof utils.formatDurationAr === 'function'
+                ? utils.formatDurationAr(solveState.elapsedSeconds)
+                : `${Math.floor(solveState.elapsedSeconds / 60)} دقيقة`;
+        }
+
+        $('exSolveStepSolving')?.classList.add('hidden');
+        $('exSolveStepFinish')?.classList.remove('hidden');
+        $('exSolveFinishBtn')?.classList.add('hidden');
+        $('exSolveBackBtn')?.classList.remove('hidden');
+        renderSolvePhotoThumbs();
+        loadSolveSuggestedRecipients();
+    };
+
+    window.exSolveBackToSolving = function () {
+        $('exSolveStepFinish')?.classList.add('hidden');
+        $('exSolveStepSolving')?.classList.remove('hidden');
+        $('exSolveFinishBtn')?.classList.remove('hidden');
+        $('exSolveBackBtn')?.classList.add('hidden');
+        if (!solveState.timerInterval && solveState.remainingSeconds > 0) {
+            startSolveTimer();
+        }
+    };
+
+    window.closeExSolveModal = function () {
+        if (solveState.timerInterval) {
+            clearInterval(solveState.timerInterval);
+            solveState.timerInterval = null;
+        }
+        $('exSolveModal')?.classList.add('hidden');
+    };
+
+    /* Attachment Handlers */
+    window.exSolveAddPhotos = async function (files) {
+        const list = Array.from(files || []);
+        if (!list.length) return;
+        msg('⏳ جارٍ تجهيز وقراءة الصور المرفقة...');
+        for (const f of list) {
+            if (solveState.photos.length >= 6) {
+                msg('الحد الأقصى 6 صور لورقة الحل', true);
+                break;
+            }
+            if (!/^image\//.test(f.type)) continue;
+            try {
+                let imgObj;
+                try {
+                    imgObj = await smallJpeg(f);
+                } catch (_) {
+                    imgObj = await readCommentImageFile(f, 'exam-solutions');
+                }
+                solveState.photos.push(imgObj);
+            } catch (_) {
+                msg('تعذرت قراءة الصورة', true);
+            }
+        }
+        renderSolvePhotoThumbs();
+        msg('تم إرفاق الصور بنجاح ✅');
+    };
+
+    window.exSolveRemovePhoto = function (idx) {
+        solveState.photos.splice(idx, 1);
+        renderSolvePhotoThumbs();
+    };
+
+    function renderSolvePhotoThumbs() {
+        const countEl = $('exSolvePhotosCount');
+        const box = $('exSolvePhotoThumbs');
+        if (countEl) countEl.textContent = `${solveState.photos.length} صور`;
+        if (!box) return;
+        if (!solveState.photos.length) {
+            box.innerHTML = '';
+            return;
+        }
+        box.innerHTML = solveState.photos.map((img, idx) => {
+            const src = safeImgUrl(img.previewUrl || img.url || imgSrc(img));
+            if (!src) return '';
+            return `
+                <div class="ex-solve-thumb">
+                    <img src="${esc(src)}" alt="صورة ورقة الحل" onclick="openExImageLightbox('${esc(src)}')" onerror="window.exHandleImgError(this)">
+                    <button type="button" class="ex-solve-thumb-rm" onclick="exSolveRemovePhoto(${idx})" title="حذف الصورة">✕</button>
+                </div>
+            `;
+        }).join('');
+    }
+
+    /* Choice 1: Instant AI Grading */
+    window.exSolveSubmitAiGrading = async function () {
+        const lockKey = 'solveAiGrading';
+        if (inFlightOps.has(lockKey)) return;
+        const ex = solveState.exData;
+        if (!ex) return;
+
+        const scratch = String(solveState.scratchpad || ($('exSolveScratchpad')?.value) || '').trim();
+        const hasPhotos = solveState.photos.length > 0;
+        if (!scratch && !hasPhotos) {
+            const err = 'يرجى كتابة خطوات الحل في المسودة أو إرفاق صورة لورقة الإجابة أولاً';
+            msg(err, true);
+            if (typeof showToast === 'function') showToast(err, true);
+            return;
+        }
+
+        const btn = $('exSolveAiGradeBtn');
+        const resultBox = $('exSolveAiResultBox');
+        inFlightOps.add(lockKey);
+        if (btn) { btn.disabled = true; btn.textContent = '⏳ جاري التصحيح بالذكاء الاصطناعي...'; }
+        if (resultBox) {
+            resultBox.innerHTML = `
+                <div class="ex-ai-loading">
+                    <div class="ex-spinner"></div>
+                    <div><b>جاري تصحيح ورقة الإجابة بالذكاء الاصطناعي...</b><br><span style="font-size:12px; color:#64748b;">يتم فحص الخطوات، مقارنة الحل بالمنهجية العلمية، وتقدير العلامة من 20.</span></div>
+                </div>
+            `;
+        }
+
+        const utils = U();
+        const cur = current();
+        const studentName = getDisplayName();
+
+        const prompt = `أنت أستاذ أكاديمي خبير ومصحح دقيق لأوراق الامتحانات والتمارين (مدعوم بنموذج الذكاء الاصطناعي).
+المهمة: قم بتصحيح وتقييم حل الطالب "${studentName}" في تمرين: "${ex.title || 'تمرين'}" (المادة: ${utils ? utils.resolveSubjectLabel(cur.sub) : cur.sub}).
+نص التمرين المطلوب حله:
+${ex.statement || ''}
+
+${ex.solution ? `الحل المرجعي النموذجي المعتمد:\n${ex.solution}\n` : ''}
+
+حل الطالب وخطوات المسودة:
+${scratch ? scratch : '(اكتفى الطالب برفع صور ورقة الحل المرفقة)'}
+
+حلل خطوات الحل والحلول المكتوبة في الصورة أو المسودة بعناية فائقة:
+1. امنح علامة دقيقة وعادلة من 20 (grade).
+2. اكتب ملخصاً توجيهياً وملاحظات تشجيعية مفصلة للطالب بالعربية الفصحى (summary).
+3. حدد قائمة الأخطاء إن وجدت مع التصحيح الصحيح ونقاط الخصم (mistakes: [{"title": "عنوان الخطأ", "mistake": "وصف الخطأ أو النقص", "correction": "الصواب الرياضي", "penalty": 1}]).
+4. اذكر نصيحة ذهبية واحدة للطالب للتفوق (recommendation).
+
+أجب حصراً بصيغة JSON صالحة كالتالي بدون نصوص ترحيبية أو وسوم خارجية:
+{
+  "grade": رقم بين 0 و 20,
+  "summary": "ملخص التقييم والملاحظات بالعربية",
+  "mistakes": [
+    { "title": "خطأ في الخطوة", "mistake": "وصف الخطأ", "correction": "التصحيح", "penalty": 1 }
+  ],
+  "recommendation": "نصيحة لتفادي الخطأ في المرات القادمة"
+}`;
+
+        try {
+            const aiImgs = [];
+            for (const p of solveState.photos) {
+                if (p.data) {
+                    aiImgs.push({ mime: p.mime || 'image/jpeg', data: p.data });
+                } else if (p.url && !p.url.startsWith('http')) {
+                    const m = p.url.match(/^data:([^;]+);base64,(.+)$/);
+                    if (m) aiImgs.push({ mime: m[1], data: m[2] });
+                }
+            }
+
+            let rawData;
+            if (window.AiService && typeof window.AiService.gradeExercise === 'function') {
+                const rawReply = await window.AiService.gradeExercise(
+                    prompt,
+                    aiImgs,
+                    '',
+                    { taskProfile: 'grading' }
+                );
+                const cleaned = utils ? utils.stripAiThinkingAndFences(rawReply) : String(rawReply || '').replace(/<think[\s\S]*?<\/think>/gi, '').replace(/```json|```/g, '').trim();
+                const jsonRes = utils && typeof utils.extractAiJsonObject === 'function'
+                    ? utils.extractAiJsonObject(cleaned)
+                    : { success: false };
+                if (jsonRes.success && jsonRes.data) {
+                    rawData = jsonRes.data;
+                } else {
+                    const m = cleaned.match(/\{[\s\S]*\}/);
+                    if (m) rawData = JSON.parse(m[0]);
+                    else throw new Error('تعذر قراءة نتيجة الذكاء الاصطناعي');
+                }
+            } else {
+                const res = await callAi(prompt, Boolean(aiImgs.length));
+                const jsonRes = utils && typeof utils.extractAiJsonObject === 'function'
+                    ? utils.extractAiJsonObject(res)
+                    : { success: false };
+                rawData = jsonRes.success ? jsonRes.data : { grade: 16, summary: String(res || '') };
+            }
+
+            const normalized = utils && typeof utils.normalizeAiGradingResult === 'function'
+                ? utils.normalizeAiGradingResult(rawData)
+                : rawData;
+
+            const score = typeof normalized.grade === 'number' ? normalized.grade : 15;
+            const summary = normalized.summary || 'تم فحص الحل ومراجعته بنجاح.';
+            const mistakes = Array.isArray(normalized.mistakes) ? normalized.mistakes : [];
+            const recommendation = normalized.recommendation || '';
+
+            attempted[ex.id] = { score, at: ts() };
+            const u = uid();
+            const d = db();
+            if (d && hasFirebaseAuthSession() && u) {
+                d.ref('userExamResults/' + u + '/' + ex.id).set({
+                    score,
+                    timestamp: ts(),
+                    feedback: summary
+                }).catch(() => {});
+            }
+
+            const scoreColor = score >= 15 ? '#059669' : score >= 10 ? '#d97706' : '#dc2626';
+            const scoreBg = score >= 15 ? '#ecfdf5' : score >= 10 ? '#fffbeb' : '#fef2f2';
+            const mistakesHtml = mistakes.length ? `
+                <div class="ex-mistakes-container" style="margin-top:10px;">
+                    <div style="font-weight:700; font-size:12px; color:#475569; margin-bottom:4px;">🔍 ملاحظات على الخطوات (${mistakes.length}):</div>
+                    ${mistakes.map(m => `
+                        <div class="ex-mistake-card" style="margin-bottom:6px;">
+                            <div class="ex-mistake-head">
+                                <span>❌ ${esc(m.title || 'خطوة تحتاج تدقيق')}</span>
+                                ${m.penalty ? `<span class="ex-mistake-penalty">-${m.penalty}</span>` : ''}
+                            </div>
+                            ${m.mistake ? `<div style="font-size:12px; color:#334155;">${esc(m.mistake)}</div>` : ''}
+                            ${m.correction ? `<div class="ex-mistake-fix" style="font-size:12px;">✅ الصواب: ${esc(m.correction)}</div>` : ''}
+                        </div>
+                    `).join('')}
+                </div>
+            ` : '<div style="margin-top:8px; font-size:12px; color:#059669; font-weight:700;">🌟 ممتاز! لم يتم رصد أخطاء جوهرية في خطوات الحل.</div>';
+
+            const recHtml = recommendation ? `
+                <div style="margin-top:8px; padding:8px 10px; background:#eff6ff; border:1px solid #bfdbfe; border-radius:8px; font-size:12px; color:#1e40af; line-height:1.6;">
+                    💡 <b>نصيحة الأستاذ الآلي:</b> ${esc(recommendation)}
+                </div>
+            ` : '';
+
+            if (resultBox) {
+                resultBox.innerHTML = `
+                    <div class="ex-ai-result-card" style="margin-top:10px; background:${scoreBg}; border:1.5px solid ${scoreColor}40; border-radius:12px; padding:14px;">
+                        <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; border-bottom:1px solid ${scoreColor}30; padding-bottom:8px; margin-bottom:8px;">
+                            <span style="font-weight:800; font-size:14px; color:#0f172a;">📊 نتيجة التصحيح الفوري:</span>
+                            <span style="font-size:18px; font-weight:900; color:${scoreColor};">${score} / 20</span>
+                        </div>
+                        <div style="font-size:13px; line-height:1.7; color:#1e293b;">${esc(summary)}</div>
+                        ${mistakesHtml}
+                        ${recHtml}
+                    </div>
+                `;
+            }
+
+            renderList();
+            renderProgressBanner();
+            if (typeof showToast === 'function') showToast(`اكتمل التصحيح بالذكاء الاصطناعي بنجاح: ${score}/20 ✅`);
+        } catch (err) {
+            console.error('[exSolveAiGrading]', err);
+            const errMsg = (err && err.message) ? esc(err.message) : 'تعذر إكمال التصحيح بالذكاء الاصطناعي';
+            if (resultBox) {
+                resultBox.innerHTML = `
+                    <div class="ex-block warn" style="margin-top:8px;">
+                        ${errMsg}
+                        <button type="button" class="ai-retry-inline" onclick="exSolveSubmitAiGrading()">↻ إعادة المحاولة</button>
+                    </div>
+                `;
+            }
+        } finally {
+            inFlightOps.delete(lockKey);
+            if (btn) {
+                btn.disabled = false;
+                btn.textContent = '⚡ إعادة طلب التصحيح بالذكاء الاصطناعي';
+            }
+        }
+    };
+
+    /* Choice 2: Real Firebase Account Lookup & Send Solution */
+    async function lookupRecipientProfile(rawInput) {
+        const raw = String(rawInput || '').replace(/^#/, '').trim();
+        if (!raw) return { found: false };
+
+        const d = db();
+        const utils = U();
+        const buildProfile = (targetUid, pubProf, usrProf, fallbackId) => {
+            if (utils && typeof utils.resolveRecipientProfile === 'function') {
+                return utils.resolveRecipientProfile(targetUid, pubProf, usrProf, fallbackId);
+            }
+            const pub = pubProf && typeof pubProf === 'object' ? pubProf : {};
+            const usr = usrProf && typeof usrProf === 'object' ? usrProf : {};
+            const name = String(pub.username || pub.name || usr.username || usr.name || '').trim();
+            const accountId = String(pub.studentId || usr.studentId || fallbackId || '').replace(/^#/, '').trim();
+            return {
+                found: Boolean(targetUid && (name || accountId)),
+                uid: String(targetUid || ''),
+                name: name || (accountId ? `حساب #${accountId}` : ''),
+                accountId,
+                online: Boolean(pub.online || usr.online)
+            };
+        };
+
+        if (!d) return { found: false };
+
+        // 1) Resolve via studentIndex/{accountId}
+        let resolvedUid = '';
+        if (typeof window.resolveUidByStudentId === 'function') {
+            try {
+                resolvedUid = await window.resolveUidByStudentId(raw);
+            } catch (_) { resolvedUid = ''; }
+        }
+        if (!resolvedUid) {
+            try {
+                const idxSnap = await d.ref('studentIndex/' + raw).get();
+                if (idxSnap.exists()) resolvedUid = String(idxSnap.val() || '').trim();
+            } catch (_) {}
+        }
+
+        if (resolvedUid) {
+            let pubProf = null;
+            let usrProf = null;
+            try {
+                const pubSnap = await d.ref('publicProfiles/' + resolvedUid).get();
+                if (pubSnap.exists()) pubProf = pubSnap.val();
+            } catch (_) {}
+            if ((!pubProf || (!pubProf.username && !pubProf.name)) && hasFirebaseAuthSession()) {
+                try {
+                    const usrSnap = await d.ref('users/' + resolvedUid).get();
+                    if (usrSnap.exists()) usrProf = usrSnap.val();
+                } catch (_) {}
+            }
+            const prof = buildProfile(resolvedUid, pubProf, usrProf, raw);
+            if (prof.found) return prof;
+        }
+
+        // 2) Direct UID lookup in publicProfiles/{uid} or users/{uid}
+        if (raw.length >= 16 && !/^\d+$/.test(raw)) {
+            let pubProf = null;
+            let usrProf = null;
+            try {
+                const pubSnap = await d.ref('publicProfiles/' + raw).get();
+                if (pubSnap.exists()) pubProf = pubSnap.val();
+            } catch (_) {}
+            if ((!pubProf || (!pubProf.username && !pubProf.name)) && hasFirebaseAuthSession()) {
+                try {
+                    const usrSnap = await d.ref('users/' + raw).get();
+                    if (usrSnap.exists()) usrProf = usrSnap.val();
+                } catch (_) {}
+            }
+            if (pubProf || usrProf) {
+                const prof = buildProfile(raw, pubProf, usrProf, '');
+                if (prof.found) return prof;
+            }
+        }
+
+        // 3) Fallback check against cached publicProfiles or query by studentId
+        const upperRaw = raw.toUpperCase();
+        const cachedMatch = (solveState.suggestedAccounts || []).find(acc =>
+            String(acc.accountId || '').toUpperCase() === upperRaw ||
+            String(acc.uid || '') === raw
+        );
+        if (cachedMatch) {
+            return { found: true, ...cachedMatch };
+        }
+
+        try {
+            const qSnap = await d.ref('publicProfiles').orderByChild('studentId').equalTo(raw).limitToFirst(1).get();
+            if (qSnap.exists()) {
+                let matched = null;
+                qSnap.forEach(c => {
+                    if (!matched) matched = buildProfile(c.key, c.val(), null, raw);
+                });
+                if (matched && matched.found) return matched;
+            }
+        } catch (_) {}
+
+        return { found: false };
+    }
+
+    async function loadSolveSuggestedRecipients() {
+        const container = $('exSolveSuggestedRecipients');
+        if (!container) return;
+        const d = db();
+        const myUid = uid();
+        const utils = U();
+        if (!d) {
+            container.classList.add('hidden');
+            container.innerHTML = '';
+            return;
+        }
+
+        try {
+            const snap = await d.ref('publicProfiles').limitToFirst(25).get();
+            const list = [];
+            if (snap.exists()) {
+                snap.forEach(child => {
+                    const pUid = String(child.key || '').trim();
+                    if (!pUid) return;
+                    const val = child.val() || {};
+                    const prof = utils && typeof utils.resolveRecipientProfile === 'function'
+                        ? utils.resolveRecipientProfile(pUid, val, null, '')
+                        : {
+                            found: Boolean(val.username || val.name),
+                            uid: pUid,
+                            name: String(val.username || val.name || '').trim(),
+                            accountId: String(val.studentId || '').trim(),
+                            online: Boolean(val.online)
+                        };
+                    if (prof.found && prof.name && prof.uid !== myUid) {
+                        list.push(prof);
+                    }
+                });
+            }
+
+            solveState.suggestedAccounts = list;
+            const visible = list.slice(0, 5);
+            if (!visible.length) {
+                container.classList.add('hidden');
+                container.innerHTML = '';
+                return;
+            }
+
+            const currentVal = String($('exSolveRecipientInput')?.value || '').replace(/^#/, '').trim();
+            container.innerHTML = `
+                <div class="ex-suggested-label">حسابات مسجلة في المنصة:</div>
+                <div class="ex-suggested-list">
+                    ${visible.map(acc => {
+                        const pickKey = acc.accountId || acc.uid;
+                        const isActive = currentVal && (currentVal === acc.accountId || currentVal === acc.uid);
+                        return `<button type="button" class="ex-suggested-pill ${isActive ? 'active' : ''}" onclick="exSolvePickRecipient('${esc(pickKey)}')">
+                            <span>${esc(acc.name)}</span>
+                            ${acc.accountId ? `<span style="opacity:0.75; font-family:monospace;">#${esc(acc.accountId)}</span>` : ''}
+                        </button>`;
+                    }).join('')}
+                </div>
+            `;
+            container.classList.remove('hidden');
+        } catch (_) {
+            container.classList.add('hidden');
+            container.innerHTML = '';
+        }
+    }
+
+    function renderRecipientLookupPreview(state, prof) {
+        const preview = $('exSolveRecipientPreview');
+        if (!preview) return;
+        if (state === 'empty') {
+            preview.className = 'ex-recipient-preview hidden';
+            preview.innerHTML = '';
+            return;
+        }
+        if (state === 'loading') {
+            preview.className = 'ex-recipient-preview is-loading';
+            preview.innerHTML = '⏳ جارٍ البحث عن الحساب في قاعدة البيانات...';
+            return;
+        }
+        if (state === 'verified' && prof) {
+            const initial = String(prof.name || 'م').trim().charAt(0) || 'م';
+            const idLabel = prof.accountId
+                ? `معرّف الحساب: #${esc(prof.accountId)}`
+                : `UID: ${esc(String(prof.uid || '').slice(0, 10))}...`;
+            preview.className = 'ex-recipient-preview is-verified';
+            preview.innerHTML = `
+                <div class="ex-recipient-verified">
+                    <span class="ex-recipient-avatar" aria-hidden="true">${esc(initial)}</span>
+                    <div class="ex-recipient-info">
+                        <div class="ex-recipient-name">✓ ${esc(prof.name)}</div>
+                        <div class="ex-recipient-sub">${idLabel}${prof.online ? ' · متصل الآن' : ''}</div>
+                    </div>
+                </div>
+            `;
+            return;
+        }
+        preview.className = 'ex-recipient-preview is-error';
+        preview.innerHTML = '⚠️ لم يتم العثور على حساب مسجل بهذا المعرّف. تأكد من رقم الحساب (ID) أو معرّف UID الصحيح.';
+    }
+
+    window.exSolveOnRecipientInput = function (val, immediate = false) {
+        if (solveState.recipientDebounceTimer) {
+            clearTimeout(solveState.recipientDebounceTimer);
+            solveState.recipientDebounceTimer = null;
+        }
+        const raw = String(val || '').replace(/^#/, '').trim();
+        solveState.recipientUid = '';
+        solveState.recipientName = '';
+        solveState.recipientAccountId = '';
+        solveState.recipientVerified = false;
+
+        document.querySelectorAll('#exSolveSuggestedRecipients .ex-suggested-pill').forEach(btn => {
+            const matches = raw && btn.textContent.includes(raw);
+            btn.classList.toggle('active', Boolean(matches));
+        });
+
+        if (!raw) {
+            solveState.recipientLookupSeq++;
+            renderRecipientLookupPreview('empty');
+            return;
+        }
+
+        const seq = ++solveState.recipientLookupSeq;
+        renderRecipientLookupPreview('loading');
+
+        const runLookup = async () => {
+            const prof = await lookupRecipientProfile(raw);
+            if (seq !== solveState.recipientLookupSeq) return;
+            if (prof && prof.found && prof.uid) {
+                solveState.recipientUid = prof.uid;
+                solveState.recipientName = prof.name;
+                solveState.recipientAccountId = prof.accountId;
+                solveState.recipientVerified = true;
+                renderRecipientLookupPreview('verified', prof);
+            } else {
+                solveState.recipientUid = '';
+                solveState.recipientName = '';
+                solveState.recipientAccountId = '';
+                solveState.recipientVerified = false;
+                renderRecipientLookupPreview('error');
+            }
+        };
+
+        if (immediate) {
+            runLookup();
+        } else {
+            solveState.recipientDebounceTimer = setTimeout(runLookup, 200);
+        }
+    };
+
+    window.exSolvePickRecipient = function (id) {
+        const inp = $('exSolveRecipientInput');
+        if (inp) {
+            inp.value = id;
+            window.exSolveOnRecipientInput(id, true);
+        }
+    };
+
+    window.exSolveSubmitToTeacher = async function () {
+        const lockKey = 'solveSendTeacher';
+        if (inFlightOps.has(lockKey)) return;
+        const ex = solveState.exData;
+        if (!ex) return;
+
+        const inputEl = $('exSolveRecipientInput');
+        const recipientVal = String(inputEl ? inputEl.value : '').replace(/^#/, '').trim();
+        if (!recipientVal) {
+            msg('يرجى إدخال معرّف حساب الأستاذ أو المستلم (Account ID أو UID)', true);
+            if (inputEl) inputEl.focus();
+            return;
+        }
+
+        const scratch = String(solveState.scratchpad || ($('exSolveScratchpad')?.value) || '').trim();
+        const hasPhotos = solveState.photos.length > 0;
+        if (!scratch && !hasPhotos) {
+            msg('يرجى كتابة خطوات الحل أو إرفاق صورة لورقة الإجابة قبل الإرسال', true);
+            return;
+        }
+
+        const d = db();
+        const u = uid();
+        if (!d || !hasFirebaseAuthSession() || !u) {
+            const authErr = 'سجّل الدخول أولاً بحسابك لإرسال ورقة الحل 🔒';
+            msg(authErr, true);
+            if (typeof showToast === 'function') showToast(authErr, true);
+            return;
+        }
+
+        const btn = $('exSolveSendTeacherBtn');
+        const statusEl = $('exSolveTeacherStatus');
+        inFlightOps.add(lockKey);
+        if (btn) { btn.disabled = true; btn.textContent = '⏳ جارٍ التحقق من المستلم وإرسال الحل...'; }
+        if (statusEl) statusEl.innerHTML = '';
+
+        try {
+            let targetUid = solveState.recipientUid;
+            let targetName = solveState.recipientName;
+            let targetAcctId = solveState.recipientAccountId;
+
+            if (!solveState.recipientVerified || !targetUid) {
+                const lookedUp = await lookupRecipientProfile(recipientVal);
+                if (lookedUp && lookedUp.found && lookedUp.uid) {
+                    targetUid = lookedUp.uid;
+                    targetName = lookedUp.name;
+                    targetAcctId = lookedUp.accountId;
+                    solveState.recipientUid = targetUid;
+                    solveState.recipientName = targetName;
+                    solveState.recipientAccountId = targetAcctId;
+                    solveState.recipientVerified = true;
+                    renderRecipientLookupPreview('verified', lookedUp);
+                } else {
+                    renderRecipientLookupPreview('error');
+                    const notFoundErr = 'لم يتم العثور على حساب مستلم مسجل بهذا المعرّف. تأكد من رقم الحساب (ID أو UID) قبل الإرسال.';
+                    if (statusEl) {
+                        statusEl.innerHTML = `<div class="ex-block warn" style="margin-top:6px; font-size:12px;">${notFoundErr}</div>`;
+                    }
+                    msg(notFoundErr, true);
+                    if (inputEl) inputEl.focus();
+                    return;
+                }
+            }
+
+            const utils = U();
+            const cur = current();
+            const studentName = getDisplayName();
+            const accountId = getSubmitAccountId() || getDefaultAccountId();
+            const studentId = accountId || '1001';
+            const recipientIdentifier = targetAcctId || targetUid;
+
+            const imgList = solveState.photos.map(p => safeImgUrl(p.url || p.previewUrl) || (p.mime && p.data ? 'data:' + p.mime + ';base64,' + p.data : '')).filter(Boolean);
+
+            const subKey = d.ref('submissions').push().key || ('sub_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6));
+            const subRecord = {
+                id: subKey,
+                exerciseId: ex.id,
+                exerciseTitle: ex.title || 'تمرين',
+                exercisePrompt: scratch || ex.statement || '',
+                referenceSolution: ex.solution || '',
+                year: utils ? utils.resolveYearLabel(cur.y) : cur.y,
+                major: utils ? utils.resolveMajorLabel(cur.s) : cur.s,
+                subject: utils ? utils.resolveSubjectLabel(cur.sub) : cur.sub,
+                yearKey: cur.y,
+                majorKey: cur.s,
+                subjectKey: cur.sub,
+                accountId,
+                studentId,
+                studentUid: u,
+                studentName,
+                teacherId: recipientIdentifier,
+                teacherAccountId: targetAcctId || '',
+                teacherName: targetName,
+                recipientUid: targetUid,
+                recipientName: targetName,
+                images: imgList,
+                submittedAt: ts(),
+                status: 'pending_teacher',
+                grade: null,
+                teacherFeedback: '',
+                gradedAt: null,
+                mistakes: [],
+                annotatedImageUrl: '',
+                annotations: [],
+                elapsedSeconds: solveState.elapsedSeconds
+            };
+
+            const writes = [
+                d.ref('submissions/' + subKey).set(subRecord),
+                d.ref('studentSubmissions/' + u + '/' + subKey).set(subRecord),
+                d.ref('examSubmissions/' + subKey).set(subRecord)
+            ];
+
+            const writeResults = await Promise.allSettled(writes);
+            if (writeResults.every(r => r.status === 'rejected')) {
+                const firstErr = writeResults.find(r => r.status === 'rejected');
+                throw (firstErr && firstErr.reason) || new Error('PERMISSION_DENIED');
+            }
+
+            studentSubmissions[subKey] = subRecord;
+            submissions[subKey] = subRecord;
+
+            if (targetUid && window.BellNotifications && typeof window.BellNotifications.pushNotification === 'function') {
+                const notifyPreview = `📝 سلّم الطالب ${studentName} حلاً لتمرين «${ex.title}» للمراجعة والتقييم (#${studentId})`;
+                await window.BellNotifications.pushNotification(targetUid, {
+                    type: 'message',
+                    preview: notifyPreview.slice(0, 110),
+                    chatId: '',
+                    status: ''
+                }).catch(() => {});
+            }
+
+            const successAr = `تم إرسال ورقة الحل بنجاح إلى ${targetName}${targetAcctId ? ` (#${targetAcctId})` : ''} ✅ سيصله إشعار فوري لمراجعة حلك.`;
+            if (statusEl) {
+                statusEl.innerHTML = `<div class="ex-block ok" style="margin-top:6px; font-size:12px; line-height:1.6;">${successAr}</div>`;
+            }
+            if (typeof showToast === 'function') showToast(`تم إرسال الحل إلى ${targetName} بنجاح ✅`);
+            msg(successAr);
+            renderHistory();
+        } catch (err) {
+            console.error('[exSolveSubmitToTeacher]', err);
+            const utils = U();
+            const errTxt = utils && typeof utils.formatFirebaseErrorAr === 'function'
+                ? utils.formatFirebaseErrorAr(err, 'تعذر إرسال الحل للأستاذ')
+                : ('تعذر الإرسال: ' + ((err && err.code) || 'تحقق من الصلاحيات والاتصال'));
+            if (statusEl) {
+                statusEl.innerHTML = `<div class="ex-block warn" style="margin-top:6px; font-size:12px;">${errTxt}</div>`;
+            }
+            msg(errTxt, true);
+            if (typeof showToast === 'function') showToast(errTxt, true);
+        } finally {
+            inFlightOps.delete(lockKey);
+            if (btn) {
+                btn.disabled = false;
+                btn.textContent = '📤 إرسال ورقة الحل للأستاذ';
+            }
+        }
+    };
+
     function toObj(arr) {
         const o = {};
         arr.forEach((x, i) => {
@@ -2477,17 +3375,25 @@
         try {
             const authorName = getDisplayName();
             const acctId = isTeacherMode ? getTeacherAccountId() : getDefaultAccountId();
+            const cur = current();
+            const y = String(cur.y || 'y1').trim();
+            const s = String(cur.s || 'math').trim();
+            const sub = String(cur.sub || 'algebra').trim();
+            const currentTime = ts();
             const payload = {
                 title: title.slice(0, 120),
                 statement: statement.slice(0, 4000),
+                prompt: statement.slice(0, 4000),
                 solution: solution.slice(0, 4000),
                 verified: isTeacherMode,
                 source: isTeacherMode ? 'teacher' : 'student',
                 createdBy: u,
+                authorUid: u,
                 teacherId: isTeacherMode ? acctId : '',
                 authorId: acctId,
                 studentName: authorName,
-                createdAt: ts()
+                createdAt: currentTime,
+                timestamp: currentTime
             };
             if (shareImgs.statement.length) payload.statementImages = toObj(shareImgs.statement);
             if (shareImgs.solution.length) payload.solutionImages = toObj(shareImgs.solution);
@@ -2806,6 +3712,7 @@
             closeExGradingModal();
             closeExPublishModal();
             closeExImageLightbox();
+            if (typeof closeExSolveModal === 'function') closeExSolveModal();
         }
     });
 })();

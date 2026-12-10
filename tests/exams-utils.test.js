@@ -5,8 +5,27 @@ const {
     filterSubmissions,
     validateGrade,
     validateStudentId,
+    formatTimerDigits,
+    formatDurationAr,
     extractImageUrls
 } = require('../exams-utils.js');
+
+test('formatTimerDigits formats MM:SS and HH:MM:SS cleanly', () => {
+    assert.equal(formatTimerDigits(0), '00:00');
+    assert.equal(formatTimerDigits(45), '00:45');
+    assert.equal(formatTimerDigits(65), '01:05');
+    assert.equal(formatTimerDigits(1800), '30:00');
+    assert.equal(formatTimerDigits(3665), '01:01:05');
+});
+
+test('formatDurationAr formats elapsed time in clean Arabic labels', () => {
+    assert.equal(formatDurationAr(45), '45 ثانية');
+    assert.equal(formatDurationAr(60), '1 دقيقة');
+    assert.equal(formatDurationAr(120), '2 دقيقتان');
+    assert.equal(formatDurationAr(185), '3 دقائق و 5 ثوان');
+    assert.equal(formatDurationAr(3600), '1 ساعة');
+    assert.equal(formatDurationAr(3660), '1 ساعة و 1 دقيقة');
+});
 
 test('validateStudentId validates non-empty student ID', () => {
     assert.deepEqual(validateStudentId('STU-1234'), { valid: true, studentId: 'STU-1234' });
@@ -397,4 +416,37 @@ test('parseGradingServerResponse maps HTTP errors, HTML pages, missing fields, a
     });
     assert.equal(emptyJson.ok, false);
     assert.equal(emptyJson.code, 'MISSING_GRADING_FIELDS');
+});
+
+test('resolveRecipientProfile extracts real recipient name and account ID from publicProfiles/users', () => {
+    const { resolveRecipientProfile, normalizeSubmission, filterSubmissions } = require('../exams-utils.js');
+
+    const fromPublic = resolveRecipientProfile('uid_abc123', { username: 'أ. محمد أمين', studentId: '482910', online: true }, null);
+    assert.equal(fromPublic.found, true);
+    assert.equal(fromPublic.uid, 'uid_abc123');
+    assert.equal(fromPublic.name, 'أ. محمد أمين');
+    assert.equal(fromPublic.accountId, '482910');
+    assert.equal(fromPublic.online, true);
+
+    const fromUserFallback = resolveRecipientProfile('uid_xyz789', null, { username: 'د. سارة بلقاسم', studentId: '910234' });
+    assert.equal(fromUserFallback.found, true);
+    assert.equal(fromUserFallback.name, 'د. سارة بلقاسم');
+    assert.equal(fromUserFallback.accountId, '910234');
+
+    const empty = resolveRecipientProfile('', null, null);
+    assert.equal(empty.found, false);
+
+    const sub = normalizeSubmission('sub_uid', {
+        accountId: '123456',
+        teacherId: '482910',
+        recipientUid: 'uid_abc123',
+        recipientName: 'أ. محمد أمين',
+        elapsedSeconds: 320
+    });
+    assert.equal(sub.recipientUid, 'uid_abc123');
+    assert.equal(sub.recipientName, 'أ. محمد أمين');
+    assert.equal(sub.elapsedSeconds, 320);
+
+    const matchedByUid = filterSubmissions([sub], { filterTeacherId: 'mine', myUid: 'uid_abc123', myTeacherId: 'OTHER1' });
+    assert.equal(matchedByUid.length, 1);
 });

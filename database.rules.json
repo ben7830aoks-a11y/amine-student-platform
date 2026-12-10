@@ -1,0 +1,186 @@
+{
+  "rules": {
+    "users": {
+      "$uid": {
+        ".read": "auth != null",
+        ".write": "auth != null && auth.uid == $uid",
+        ".validate": "newData.hasChildren(['username'])"
+      }
+    },
+    "publicProfiles": {
+      ".read": true,
+      "$uid": {
+        ".write": "auth != null && auth.uid == $uid"
+      }
+    },
+    "teachers": {
+      ".read": true,
+      "$teacherUid": {
+        ".write": "auth != null && auth.uid == $teacherUid"
+      }
+    },
+    "studentIndex": {
+      ".read": "auth != null",
+      "$studentId": {
+        ".write": "auth != null"
+      }
+    },
+    "blocks": {
+      "$uid": {
+        ".read": "auth != null && auth.uid == $uid",
+        ".write": "auth != null && auth.uid == $uid"
+      }
+    },
+    "friends": {
+      "$uid": {
+        ".read": "auth != null && auth.uid == $uid",
+        ".write": "auth != null && auth.uid == $uid"
+      }
+    },
+    "conversations": {
+      ".read": "auth != null",
+      ".write": "auth != null",
+      "$gid": {
+        ".read": "auth != null",
+        ".write": "auth != null"
+      }
+    },
+    "messages": {
+      ".read": "auth != null",
+      ".write": "auth != null",
+      "$gid": {
+        "$msgId": {
+          ".validate": "newData.hasChildren(['senderId', 'text', 'createdAt']) && newData.child('senderId').val() == auth.uid"
+        }
+      }
+    },
+    "readState": {
+      "$uid": {
+        ".read": "auth != null && auth.uid == $uid",
+        ".write": "auth != null && auth.uid == $uid"
+      }
+    },
+    "typing": {
+      "$gid": {
+        "$uid": {
+          ".read": "auth != null",
+          ".write": "auth != null && auth.uid == $uid"
+        }
+      }
+    },
+    "reports": {
+      ".read": "auth != null",
+      ".write": "auth != null"
+    },
+    "public": {
+      ".read": true,
+      ".write": "auth != null"
+    },
+    "userGroups": {
+      "$uid": {
+        ".read": "auth != null && auth.uid == $uid",
+        ".write": "auth != null && auth.uid == $uid"
+      }
+    },
+    "userNotes": {
+      "$uid": {
+        ".read": "auth != null && auth.uid == $uid",
+        ".write": "auth != null && auth.uid == $uid",
+        "$noteId": {
+          ".validate": "newData.hasChildren(['title'])"
+        }
+      }
+    },
+    "exercises": {
+      ".read": true,
+      ".write": "auth != null",
+      "$year": {
+        "$major": {
+          "$subject": {
+            "$exerciseId": {
+              ".validate": "!newData.exists() || newData.hasChildren(['title'])"
+            }
+          }
+        }
+      }
+    },
+    "exerciseLikes": {
+      ".read": true,
+      "$year": {
+        "$major": {
+          "$subject": {
+            "$exerciseId": {
+              "$uid": {
+                ".write": "auth != null && auth.uid == $uid"
+              }
+            }
+          }
+        }
+      }
+    },
+    "exerciseComments": {
+      ".read": true,
+      "$year": {
+        "$major": {
+          "$subject": {
+            "$exerciseId": {
+              ".write": "auth != null",
+              "$commentId": {
+                ".validate": "!newData.exists() || (newData.hasChildren(['text', 'authorUid']) && newData.child('authorUid').val() == auth.uid)",
+                "replies": {
+                  "$replyId": {
+                    ".validate": "!newData.exists() || (newData.hasChildren(['text', 'authorUid']) && newData.child('authorUid').val() == auth.uid)"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "presence": {
+      "$uid": {
+        ".read": true,
+        ".write": "auth != null && auth.uid == $uid"
+      }
+    },
+    "submissions": {
+      ".read": "auth != null",
+      ".write": "auth != null",
+      "$subId": {
+        ".validate": "newData.hasChildren(['exerciseId', 'studentId', 'status'])"
+      }
+    },
+    "examSubmissions": {
+      ".read": "auth != null",
+      ".write": "auth != null",
+      "$subId": {
+        ".validate": "newData.hasChildren(['exerciseId', 'studentId', 'status'])"
+      }
+    },
+    "studentSubmissions": {
+      "$studentUid": {
+        ".read": "auth != null && (auth.uid == $studentUid || root.child('teachers').child(auth.uid).exists() || root.child('users').child(auth.uid).child('role').val() == 'teacher')",
+        ".write": "auth != null && (auth.uid == $studentUid || root.child('teachers').child(auth.uid).exists() || root.child('users').child(auth.uid).child('role').val() == 'teacher')",
+        "$subId": {
+          ".validate": "newData.hasChildren(['exerciseId', 'studentId', 'status'])"
+        }
+      }
+    },
+    "userExamResults": {
+      "$studentUid": {
+        ".read": "auth != null && (auth.uid == $studentUid || root.child('teachers').child(auth.uid).exists() || root.child('users').child(auth.uid).child('role').val() == 'teacher')",
+        ".write": "auth != null && (auth.uid == $studentUid || root.child('teachers').child(auth.uid).exists() || root.child('users').child(auth.uid).child('role').val() == 'teacher')",
+        "$exerciseId": {
+          ".validate": "newData.hasChildren(['score'])"
+        }
+      }
+    },
+    "notifications": {
+      "$uid": {
+        ".read": "auth != null && auth.uid == $uid",
+        ".write": "auth != null"
+      }
+    }
+  }
+}

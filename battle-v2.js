@@ -43,6 +43,7 @@
     let arenaWsBound = false;
     let hostAdvanceLock = false;
     let soundEnabled = true;
+    let lobbyTab = 'create';
 
     const $ = (id) => document.getElementById(id);
     const me = () => (window.getCurrentUid ? window.getCurrentUid() : '') || 'local_player';
@@ -122,7 +123,70 @@
     window.ar2ToggleSound = function () {
         soundEnabled = !soundEnabled;
         const btn = $('ar2SoundToggleBtn');
-        if (btn) btn.textContent = soundEnabled ? '🔊 الصوت' : '🔇 صامت';
+        if (btn) {
+            btn.textContent = soundEnabled ? '🔊' : '🔇';
+            btn.setAttribute('aria-pressed', soundEnabled ? 'true' : 'false');
+        }
+    };
+
+    function syncArenaBellBadge() {
+        const badge = $('ar2BellBadge');
+        if (!badge) return;
+        let count = 0;
+        if (window.BellNotifications && typeof window.BellNotifications.getUnreadCount === 'function') {
+            count = Number(window.BellNotifications.getUnreadCount()) || 0;
+        } else {
+            const invCount = $('invCount');
+            count = invCount ? (parseInt(invCount.textContent, 10) || 0) : 0;
+        }
+        badge.textContent = count > 99 ? '99+' : String(count);
+        badge.classList.toggle('hidden', count <= 0);
+    }
+
+    window.ar2ToggleNotifications = function (e) {
+        if (e && e.stopPropagation) e.stopPropagation();
+        if (window.BellNotifications && typeof window.BellNotifications.toggle === 'function') {
+            const panel = $('invPanel');
+            const isCurrentlyOpen = !!(panel && !panel.classList.contains('hidden'));
+            window.BellNotifications.toggle(!isCurrentlyOpen);
+            return;
+        }
+        const bell = $('invBell');
+        if (bell) bell.click();
+    };
+
+    function renderLobbyTabs(inRoom) {
+        const tabsBar = $('ar2LobbyTabs');
+        if (tabsBar) tabsBar.classList.toggle('hidden', !!inRoom);
+        const panels = {
+            create: $('ar2TabCreate'),
+            join: $('ar2TabJoin'),
+            invites: $('ar2TabInvites')
+        };
+        const buttons = {
+            create: $('ar2TabBtnCreate'),
+            join: $('ar2TabBtnJoin'),
+            invites: $('ar2TabBtnInvites')
+        };
+        Object.keys(panels).forEach((key) => {
+            const isActive = key === lobbyTab;
+            panels[key]?.classList.toggle('hidden', !isActive);
+            const btn = buttons[key];
+            if (btn) {
+                btn.classList.toggle('active', isActive);
+                btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
+            }
+        });
+    }
+
+    window.ar2SwitchLobbyTab = function (tabName) {
+        if (tabName !== 'create' && tabName !== 'join' && tabName !== 'invites') return;
+        lobbyTab = tabName;
+        const inRoom = !!roomCode && !!lastRoom;
+        renderLobbyTabs(inRoom);
+        if (tabName === 'join') {
+            setTimeout(() => $('ar2JoinCode')?.focus(), 30);
+        }
     };
 
     window.ar2OnDomainChange = function () {
@@ -278,6 +342,7 @@
             lobbyView?.classList.remove('hidden');
             lobbyGrid?.classList.toggle('hidden', inRoom);
             waitingCard?.classList.toggle('hidden', !inRoom);
+            renderLobbyTabs(inRoom);
         }
 
         const startBtn = $('ar2StartBtn');
@@ -709,11 +774,11 @@
             const box = $('ar2Invites');
             if (!box) return;
             box.innerHTML = '';
-            let any = false;
+            let pendingCount = 0;
             snap.forEach((child) => {
                 const inv = child.val() || {};
                 if (inv.status !== 'pending') return;
-                any = true;
+                pendingCount += 1;
                 const row = document.createElement('div');
                 row.className = 'ar2-item';
                 const label = document.createElement('span');
@@ -736,7 +801,12 @@
                 row.append(label, acts);
                 box.appendChild(row);
             });
-            if (!any) box.innerHTML = '<span class="ar2-empty">لا توجد دعوات حالياً</span>';
+            const invTabCount = $('ar2InvitesTabCount');
+            if (invTabCount) {
+                invTabCount.textContent = pendingCount > 0 ? `(${pendingCount})` : '';
+                invTabCount.classList.toggle('hidden', pendingCount <= 0);
+            }
+            if (pendingCount === 0) box.innerHTML = '<span class="ar2-empty">لا توجد دعوات حالياً</span>';
         });
     }
 
@@ -1682,11 +1752,14 @@
         listenFriendsForInvite();
         bindArenaWs();
         syncViewState();
+        syncArenaBellBadge();
         if (roomCode && !localMode) {
             listenRoom();
             joinArenaWsRoom();
         }
     };
+
+    window.addEventListener('ssp:notifications-updated', syncArenaBellBadge);
 
     document.addEventListener('DOMContentLoaded', () => {
         $('ar2ChatInput')?.addEventListener('keydown', (e) => {
@@ -1696,5 +1769,6 @@
             if (e.key === 'Enter') { e.preventDefault(); window.ar2JoinByCode(); }
         });
         syncViewState();
+        syncArenaBellBadge();
     });
 })();

@@ -1194,64 +1194,106 @@
                 </div>
             </div>
 
-            <div id="section-arena2" class="main-section hidden">
+            <div id="section-arena2" class="main-section hidden" dir="rtl">
                 <div class="ar2-shell">
-                    <div class="ar2-top-bar">
+                    <header class="ar2-top-bar">
                         <div class="ar2-top-title-group">
                             <h2 class="ar2-title">⚔️ ساحة المعارك التعليمية</h2>
-                            <p class="ar2-sub">تحدّيات معرفية ذكية مع أسئلة مخصّصة بالذكاء الاصطناعي وشرح فوري بعد كل جولة.</p>
+                            <p class="ar2-sub">تحدّيات ذكية مع أسئلة بالذكاء الاصطناعي وشرح فوري.</p>
                         </div>
                         <div class="ar2-top-actions">
                             <span id="ar2RoomCode" class="ar2-room-meta hidden"></span>
                             <button type="button" id="ar2CopyCodeBtn" class="ar2-btn-ghost hidden" onclick="ar2CopyRoomCode()">📋 نسخ الكود</button>
-                            <button type="button" id="ar2SoundToggleBtn" class="ar2-btn-ghost" onclick="ar2ToggleSound()" title="تفعيل/كتم المؤثرات الصوتية">🔊 الصوت</button>
                             <button type="button" id="ar2LeaveBtn" class="ar2-btn-danger-ghost hidden" onclick="ar2LeaveRoom()">مغادرة</button>
+                            <div class="ar2-icon-group">
+                                <button type="button" id="ar2BellBtn" class="ar2-icon-btn" onclick="ar2ToggleNotifications(event)" aria-label="الإشعارات والدعوات" title="الإشعارات والدعوات">
+                                    <span aria-hidden="true">🔔</span>
+                                    <span id="ar2BellBadge" class="ar2-icon-badge hidden">0</span>
+                                </button>
+                                <button type="button" id="ar2SoundToggleBtn" class="ar2-icon-btn" onclick="ar2ToggleSound()" aria-label="تفعيل أو كتم المؤثرات الصوتية" aria-pressed="true" title="تفعيل/كتم المؤثرات الصوتية">🔊</button>
+                            </div>
                         </div>
-                    </div>
+                    </header>
 
                     <!-- 1. Lobby & Setup State -->
                     <div id="ar2LobbyView" class="ar2-state-view">
-                        <div id="ar2LobbyGrid" class="ar2-lobby-grid">
-                            <div class="ar2-panel">
-                                <div class="ar2-panel-head">
-                                    <h3>إعداد المعركة وإنشاء غرفة</h3>
-                                    <span class="ar2-panel-sub">اختر التخصص والصعوبة ونمط التنافس</span>
-                                </div>
+                        <div id="ar2LobbyTabs" class="ar2-tabs-bar" role="tablist" aria-label="أقسام ساحة المعارك">
+                            <button type="button" id="ar2TabBtnCreate" class="ar2-tab-btn active" role="tab" aria-selected="true" aria-controls="ar2TabCreate" data-tab="create" onclick="ar2SwitchLobbyTab('create')">إنشاء غرفة</button>
+                            <button type="button" id="ar2TabBtnJoin" class="ar2-tab-btn" role="tab" aria-selected="false" aria-controls="ar2TabJoin" data-tab="join" onclick="ar2SwitchLobbyTab('join')">انضمام بالكود</button>
+                            <button type="button" id="ar2TabBtnInvites" class="ar2-tab-btn" role="tab" aria-selected="false" aria-controls="ar2TabInvites" data-tab="invites" onclick="ar2SwitchLobbyTab('invites')">الدعوات <span id="ar2InvitesTabCount" class="ar2-tab-count hidden"></span></button>
+                        </div>
 
-                                <div class="ar2-settings-grid">
-                                    <label class="ar2-setting-field">
-                                        <span>التخصص / الموضوع</span>
-                                        <select id="ar2Domain" class="ar2-input" onchange="ar2OnDomainChange()">
-                                            <option value="mixed">🎯 مختلط (جميع المجالات)</option>
-                                            <option value="math">📐 الرياضيات</option>
-                                            <option value="programming">💻 البرمجة وعلوم الحاسوب</option>
-                                            <option value="science">🧪 العلوم والفيزياء</option>
-                                            <option value="general">🧠 ثقافة عامة ومنطق</option>
-                                            <option value="ai_note">📝 ملاحظتي الحالية (AI)</option>
-                                            <option value="custom_topic">✨ موضوع مخصص بالـ AI</option>
-                                        </select>
-                                    </label>
+                        <div id="ar2LobbyGrid" class="ar2-lobby-tabs-content">
+                            <!-- Tab 1: Create Room -->
+                            <div id="ar2TabCreate" class="ar2-panel ar2-tab-panel" role="tabpanel" aria-labelledby="ar2TabBtnCreate">
+                                <div class="ar2-form-stack">
+                                    <div class="ar2-setting-field ar2-field-full">
+                                        <label for="ar2Domain" class="ar2-field-label">التخصص / الموضوع</label>
+                                        <div class="ar2-select-icon-wrap">
+                                            <span class="ar2-leading-icon" aria-hidden="true">
+                                                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"></path></svg>
+                                            </span>
+                                            <select id="ar2Domain" class="ar2-input ar2-input-with-icon" onchange="ar2OnDomainChange()">
+                                                <option value="mixed">🎯 مختلط (جميع المجالات)</option>
+                                                <option value="math">📐 الرياضيات</option>
+                                                <option value="programming">💻 البرمجة وعلوم الحاسوب</option>
+                                                <option value="science">🧪 العلوم والفيزياء</option>
+                                                <option value="general">🧠 ثقافة عامة ومنطق</option>
+                                                <option value="ai_note">📝 ملاحظتي الحالية (AI)</option>
+                                                <option value="custom_topic">✨ موضوع مخصص بالـ AI</option>
+                                            </select>
+                                        </div>
+                                    </div>
 
-                                    <label class="ar2-setting-field">
-                                        <span>مستوى الصعوبة</span>
-                                        <select id="ar2Difficulty" class="ar2-input">
-                                            <option value="easy">سهل (تمهيدي)</option>
-                                            <option value="medium" selected>متوسط (قياسي)</option>
-                                            <option value="hard">تحدّي (متقدم)</option>
-                                        </select>
-                                    </label>
+                                    <div id="ar2CustomTopicWrap" class="ar2-custom-topic hidden">
+                                        <label for="ar2CustomTopic">اكتب الموضوع المطلوب لتوليد الأسئلة</label>
+                                        <input id="ar2CustomTopic" type="text" class="ar2-input" maxlength="90" placeholder="مثال: التفاضل والتكامل، قواعد البيانات SQL، الفيزياء النووية...">
+                                    </div>
 
-                                    <label class="ar2-setting-field">
-                                        <span>النمط</span>
-                                        <select id="ar2Mode" class="ar2-input">
-                                            <option value="2">1 ضد 1</option>
-                                            <option value="4">مجموعات: 2 ضد 2</option>
-                                            <option value="6">مجموعات: 3 ضد 3</option>
-                                            <option value="8">مجموعات: 4 ضد 4</option>
-                                        </select>
-                                    </label>
+                                    <div class="ar2-grid-2col">
+                                        <label class="ar2-setting-field">
+                                            <span>مستوى الصعوبة</span>
+                                            <select id="ar2Difficulty" class="ar2-input">
+                                                <option value="easy">سهل (تمهيدي)</option>
+                                                <option value="medium" selected>متوسط (قياسي)</option>
+                                                <option value="hard">تحدّي (متقدم)</option>
+                                            </select>
+                                        </label>
 
-                                    <label class="ar2-setting-field">
+                                        <label class="ar2-setting-field">
+                                            <span>النمط</span>
+                                            <select id="ar2Mode" class="ar2-input">
+                                                <option value="2">1 ضد 1</option>
+                                                <option value="4">مجموعات: 2 ضد 2</option>
+                                                <option value="6">مجموعات: 3 ضد 3</option>
+                                                <option value="8">مجموعات: 4 ضد 4</option>
+                                            </select>
+                                        </label>
+                                    </div>
+
+                                    <div class="ar2-grid-2col">
+                                        <label class="ar2-setting-field">
+                                            <span>عدد الجولات</span>
+                                            <select id="ar2Rounds" class="ar2-input">
+                                                <option value="3">3 جولات</option>
+                                                <option value="5" selected>5 جولات</option>
+                                                <option value="7">7 جولات</option>
+                                                <option value="10">10 جولات</option>
+                                            </select>
+                                        </label>
+
+                                        <label class="ar2-setting-field">
+                                            <span>زمن الجولة</span>
+                                            <select id="ar2RoundSec" class="ar2-input">
+                                                <option value="10">10 ثوانٍ (سريع)</option>
+                                                <option value="15">15 ثانية</option>
+                                                <option value="20" selected>20 ثانية (قياسي)</option>
+                                                <option value="30">30 ثانية (تحليلي)</option>
+                                            </select>
+                                        </label>
+                                    </div>
+
+                                    <label class="ar2-setting-field ar2-field-full">
                                         <span>وتيرة المعركة</span>
                                         <select id="ar2PaceMode" class="ar2-input">
                                             <option value="standard">قياسي (نقاط السرعة + مضاعف السلسلة)</option>
@@ -1259,63 +1301,47 @@
                                         </select>
                                     </label>
 
-                                    <label class="ar2-setting-field">
-                                        <span>عدد الجولات</span>
-                                        <select id="ar2Rounds" class="ar2-input">
-                                            <option value="3">3 جولات</option>
-                                            <option value="5" selected>5 جولات</option>
-                                            <option value="7">7 جولات</option>
-                                            <option value="10">10 جولات</option>
-                                        </select>
-                                    </label>
-
-                                    <label class="ar2-setting-field">
-                                        <span>زمن الجولة</span>
-                                        <select id="ar2RoundSec" class="ar2-input">
-                                            <option value="10">10 ثوانٍ (سريع)</option>
-                                            <option value="15">15 ثانية</option>
-                                            <option value="20" selected>20 ثانية (قياسي)</option>
-                                            <option value="30">30 ثانية (تحليلي)</option>
-                                        </select>
+                                    <label class="ar2-toggle-row" for="ar2AiGenerateToggle">
+                                        <span class="ar2-toggle-copy">
+                                            <span class="ar2-toggle-title">توليد أسئلة جديدة بالـ AI</span>
+                                            <span class="ar2-toggle-desc">تخصيص الأسئلة حسب التخصص ومستوى الصعوبة عند البدء</span>
+                                        </span>
+                                        <span class="ar2-switch">
+                                            <input type="checkbox" id="ar2AiGenerateToggle" class="ar2-switch-input" role="switch" checked>
+                                            <span class="ar2-switch-track" aria-hidden="true"></span>
+                                        </span>
                                     </label>
                                 </div>
 
-                                <div id="ar2CustomTopicWrap" class="ar2-custom-topic hidden">
-                                    <label for="ar2CustomTopic">اكتب الموضوع المطلوب لتوليد الأسئلة</label>
-                                    <input id="ar2CustomTopic" type="text" class="ar2-input" maxlength="90" placeholder="مثال: التفاضل والتكامل، قواعد البيانات SQL، الفيزياء النووية...">
-                                </div>
-
-                                <label class="ar2-ai-check">
-                                    <input type="checkbox" id="ar2AiGenerateToggle" checked>
-                                    <span>توليد أسئلة جديدة بالـ AI حسب التخصص ومستوى الصعوبة عند البدء</span>
-                                </label>
-
-                                <div class="ar2-cta-row">
-                                    <button type="button" id="ar2CreateBtn" class="ar2-btn-primary" onclick="ar2CreateRoom()">➕ إنشاء غرفة</button>
-                                    <button type="button" id="ar2SoloBtn" class="ar2-btn-secondary" onclick="ar2StartSoloVsAi()">🤖 تحدّي سريع ضد AI</button>
+                                <div class="ar2-cta-stack">
+                                    <button type="button" id="ar2CreateBtn" class="ar2-btn-primary ar2-btn-full" onclick="ar2CreateRoom()">+ إنشاء غرفة</button>
+                                    <button type="button" id="ar2SoloBtn" class="ar2-btn-secondary ar2-btn-full" onclick="ar2StartSoloVsAi()">🤖 تحدّي سريع ضد AI</button>
                                 </div>
                             </div>
 
-                            <div class="ar2-side-stack">
-                                <div class="ar2-panel">
-                                    <div class="ar2-panel-head">
-                                        <h3>انضمام بالكود</h3>
-                                        <span class="ar2-panel-sub">أدخل كود الغرفة للانضمام المباشر</span>
-                                    </div>
-                                    <div class="ar2-join-row">
-                                        <input id="ar2JoinCode" class="ar2-input ar2-code-input" maxlength="10" placeholder="مثال: R4521">
-                                        <button type="button" class="ar2-btn-primary" onclick="ar2JoinByCode()">انضمام</button>
-                                    </div>
+                            <!-- Tab 2: Join By Code -->
+                            <div id="ar2TabJoin" class="ar2-panel ar2-tab-panel hidden" role="tabpanel" aria-labelledby="ar2TabBtnJoin">
+                                <div class="ar2-panel-head">
+                                    <h3>انضمام بالكود</h3>
+                                    <span class="ar2-panel-sub">أدخل كود الغرفة الذي شاركه معك صديقك للانضمام المباشر</span>
                                 </div>
+                                <div class="ar2-join-stack">
+                                    <label class="ar2-setting-field">
+                                        <span>كود الغرفة</span>
+                                        <input id="ar2JoinCode" class="ar2-input ar2-code-input" maxlength="10" placeholder="مثال: R4521" autocomplete="off">
+                                    </label>
+                                    <button type="button" class="ar2-btn-primary ar2-btn-full" onclick="ar2JoinByCode()">انضمام إلى الغرفة</button>
+                                </div>
+                            </div>
 
-                                <div class="ar2-panel">
-                                    <div class="ar2-panel-head">
-                                        <h3>الدعوات الواردة</h3>
-                                        <span class="ar2-panel-sub">دعوات أصدقائك النشطة</span>
-                                    </div>
-                                    <div id="ar2Invites" class="ar2-list">
-                                        <span class="ar2-empty">لا توجد دعوات حالياً</span>
-                                    </div>
+                            <!-- Tab 3: Invites -->
+                            <div id="ar2TabInvites" class="ar2-panel ar2-tab-panel hidden" role="tabpanel" aria-labelledby="ar2TabBtnInvites">
+                                <div class="ar2-panel-head">
+                                    <h3>الدعوات الواردة</h3>
+                                    <span class="ar2-panel-sub">دعوات أصدقائك النشطة للانضمام الفوري</span>
+                                </div>
+                                <div id="ar2Invites" class="ar2-list">
+                                    <span class="ar2-empty">لا توجد دعوات حالياً</span>
                                 </div>
                             </div>
                         </div>
@@ -1734,6 +1760,158 @@
                             <div class="ex-dialog-foot">
                                 <button type="button" class="word-tool-btn" onclick="closeExGradingModal()" style="background:#e2e8f0; color:#0f172a;">إلغاء</button>
                                 <button type="button" id="gradingModalSubmitBtn" class="vc-btn vc-btn-ok" style="color:#fff; font-size:13px; font-weight:700; padding:10px 16px;">💾 تم — حفظ وإرجاع للطالب ✅</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- نافذة حل التمرين التفاعلية مع عداد الوقت وخيارات الإرسال (Solving View Modal) -->
+                    <div id="exSolveModal" class="ex-grading-modal hidden" role="dialog" aria-modal="true" aria-labelledby="exSolveModalTitle" onclick="if(event.target === this) closeExSolveModal()">
+                        <div class="ex-grading-dialog ex-solve-dialog" onclick="event.stopPropagation()">
+                            <div class="ex-dialog-head ex-solve-dialog-head">
+                                <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                                    <span class="ex-solve-modal-icon">✍️</span>
+                                    <div id="exSolveModalTitle" style="font-weight:800; font-size:15px; color:#0f172a;">جلسة حل التمرين</div>
+                                    <span id="exSolveModalIdChip" class="ex-id-chip"></span>
+                                    <span id="exSolveModalSubjectChip" class="ex-subject-badge"></span>
+                                </div>
+                                <button type="button" class="word-tool-btn" onclick="closeExSolveModal()" style="min-height:36px; padding:6px 12px; font-size:12px;">✕ إغلاق</button>
+                            </div>
+
+                            <!-- الخطوة 1: شاشة الحل مع العداد التنازلي والمفكرة والتقسيم المزدوج -->
+                            <div id="exSolveStepSolving" class="ex-dialog-body ex-solve-body">
+                                <!-- شريط العداد التنازلي المباشر -->
+                                <div class="ex-timer-card">
+                                    <div class="ex-timer-left">
+                                        <span class="ex-timer-label">⏱️ الوقت المتبقي:</span>
+                                        <div id="exSolveTimerDisplay" class="ex-timer-digits">30:00</div>
+                                        <div class="ex-timer-elapsed">الوقت المستغرق: <span id="exSolveElapsedDisplay">00:00</span></div>
+                                    </div>
+                                    <div class="ex-timer-controls">
+                                        <button type="button" id="exSolveTimerToggleBtn" class="ex-timer-ctrl-btn" onclick="exSolveToggleTimer()">⏸ إيقاف مؤقت</button>
+                                        <div class="ex-timer-presets" title="تغيير مدة المؤقت">
+                                            <button type="button" class="ex-timer-pill" onclick="exSolveSetTimerMinutes(15)">15د</button>
+                                            <button type="button" class="ex-timer-pill active" onclick="exSolveSetTimerMinutes(30)">30د</button>
+                                            <button type="button" class="ex-timer-pill" onclick="exSolveSetTimerMinutes(45)">45د</button>
+                                            <button type="button" class="ex-timer-pill" onclick="exSolveSetTimerMinutes(60)">60د</button>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- التخطيط المقسم (شاشات الحاسوب: عمودين / الهواتف: عمود واحد) -->
+                                <div class="ex-solve-grid">
+                                    <!-- العمود الأول: نص وسياق التمرين -->
+                                    <div class="ex-solve-col">
+                                        <div class="ex-solve-prompt-card">
+                                            <div id="exSolveMetaBadge" style="font-size:12px; color:#64748b; font-weight:600; margin-bottom:6px;"></div>
+                                            <h4 id="exSolveExerciseHeading" class="ex-title"></h4>
+                                            <div id="exSolveStatementText" class="ex-statement"></div>
+                                            <div id="exSolveStatementImgs" style="display:flex; gap:8px; overflow-x:auto; padding-top:6px;"></div>
+                                        </div>
+                                    </div>
+
+                                    <!-- العمود الثاني: مسودة الحل وملاحظات الطالب -->
+                                    <div class="ex-solve-col">
+                                        <div class="ex-solve-workspace-card">
+                                            <label class="ex-label" for="exSolveScratchpad" style="color:#065f46; font-weight:700;">📝 مسودة الحل وملاحظات التفكير السريعة:</label>
+                                            <textarea id="exSolveScratchpad" class="ex-solve-scratchpad" placeholder="اكتب مسودة إجابتك، الخطوات الرياضية، أو ملاحظاتك هنا أثناء التفكير..."></textarea>
+                                            <div style="font-size:12px; color:#64748b; line-height:1.6;">
+                                                💡 <b>نصيحة:</b> يمكنك تدوين خطواتك في هذه المسودة، أو حل التمرين على ورقة خارجية وتصويرها فور الضغط على <b>«انتهاء الحل»</b>.
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- الخطوة 2: شاشة ما بعد الانتهاء (الملخص + إرفاق الحل + خيارا التصحيح) -->
+                            <div id="exSolveStepFinish" class="ex-dialog-body ex-solve-body hidden">
+                                <!-- ملخص الإنجاز -->
+                                <div class="ex-finish-summary-card">
+                                    <div>
+                                        <div class="ex-finish-summary-title">🎉 أحسنت! اكتملت جلسة الحل بنجاح</div>
+                                        <div id="exFinishExerciseTitle" style="font-size:13px; color:#334155; margin-top:2px;"></div>
+                                    </div>
+                                    <div class="ex-finish-summary-meta">
+                                        ⏱️ الوقت المستغرق: <span id="exFinishElapsedTime" style="font-weight:800; color:#047857;"></span>
+                                    </div>
+                                </div>
+
+                                <!-- إرفاق ورقة الإجابة (كاميرا أو ملف من المستودع) -->
+                                <div class="ex-attach-section">
+                                    <div style="font-weight:700; font-size:13px; color:#0f172a; display:flex; align-items:center; justify-content:space-between;">
+                                        <span>📷 إرفاق ورقة الحل (اختياري / موصى به):</span>
+                                        <span id="exSolvePhotosCount" style="font-size:11.5px; color:#64748b; font-weight:600;">0 صور</span>
+                                    </div>
+                                    <div class="ex-attach-buttons">
+                                        <label class="ex-attach-btn">
+                                            📷 التقاط بالكاميرا مباشرة
+                                            <input type="file" accept="image/*" capture="environment" hidden onchange="exSolveAddPhotos(this.files); this.value='';">
+                                        </label>
+                                        <label class="ex-attach-btn">
+                                            📁 رفع من الملفات / المستودع
+                                            <input type="file" accept="image/*" multiple hidden onchange="exSolveAddPhotos(this.files); this.value='';">
+                                        </label>
+                                    </div>
+                                    <div id="exSolvePhotoThumbs" class="ex-solve-thumbs"></div>
+                                </div>
+
+                                <!-- خيارا الإرسال / التصحيح -->
+                                <div class="ex-choices-grid">
+                                    <!-- الخيار 1: التصحيح الفوري بالذكاء الاصطناعي -->
+                                    <div class="ex-choice-card ai-choice">
+                                        <div>
+                                            <div class="ex-choice-head">
+                                                <span>🤖 التصحيح الفوري بالذكاء الاصطناعي</span>
+                                            </div>
+                                            <div class="ex-choice-desc" style="margin-top:6px;">
+                                                يقوم نموذج الذكاء الاصطناعي بفحص نص المسودة والصور المرفقة خطوة بخطوة، مع تقدير العلامة من 20 وتقديم توجيهات تشجيعية وتصحيح للأخطاء.
+                                            </div>
+                                        </div>
+                                        <div>
+                                            <button type="button" id="exSolveAiGradeBtn" class="ex-btn-primary" onclick="exSolveSubmitAiGrading()" style="width:100%; justify-content:center;">
+                                                ⚡ بدء التصحيح الفوري بالذكاء الاصطناعي
+                                            </button>
+                                        </div>
+                                        <div id="exSolveAiResultBox" style="margin-top:4px;"></div>
+                                    </div>
+
+                                    <!-- الخيار 2: إرسال الحل للأستاذ بمعرّف الحساب القياسي -->
+                                    <div class="ex-choice-card teacher-choice">
+                                        <div>
+                                            <div class="ex-choice-head">
+                                                <span>👨‍🏫 إرسال الحل للأستاذ للمراجعة اليدوية</span>
+                                            </div>
+                                            <div class="ex-choice-desc" style="margin-top:6px;">
+                                                إرسال ورقة الحل مباشرة لمعرّف الأستاذ (Account ID / UID) لحفظها في سجل المراجعات وإشعار الأستاذ بالحل.
+                                            </div>
+                                            <div style="margin-top:10px;">
+                                                <label class="ex-label" for="exSolveRecipientInput">معرّف حساب الأستاذ أو المستلم (Account ID / UID):</label>
+                                                <input type="text" id="exSolveRecipientInput" class="ex-input" placeholder="أدخل رقم الحساب (مثال: 482910) أو معرّف UID..." style="margin-bottom:6px;" oninput="exSolveOnRecipientInput(this.value)">
+                                                <div id="exSolveSuggestedRecipients" class="ex-suggested-recipients hidden"></div>
+                                                <div id="exSolveRecipientPreview" class="ex-recipient-preview hidden"></div>
+                                            </div>
+                                        </div>
+                                        <div>
+                                            <button type="button" id="exSolveSendTeacherBtn" class="ex-btn-finish" onclick="exSolveSubmitToTeacher()" style="width:100%; justify-content:center;">
+                                                📤 إرسال ورقة الحل للأستاذ
+                                            </button>
+                                            <div id="exSolveTeacherStatus" style="font-size:12px; margin-top:6px;"></div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- تذييل النافذة -->
+                            <div class="ex-dialog-foot" style="justify-content:space-between;">
+                                <button type="button" id="exSolveFinishBtn" class="ex-btn-finish" onclick="exSolveFinishSolving()">
+                                    <span>🏁 انتهاء الحل</span>
+                                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"/></svg>
+                                </button>
+                                <button type="button" id="exSolveBackBtn" class="word-tool-btn hidden" onclick="exSolveBackToSolving()" style="background:#f1f5f9; color:#0f172a;">
+                                    ← العودة لجلسة الحل والمؤقت
+                                </button>
+                                <button type="button" class="word-tool-btn" onclick="closeExSolveModal()" style="background:#e2e8f0; color:#0f172a;">
+                                    ✕ إغلاق
+                                </button>
                             </div>
                         </div>
                     </div>

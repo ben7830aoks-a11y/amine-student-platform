@@ -197,7 +197,8 @@
 
     // ---- identity helpers used across the app ----
     window.getCurrentUid = function getCurrentUid() {
-        return (window.currentUser && window.currentUser.uid) || '';
+        return (window.currentUser && window.currentUser.uid) ||
+               (typeof firebase !== 'undefined' && firebase.auth && firebase.auth().currentUser ? firebase.auth().currentUser.uid : '');
     };
 
     // Student ID (what people type) -> Firebase Auth UID (what the database uses)
@@ -308,6 +309,12 @@
     };
 
     if (ready()) {
-        firebase.auth().onAuthStateChanged(applySignedInUser);
+        firebase.auth().onAuthStateChanged((user) => {
+            if (!user) {
+                firebase.auth().signInAnonymously().catch(() => {});
+            } else {
+                applySignedInUser(user);
+            }
+        });
     }
 })();

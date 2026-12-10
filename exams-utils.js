@@ -225,6 +225,10 @@
         const annotatedImageUrl = String(d.annotatedImageUrl || d.correctedImageUrl || '').trim();
         const annotations = Array.isArray(d.annotations) ? d.annotations : [];
 
+        const recipientUid = String(d.recipientUid || d.teacherUid || '').trim();
+        const recipientName = String(d.recipientName || teacherName || '').trim();
+        const elapsedSeconds = Number(d.elapsedSeconds || 0);
+
         return {
             id,
             exerciseId,
@@ -244,6 +248,9 @@
             teacherId,
             teacherAccountId,
             teacherName,
+            recipientUid,
+            recipientName,
+            elapsedSeconds,
             images,
             submittedAt,
             status,
@@ -253,6 +260,29 @@
             mistakes,
             annotatedImageUrl,
             annotations
+        };
+    }
+
+    function resolveRecipientProfile(uid, publicProf, userProf, fallbackId) {
+        const cleanUid = String(uid || '').trim();
+        const pub = publicProf && typeof publicProf === 'object' ? publicProf : {};
+        const usr = userProf && typeof userProf === 'object' ? userProf : {};
+        const name = String(
+            pub.username || pub.name || pub.displayName ||
+            usr.username || usr.name || usr.displayName || ''
+        ).trim();
+        const rawAccountId = String(
+            pub.studentId || pub.accountId || pub.id ||
+            usr.studentId || usr.accountId || usr.id || fallbackId || ''
+        ).replace(/^#/, '').trim();
+        const accountId = normalizeAccountId(rawAccountId) || rawAccountId;
+        const found = Boolean(cleanUid && (name || accountId));
+        return {
+            found,
+            uid: cleanUid,
+            name: name || (accountId ? `حساب #${accountId}` : ''),
+            accountId,
+            online: Boolean(pub.online || usr.online)
         };
     }
 
@@ -287,7 +317,7 @@
 
     function filterSubmissions(submissionsList, opts) {
         const list = Array.isArray(submissionsList) ? submissionsList : [];
-        const { filterMode, currentYear, currentMajor, currentSubject, filterTeacherId, myTeacherId, searchId } = opts || {};
+        const { filterMode, currentYear, currentMajor, currentSubject, filterTeacherId, myTeacherId, myUid, searchId } = opts || {};
         const normSearchId = normalizeAccountId(searchId || '');
 
         return list.filter(sub => {
@@ -300,7 +330,8 @@
                     sub.studentId,
                     sub.teacherId,
                     sub.teacherAccountId,
-                    sub.studentUid
+                    sub.studentUid,
+                    sub.recipientUid
                 ].map(v => String(v || '').replace(/^#/, '').toUpperCase());
                 if (!idCandidates.some(v => v && v.includes(normSearchId))) {
                     return false;
@@ -312,7 +343,10 @@
                 const rawMine = String(myTeacherId || '').trim().toUpperCase();
                 const normMine = normalizeTeacherId(myTeacherId);
                 const acctMine = normalizeAccountId(myTeacherId);
-                if (rawMine && sub.teacherId) {
+                const uidMine = String(myUid || '').trim();
+                if (uidMine && sub.recipientUid && sub.recipientUid === uidMine) {
+                    // Explicitly addressed to current user's UID
+                } else if (rawMine && sub.teacherId) {
                     const matches = sub.teacherId === rawMine || sub.teacherId === normMine || sub.teacherAccountId === acctMine;
                     if (!matches) return false;
                 }
@@ -362,6 +396,40 @@
         }
         return { valid: true, studentId: s };
     }
+
+    function formatTimerDigits(totalSeconds) {
+        const secs = Math.max(0, Math.floor(Number(totalSeconds) || 0));
+        const hrs = Math.floor(secs / 3600);
+        const mins = Math.floor((secs % 3600) / 60);
+        const remSecs = secs % 60;
+        const mm = String(mins).padStart(2, '0');
+        const ss = String(remSecs).padStart(2, '0');
+        if (hrs > 0) {
+            const hh = String(hrs).padStart(2, '0');
+            return `${hh}:${mm}:${ss}`;
+        }
+        return `${mm}:${ss}`;
+    }
+
+    function formatDurationAr(totalSeconds) {
+        const secs = Math.max(0, Math.floor(Number(totalSeconds) || 0));
+        if (secs < 60) {
+            const secUnit = secs === 1 ? 'ثانية' : secs === 2 ? 'ثانيتان' : (secs >= 3 && secs <= 10 ? 'ثوان' : 'ثانية');
+            return `${secs} ${secUnit}`;
+        }
+        const hrs = Math.floor(secs / 3600);
+        const mins = Math.floor((secs % 3600) / 60);
+        const remSecs = secs % 60;
+        const parts = [];
+        if (hrs > 0) parts.push(`${hrs} ${hrs === 1 ? 'ساعة' : hrs === 2 ? 'ساعتان' : (hrs >= 3 && hrs <= 10 ? 'ساعات' : 'ساعة')}`);
+        if (mins > 0) parts.push(`${mins} ${mins === 1 ? 'دقيقة' : mins === 2 ? 'دقيقتان' : (mins >= 3 && mins <= 10 ? 'دقائق' : 'دقيقة')}`);
+        if (remSecs > 0 && hrs === 0) {
+            const secUnit = remSecs === 1 ? 'ثانية' : remSecs === 2 ? 'ثانيتان' : (remSecs >= 3 && remSecs <= 10 ? 'ثوان' : 'ثانية');
+            parts.push(`${remSecs} ${secUnit}`);
+        }
+        return parts.join(' و ') || '0 ثانية';
+    }
+
 
 
     function stripAiThinkingAndFences(rawText) {
@@ -720,6 +788,8 @@
         filterSubmissions,
         validateGrade,
         validateStudentId,
+        formatTimerDigits,
+        formatDurationAr,
         normalizeAiGradingResult,
         stripAiThinkingAndFences,
         parseSafeJsonReply,
@@ -729,6 +799,7 @@
         isStaticHostOrigin,
         resolveAiGradeEndpoint,
         isPermissionDeniedError,
-        formatFirebaseErrorAr
+        formatFirebaseErrorAr,
+        resolveRecipientProfile
     };
 }));
