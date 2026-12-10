@@ -248,19 +248,19 @@
                     <span style="font-size:12.5px; color:var(--c-muted);">معرّفك الفريد: <strong id="welcomeUserIdBadge" style="color:var(--accent); font-family:var(--ds-font-mono, monospace);">#1001</strong></span>
                 </div>
                 <div class="welcome-compact-actions">
-                    <button type="button" onclick="copyTextToClipboard(currentUser ? currentUser.id : '#1001', 'تم نسخ معرّفك ID')" class="copy-mini-btn">📋 نسخ الـ ID</button>
-                    <button type="button" onclick="dismissWelcomeBanner()" class="copy-mini-btn" aria-label="إخفاء الترحيب">✕</button>
+                    <button type="button" onclick="copyTextToClipboard(currentUser ? currentUser.id : '#1001', 'تم نسخ معرّفك ID')" class="copy-mini-btn" title="نسخ معرّفك الرقمي الفريد">📋 نسخ</button>
+                    <button type="button" onclick="dismissWelcomeBanner()" class="copy-mini-btn" aria-label="إخفاء شريط الترحيب" title="إخفاء">✕</button>
                 </div>
             </div>
 
             <!-- قسم بناء مشاريع -->
             <div id="section-projects" class="main-section">
-                <div class="project-subnav">
-                    <button class="subnav-btn active-sub" id="subBtnCalc" onclick="showSubTab('calcGraph', this)">🔢 الآلة والرسوم</button>
-                    <button class="subnav-btn" id="subBtnNotes" onclick="showSubTab('notes', this)">📝 دفتر الملاحظات</button>
-                    <button class="subnav-btn" id="subBtnWorkshop" onclick="showSubTab('workshop', this)">🛠️ ورشة المهام</button>
-                    <button class="subnav-btn" id="subBtnImg2Vid" onclick="showSubTab('img2vid', this)">🎬 تحويل صور إلى فيديوهات</button>
-                    <button class="subnav-btn" id="subBtnPdfTools" onclick="showSubTab('pdfTools', this)">📄 معالجات pdf</button>
+                <div class="project-subnav" role="tablist" aria-label="أقسام بناء المشاريع">
+                    <button class="subnav-btn active-sub" id="subBtnCalc" onclick="showSubTab('calcGraph', this)" role="tab" aria-selected="true" title="الآلة الحاسبة العلمية ورسم الدوال البيانية">🔢 الآلة والرسوم</button>
+                    <button class="subnav-btn" id="subBtnNotes" onclick="showSubTab('notes', this)" role="tab" aria-selected="false" title="دفتر الملاحظات الذكي (A4)">📝 دفتر الملاحظات</button>
+                    <button class="subnav-btn" id="subBtnWorkshop" onclick="showSubTab('workshop', this)" role="tab" aria-selected="false" title="ورشة المهام وإدارة المشاريع">🛠️ ورشة المهام</button>
+                    <button class="subnav-btn" id="subBtnImg2Vid" onclick="showSubTab('img2vid', this)" role="tab" aria-selected="false" title="تحويل شرائح الصور إلى فيديو تعليمي">🎬 صور إلى فيديو</button>
+                    <button class="subnav-btn" id="subBtnPdfTools" onclick="showSubTab('pdfTools', this)" role="tab" aria-selected="false" title="معالجات وملفات PDF">📄 معالجات PDF</button>
                 </div>
 
                 <!-- الآلة الحاسبة والرسوم البيانية -->
@@ -682,19 +682,22 @@
                 <div id="subtab-img2vid" class="subtab-content hidden">
                     <div class="project-builder-hub" id="project-builder-section">
                         <div class="hub-top">
-                            <div>
+                            <div class="hub-title-wrap">
                                 <h1>بناء مشاريع</h1>
-                                <p>مساحة المشاريع الطلابية — يتضمن قسم <strong>تحويل صور إلى فيديوهات</strong> المدمج بالكامل.</p>
+                                <p>مساحة إنجاز المشاريع الطلابية والعروض المرئية المتكاملة.</p>
                             </div>
                             <div class="hub-tabs" role="tablist" aria-label="أقسام بناء المشاريع">
                                 <button type="button" class="hub-tab-btn active" id="hubTabAllBtn" role="tab" aria-selected="true">عرض الكل</button>
                                 <button type="button" class="hub-tab-btn" id="hubTabImg2VidBtn" role="tab" aria-selected="false">تحويل صور إلى فيديوهات</button>
-                                <button type="button" class="hub-tab-btn" id="hubTabGuideBtn" role="tab" aria-selected="false">ملاحظة الدمج</button>
+                                <button type="button" class="hub-tab-btn" id="hubTabGuideBtn" role="tab" aria-selected="false">دليل الستوديو</button>
                             </div>
                         </div>
 
                         <div class="hub-overview-card" id="hubGuideBox">
-                            تم دمج قسم <strong>تحويل صور إلى فيديوهات</strong> مباشرة داخل قسم <strong>بناء مشاريع</strong> مع الحفاظ الكامل على جميع العناصر والأزرار والخصائص والبرمجيات دون حذف أي سطر.
+                            <div class="hub-guide-headline">
+                                <span class="hub-guide-badge">🎬 ستوديو تحويل الصور</span>
+                                <span>إنتاج عروض وفيديوهات تفاعلية من صورك مع تحكم بالحركة والصوت والذكاء الاصطناعي.</span>
+                            </div>
                             <div class="hub-tools-bar" aria-label="أدوات بناء المشاريع">
                                 <span class="hub-tool-pill">حساب المعدل والرسوم البيانية</span>
                                 <span class="hub-tool-pill">محرر المستندات</span>
@@ -708,24 +711,61 @@
                         <div class="img2vid-header">
                             <div class="i2v-header-text">
                                 <h2>تحويل صور إلى فيديوهات</h2>
-                                <p>حوّل صور مشروعك أو شرائح الشرح إلى فيديو قصير مباشرة في المتصفح دون الحاجة لخادم خارجي.</p>
+                                <p>حوّل صور مشروعك أو شرائح الشرح إلى فيديو عالي الدقة مباشرة في المتصفح مع صوت وحركات سلسة.</p>
                             </div>
                             <div class="btn-row i2v-header-actions" style="margin-top: 0;">
-                                <button type="button" class="btn btn-secondary" id="i2vClearBtn">🗑️ مسح الكل</button>
+                                <button type="button" class="btn btn-secondary i2v-header-wipe-btn" id="i2vClearBtn" title="تفريغ جميع الشرائح والبدء من جديد">🗑️ مسح الكل</button>
                             </div>
                         </div>
 
                         <div class="img2vid-grid">
                             <div class="panel i2v-panel-settings">
-                                <h3>1. الصور والإعدادات</h3>
-                                <div class="quick-tip">
-                                    نصيحة سريعة للطالب: يمكنك سحب الصور لإعادة ترتيبها أو استخدام أسهم (↑ / ↓). يتم استخدام صورك المرفوعة فقط دون أي شرائح مثال أو نصوص جاهزة تلقائية.
+                                <div class="i2v-panel-heading-row">
+                                    <h3>1. الصور والتحكم الذكي</h3>
+                                    <div class="i2v-tips-strip" role="note" aria-label="إرشادات سريعة">
+                                        <span class="i2v-chip-hint" title="اسحب الصور بالماوس أو اللمس لإعادة الترتيب">🖐️ سحب وإفلات</span>
+                                        <span class="i2v-chip-hint" title="المعالجة والتسجيل تتم داخل المتصفح بأمان محلي">🔒 خصوصية تامة</span>
+                                    </div>
                                 </div>
 
                                 <div class="dropzone" id="i2vDropzone" role="button" tabindex="0" aria-label="رفع الصور">
                                     <strong>🖼️ اختر صوراً أو اسحبها هنا</strong>
-                                    <span>يدعم PNG, JPG, WEBP — تُستخدم صورك فقط دون أي إضافات تلقائية</span>
+                                    <span>يدعم PNG, JPG, WEBP — تُستخدم صورك فقط دون أي إضافات خارجية</span>
                                     <input type="file" id="i2vFileInput" accept="image/*" multiple hidden />
+                                </div>
+
+                                <!-- شريط التحكم السريع بالشرائح والذكاء الاصطناعي -->
+                                <div class="i2v-quick-toolbar" id="i2vQuickToolbar" aria-label="شريط التحكم السريع بالشرائح">
+                                    <div class="i2v-quick-actions-group">
+                                        <button type="button" class="i2v-quick-btn" id="i2vReverseOrderBtn" title="عكس ترتيب الشرائح بالكامل (من الأول للأخير أو العكس)">
+                                            <span aria-hidden="true">🔄</span>
+                                            <span>عكس الترتيب</span>
+                                        </button>
+                                        <div class="i2v-preset-durations" role="group" aria-label="تطبيق مدة موحدة للشرائح">
+                                            <span class="i2v-preset-label" title="تطبيق مدة موحدة على جميع الصور">⏱️ المدة:</span>
+                                            <button type="button" class="i2v-dur-preset-chip" data-sec="1.5" title="تطبيق 1.5 ثانية لكل شريحة (سريع)">1.5ث</button>
+                                            <button type="button" class="i2v-dur-preset-chip active" data-sec="2.5" title="تطبيق 2.5 ثانية لكل شريحة (متوازن)">2.5ث</button>
+                                            <button type="button" class="i2v-dur-preset-chip" data-sec="4.0" title="تطبيق 4.0 ثوانٍ لكل شريحة (شرح متمهل)">4.0ث</button>
+                                        </div>
+                                    </div>
+                                    <div class="i2v-ai-action-wrap">
+                                        <button type="button" class="i2v-ai-assist-btn" id="i2vNvidiaAiBtn" title="تحسين وتوليد نصوص وحركات المشروع بواسطة NVIDIA NIM (Nemotron)">
+                                            <span class="i2v-ai-icon" aria-hidden="true">✨</span>
+                                            <span class="i2v-ai-label">تحسين بـ NVIDIA AI</span>
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <!-- بطاقة ملخص واقتراحات الذكاء الاصطناعي -->
+                                <div class="i2v-ai-banner hidden" id="i2vAiBanner" aria-live="polite">
+                                    <div class="i2v-ai-banner-header">
+                                        <div class="i2v-ai-banner-title">
+                                            <span class="i2v-ai-badge">NVIDIA NIM</span>
+                                            <span id="i2vAiBannerHeading">اقتراحات الذكاء الاصطناعي للمشروع</span>
+                                        </div>
+                                        <button type="button" class="i2v-ai-banner-close" id="i2vAiBannerClose" title="إغلاق التنبيه">✕</button>
+                                    </div>
+                                    <p class="i2v-ai-banner-summary" id="i2vAiBannerSummary"></p>
                                 </div>
 
                                 <div class="slide-list" id="i2vSlideList" aria-live="polite">
@@ -919,20 +959,20 @@
                                 </section>
 
                                 <div class="btn-row i2v-action-buttons">
-                                    <button type="button" class="btn btn-secondary" id="i2vPreviewBtn">معاينة مباشرة</button>
-                                    <button type="button" class="btn btn-primary" id="i2vGenerateBtn">توليد الفيديو</button>
-                                    <button type="button" class="btn btn-secondary" id="i2vStopBtn" disabled>إيقاف</button>
-                                    <button type="button" class="btn btn-reset-video" id="i2vClearVideoBtn">حذف الفيديو الناتج</button>
+                                    <button type="button" class="btn btn-primary i2v-btn-generate-main" id="i2vGenerateBtn" title="بدء تسجيل وتوليد ملف الفيديو عالي الدقة">🎬 توليد الفيديو</button>
+                                    <button type="button" class="btn btn-secondary i2v-btn-preview-sub" id="i2vPreviewBtn" title="معاينة حية سريعة لتسلسل الشرائح بدون تسجيل">👁️ معاينة مباشرة</button>
+                                    <button type="button" class="btn btn-secondary i2v-btn-stop" id="i2vStopBtn" disabled title="إيقاف المعاينة أو التسجيل (Esc)">⏹️ إيقاف</button>
+                                    <button type="button" class="btn btn-reset-video" id="i2vClearVideoBtn" title="تفريغ الفيديو المولّد وإعادة تعيين شاشة العرض">🗑️ تفريغ النتيجة</button>
                                 </div>
 
                                 <div class="progress-wrap" aria-hidden="true">
                                     <div class="progress-bar" id="i2vProgressBar"></div>
                                 </div>
                                 <div class="status-text" id="i2vStatus">جاهز للبدء.</div>
-                                <div class="shortcut-hint">اختصار لوحة المفاتيح: Esc لإيقاف المعاينة أو التوليد أثناء التشغيل.</div>
 
-                                <div class="hint-note">
-                                    ملاحظة خفيفة على الجهاز: يتم التوليد مباشرة داخل متصفحك؛ يُنصح بعدد صور معتدل (مثلاً 3 إلى 12 صورة) لتجنب استهلاك الذاكرة.
+                                <div class="i2v-footer-strip">
+                                    <span class="i2v-footer-chip" title="اختصار لوحة المفاتيح">⌨️ Esc للإيقاف</span>
+                                    <span class="i2v-footer-chip" title="المعالجة داخل المتصفح">⚡ معالجة محلية خفيفة</span>
                                 </div>
                             </div>
 
@@ -958,49 +998,198 @@
                 </div>
 
                 <!-- نافذة معالجات pdf -->
-                <div id="subtab-pdfTools" class="subtab-content hidden">
-                    <div class="card">
-                        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
-                            <div>
-                                <h3 style="margin:0 0 4px;">📄 معالجات pdf</h3>
-                                <p style="font-size:13px; color:#64748b; margin:0;">أدوات سريعة لإدارة ومعالجة ملفات PDF والصور والملاحظات داخل بناء المشاريع.</p>
+                <div id="subtab-pdfTools" class="subtab-content hidden" dir="rtl">
+                    <div class="card pdf-main-card">
+                        <div class="pdf-header-row">
+                            <div class="pdf-header-title-wrap">
+                                <h3 class="pdf-main-title">
+                                    <span class="pdf-title-icon">📄</span>
+                                    <span>معالجات PDF الذكية</span>
+                                </h3>
+                                <p class="pdf-main-sub">أدوات متقدمة لدمج، فحص، تقسيم، وتحويل الصور إلى وثائق PDF عالية الجودة مع تصدير فوري.</p>
+                            </div>
+                            <div class="pdf-header-actions">
+                                <span id="pdfOverviewStats" class="pdf-chip-tag" title="إجمالي الملفات قيد المعالجة">📁 0 ملفات نشطة</span>
+                                <button type="button" class="pdf-btn-ghost-sm" onclick="resetAllPdfTools()" title="إعادة تعيين وتفريغ جميع معالجات PDF">
+                                    <span aria-hidden="true">🔄</span>
+                                    <span>تفريغ الكل</span>
+                                </button>
                             </div>
                         </div>
 
                         <div class="pdf-tools-grid">
-                            <div class="pdf-tool-card">
-                                <h4>🔗 دمج / فحص ملفات PDF</h4>
-                                <p>اختر ملف PDF واحداً أو أكثر لفحص عدد الصفحات وترتيب الملفات وتجهيزها للمشروع.</p>
-                                <input type="file" id="pdfMergeFilesInput" accept="application/pdf,.pdf" multiple style="font-size:12px; color:#0f172a;">
-                                <button type="button" class="btn" onclick="inspectSelectedPdfs()" style="padding:8px 12px; font-size:12px;">فحص وتجهيز الملفات</button>
+                            <!-- Card 1: Merge / Inspect -->
+                            <div class="pdf-tool-card" id="pdfCardMerge">
+                                <div class="pdf-card-header">
+                                    <div class="pdf-card-title-group">
+                                        <span class="pdf-card-icon">🔗</span>
+                                        <h4>دمج وترتيب ملفات PDF</h4>
+                                    </div>
+                                    <span id="pdfMergeBadge" class="pdf-status-chip">0 ملفات</span>
+                                </div>
+                                <p class="pdf-card-desc">اختر ملفين أو أكثر لفحص عدد الصفحات وإعادة الترتيب وإنشاء مستند مدمج موحد.</p>
+
+                                <div id="pdfMergeDropzone" class="pdf-dropzone" role="button" tabindex="0" title="اضغط أو اسحب ملفات PDF إلى هنا">
+                                    <input type="file" id="pdfMergeFilesInput" accept="application/pdf,.pdf" multiple class="pdf-file-input-hidden" aria-label="اختر ملفات PDF للدمج">
+                                    <span class="pdf-dropzone-icon">📂</span>
+                                    <div class="pdf-dropzone-text">
+                                        <strong>اختر أو اسحب ملفات PDF هنا</strong>
+                                        <span class="pdf-dropzone-hint">يدعم تحديد ملفات متعددة مع إمكانية الترتيب والحذف</span>
+                                    </div>
+                                </div>
+
+                                <!-- Summary bar -->
+                                <div id="pdfMergeSummaryBar" class="pdf-summary-bar hidden">
+                                    <span id="pdfMergeCountChip" class="pdf-compact-chip">0 ملفات محددة</span>
+                                    <span id="pdfMergePagesChip" class="pdf-compact-chip">~0 صفحة إجمالية</span>
+                                    <span id="pdfMergeSizeChip" class="pdf-compact-chip">0 KB</span>
+                                </div>
+
+                                <!-- Reordering list -->
+                                <div id="pdfMergeFileList" class="pdf-reorder-list hidden"></div>
+
+                                <div class="pdf-card-actions">
+                                    <button type="button" id="pdfInspectBtn" class="btn pdf-btn-action" onclick="inspectSelectedPdfs()" title="فحص الصفحات ودمج الملفات المحددة">
+                                        <span>⚡ فحص ودمج الملفات</span>
+                                    </button>
+                                    <button type="button" id="pdfDownloadMergedBtn" class="btn pdf-btn-success hidden" title="تحميل ملف PDF المدمج الناتج">
+                                        <span>📥 تحميل المستند المدمج</span>
+                                    </button>
+                                    <button type="button" id="pdfMergeClearBtn" class="btn pdf-btn-ghost-danger" onclick="clearMergeFiles()" title="مسح قائمة ملفات الدمج">
+                                        <span>🗑️ مسح</span>
+                                    </button>
+                                </div>
                             </div>
 
-                            <div class="pdf-tool-card">
-                                <h4>✂️ تقسيم / استخراج نطاق صفحات</h4>
-                                <p>حدد نطاق الصفحات المطلوب (مثال: 1-3 أو 2,4) واستخرج ملخص التحديد لمشروعك.</p>
-                                <input type="file" id="pdfSplitFileInput" accept="application/pdf,.pdf" style="font-size:12px; color:#0f172a;">
-                                <input type="text" id="pdfPageRangeInput" placeholder="مثال: 1-3" style="padding:8px 10px; background:var(--card-bg); color:#0f172a; border:1px solid var(--border); border-radius:8px; font-size:12px;">
-                                <button type="button" class="btn" onclick="preparePdfSplitRange()" style="padding:8px 12px; font-size:12px; background:#1d4ed8;">تحديد الصفحات</button>
+                            <!-- Card 2: Split / Range -->
+                            <div class="pdf-tool-card" id="pdfCardSplit">
+                                <div class="pdf-card-header">
+                                    <div class="pdf-card-title-group">
+                                        <span class="pdf-card-icon">✂️</span>
+                                        <h4>استخراج وتقسيم الصفحات</h4>
+                                    </div>
+                                    <span id="pdfSplitBadge" class="pdf-status-chip">لم يُحدد ملف</span>
+                                </div>
+                                <p class="pdf-card-desc">حدد نطاق الصفحات المطلوب لاستخراجه في مستند مستقل أو لتجهيزه للمشروع.</p>
+
+                                <div id="pdfSplitDropzone" class="pdf-dropzone" role="button" tabindex="0" title="اضغط أو اسحب ملف PDF للتقسيم">
+                                    <input type="file" id="pdfSplitFileInput" accept="application/pdf,.pdf" class="pdf-file-input-hidden" aria-label="اختر ملف PDF للتقسيم">
+                                    <span class="pdf-dropzone-icon">📄</span>
+                                    <div class="pdf-dropzone-text">
+                                        <strong>اختر أو اسحب ملف PDF للتقسيم</strong>
+                                        <span class="pdf-dropzone-hint">يدعم قراءة عدد الصفحات واستخراج نطاق مخصص</span>
+                                    </div>
+                                </div>
+
+                                <div id="pdfSplitFileInfo" class="pdf-file-info-box hidden"></div>
+
+                                <div class="pdf-range-group">
+                                    <div class="pdf-range-header">
+                                        <label for="pdfPageRangeInput" class="pdf-input-label">نطاق الصفحات المطلوب:</label>
+                                        <span id="pdfSplitSelectionBadge" class="pdf-compact-chip">نطاق الصفحات</span>
+                                    </div>
+                                    <input type="text" id="pdfPageRangeInput" placeholder="مثال: 1-3 أو 2، 4، 6" class="pdf-text-input" aria-label="نطاق الصفحات">
+                                    <div class="pdf-preset-chips" role="group" aria-label="اختصارات النطاق السريع">
+                                        <button type="button" class="pdf-preset-chip" onclick="setSplitRangePreset('p1')" title="استخراج الصفحة الأولى فقط">الصفحة 1</button>
+                                        <button type="button" class="pdf-preset-chip" onclick="setSplitRangePreset('p1-3')" title="استخراج الصفحات من 1 إلى 3">1-3</button>
+                                        <button type="button" class="pdf-preset-chip" onclick="setSplitRangePreset('p1-5')" title="استخراج الصفحات من 1 إلى 5">1-5</button>
+                                        <button type="button" class="pdf-preset-chip" onclick="setSplitRangePreset('half')" title="استخراج النصف الأول">النصف الأول</button>
+                                        <button type="button" class="pdf-preset-chip" onclick="setSplitRangePreset('all')" title="استخراج جميع الصفحات">الكل</button>
+                                    </div>
+                                </div>
+
+                                <div class="pdf-card-actions">
+                                    <button type="button" class="btn pdf-btn-action" onclick="preparePdfSplitRange()" title="استخراج النطاق المحدد">
+                                        <span>✂️ استخراج الصفحات</span>
+                                    </button>
+                                    <button type="button" id="pdfDownloadSplitBtn" class="btn pdf-btn-success hidden" title="تحميل ملف الصفحات المستخرجة">
+                                        <span>📥 تحميل المستخرج</span>
+                                    </button>
+                                </div>
                             </div>
 
-                            <div class="pdf-tool-card">
-                                <h4>🖼️ تحويل صور إلى صفحة للطباعة / PDF</h4>
-                                <p>اختر صوراً لتجميعها في صفحة جاهزة للطباعة أو الحفظ كـ PDF عبر المتصفح.</p>
-                                <input type="file" id="pdfImagesToSheetInput" accept="image/*" multiple style="font-size:12px; color:#0f172a;">
-                                <button type="button" class="btn" onclick="buildPrintableImagesPdfView()" style="padding:8px 12px; font-size:12px; background:#10b981;">توليد صفحة PDF للطباعة</button>
+                            <!-- Card 3: Images to PDF -->
+                            <div class="pdf-tool-card" id="pdfCardImages">
+                                <div class="pdf-card-header">
+                                    <div class="pdf-card-title-group">
+                                        <span class="pdf-card-icon">🖼️</span>
+                                        <h4>تحويل الصور إلى صفحة PDF</h4>
+                                    </div>
+                                    <span id="pdfImagesBadge" class="pdf-status-chip">0 صور</span>
+                                </div>
+                                <p class="pdf-card-desc">جمع الصور ورتبها لتوليد صفحة جاهزة للطباعة أو التنزيل الفوري كـ PDF.</p>
+
+                                <div id="pdfImagesDropzone" class="pdf-dropzone" role="button" tabindex="0" title="اضغط أو اسحب الصور هنا">
+                                    <input type="file" id="pdfImagesToSheetInput" accept="image/*" multiple class="pdf-file-input-hidden" aria-label="اختر صور لتجميعها">
+                                    <span class="pdf-dropzone-icon">🖼️</span>
+                                    <div class="pdf-dropzone-text">
+                                        <strong>اختر أو اسحب الصور هنا</strong>
+                                        <span class="pdf-dropzone-hint">يدعم JPG, PNG, WebP مع إمكانية إعادة الترتيب</span>
+                                    </div>
+                                </div>
+
+                                <div id="pdfImagesThumbWrap" class="pdf-images-wrap hidden">
+                                    <div class="pdf-images-bar">
+                                        <span id="pdfImagesSummaryChip" class="pdf-compact-chip">0 صور</span>
+                                    </div>
+                                    <div id="pdfImagesThumbList" class="pdf-thumbs-grid"></div>
+                                </div>
+
+                                <div class="pdf-card-actions">
+                                    <button type="button" class="btn pdf-btn-action pdf-btn-green" onclick="buildPrintableImagesPdfView()" title="فتح صفحة جاهزة للطباعة أو الحفظ">
+                                        <span>🖨️ توليد صفحة للطباعة</span>
+                                    </button>
+                                    <button type="button" id="pdfDownloadImagesPdfBtn" class="btn pdf-btn-success hidden" title="تحميل ملف PDF المباشر للصور">
+                                        <span>📥 حفظ كـ PDF مباشر</span>
+                                    </button>
+                                </div>
                             </div>
 
-                            <div class="pdf-tool-card">
-                                <h4>📝 إرسال تقرير المعالجة للملاحظات</h4>
-                                <p>انقل ملخص معالجة ملفات PDF مباشرة إلى دفتر الملاحظات أو أضفها كمهمة في الورشة.</p>
-                                <div style="display:flex; gap:8px; flex-wrap:wrap;">
-                                    <button type="button" class="send-to-note-btn" onclick="sendPdfSummaryToNote()" style="flex:1;">📝 للملاحظات</button>
-                                    <button type="button" class="copy-mini-btn" onclick="sendPdfSummaryToWorkshop()" style="flex:1;">🛠️ لمهمة</button>
+                            <!-- Card 4: Summary & Quick Actions -->
+                            <div class="pdf-tool-card" id="pdfCardSummary">
+                                <div class="pdf-card-header">
+                                    <div class="pdf-card-title-group">
+                                        <span class="pdf-card-icon">📊</span>
+                                        <h4>ملخص المعالجة والتصدير</h4>
+                                    </div>
+                                    <span id="pdfSummaryBadge" class="pdf-status-chip active">سريع ومباشر</span>
+                                </div>
+                                <p class="pdf-card-desc">انقل تقارير المعالجة ونتائج الفحص فوراً إلى دفتر الملاحظات أو ورشة المهام بضغطة زر واحدة.</p>
+
+                                <div class="pdf-quick-actions-grid">
+                                    <button type="button" class="pdf-quick-action-btn pdf-btn-note" onclick="sendPdfSummaryToNote()" title="إدراج تقرير PDF في دفتر الملاحظات الحالي">
+                                        <span class="pdf-btn-icon">📝</span>
+                                        <span>إرسال للملاحظات</span>
+                                    </button>
+                                    <button type="button" class="pdf-quick-action-btn pdf-btn-task" onclick="sendPdfSummaryToWorkshop()" title="إضافة مهمة جديدة لمتابعة ملفات PDF في ورشة العمل">
+                                        <span class="pdf-btn-icon">🛠️</span>
+                                        <span>إضافة لمهمة</span>
+                                    </button>
+                                    <button type="button" class="pdf-quick-action-btn pdf-btn-copy" onclick="copyPdfSummaryReport()" title="نسخ تقرير المعالجة إلى الحافظة">
+                                        <span class="pdf-btn-icon">📋</span>
+                                        <span>نسخ التقرير</span>
+                                    </button>
+                                    <button type="button" class="pdf-quick-action-btn pdf-btn-reset" onclick="resetAllPdfTools()" title="تفريغ جميع الملفات والبدء من جديد">
+                                        <span class="pdf-btn-icon">🔄</span>
+                                        <span>إعادة تعيين</span>
+                                    </button>
+                                </div>
+
+                                <div class="pdf-integration-hint">
+                                    <span>💡 نصيحة: يمكنك استخدام التقرير كتوثيق رسمي لمصادر أوراق العمل والملخصات.</span>
                                 </div>
                             </div>
                         </div>
 
-                        <div id="pdfToolsStatusBox" class="pdf-tool-status">جاهز لمعالجة ملفات PDF. اختر أداة من البطاقات أعلاه.</div>
+                        <!-- Status Box -->
+                        <div id="pdfToolsStatusBox" class="pdf-tool-status">
+                            <div class="pdf-status-head">
+                                <span class="pdf-status-icon">⚡</span>
+                                <span class="pdf-status-title">تقرير العمليات</span>
+                                <span class="pdf-status-badge">جاهز</span>
+                            </div>
+                            <div class="pdf-status-body">جاهز لمعالجة ملفات PDF. اختر أداة من البطاقات أعلاه.</div>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -2085,11 +2274,11 @@
                 </div>
             </div>
 
-            <!-- قسم المساعد الذكي AI + مختبر مكتبات الذكاء الاصطناعي -->
+            <!-- قسم المساعد الذكي AI -->
             <div id="section-aiAssistant" class="main-section hidden">
                 <div class="card">
                     <h3 id="aiTitle">🤖 المساعد الأكاديمي الذكي AI</h3>
-                    <p style="font-size:13px; color:#64748b; margin-bottom:10px;">اسألني عن ملاحظاتك، مهامك، معدلك، أو علّمني معلومة جديدة وسأتذكرها دائماً!</p>
+                    <p style="font-size:13px; color:#64748b; margin-bottom:12px;">اسألني عن ملاحظاتك، مهامك، معدلك، أو ارفق صوراً للتحليل والشرح، أو علّمني معلومات جديدة وسأتذكرها!</p>
 
                     <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px; align-items:center;">
                         <button type="button" class="copy-mini-btn" onclick="aiSummarizeActiveNote()">📝 لخّص ملاحظتي الحالية</button>
@@ -2113,119 +2302,16 @@
 
                     <div id="aiChatMessages" class="chat-box-messages" aria-live="polite"></div>
 
-                    <div class="row-flex" style="margin-bottom:0;">
-                        <input type="text" id="aiChatInput" aria-label="سؤالك للمساعد الذكي" placeholder="اكتب سؤالك للمساعد الذكي هنا..." style="flex:1; min-height:44px; padding:10px 12px; background:var(--bg-dark); border:1px solid var(--border); color:#0f172a; border-radius:10px; font-size:14px;" onkeypress="if(event.key==='Enter') sendAiMessage()">
-                        <button type="button" id="aiSendBtn" class="btn" onclick="sendAiMessage()" style="width:auto; min-height:44px; background:var(--accent); color:#ffffff;">اسأل AI ✨</button>
-                    </div>
-
-                    <div class="ai-lab-box" id="aiHandwritingOcrBox">
-                        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
-                            <strong style="color:#2563eb; font-size:14px;">📷 تحويل صورة خط اليد إلى نص منسّق وإرساله للملاحظة</strong>
-                            <span id="ocrStatusBadge" style="font-size:11px; color:#64748b;">جاهز لاستقبال صورة</span>
-                        </div>
-
-                        <div class="row-flex" style="align-items:center; margin-bottom:10px;">
-                            <input type="file" id="aiImageInput" accept="image/*" capture="environment" onchange="previewAiHandwritingImage(event)" style="flex:1; padding:8px; background:var(--card-bg); color:#0f172a; border:1px solid var(--border); border-radius:8px; font-size:12px;">
-                            <select id="ocrLangSelect" style="padding:9px 12px; background:var(--card-bg); color:#0f172a; border:1px solid var(--border); border-radius:8px; font-size:12px; font-weight:bold;">
-                                <option value="ara+eng">عربي + إنجليزي</option>
-                                <option value="eng">إنجليزي فقط</option>
-                                <option value="fra">فرنسي فقط</option>
-                                <option value="ara">عربي فقط</option>
-                            </select>
-                            <button type="button" onclick="Promise.resolve(window.ensureOcrLibraryLoaded && window.ensureOcrLibraryLoaded()).finally(() => convertHandwritingImageToMachineText())" style="background:var(--primary); color:#fff; border:none; padding:9px 14px; border-radius:8px; cursor:pointer; font-size:12px; font-weight:bold;">✨ تحويل لخط آلة</button>
-                        </div>
-
-                        <div id="aiImagePreviewWrap" class="hidden" style="margin-bottom:10px; text-align:center;">
-                            <img id="aiImagePreviewImg" alt="معاينة الصورة" style="max-height:200px; max-width:100%; border-radius:8px; border:1px solid var(--border);">
-                        </div>
-
-                        <div class="input-group" style="margin-bottom:10px;">
-                            <label>النص المحوّل بخط منسّق (يمكنك تعديله قبل الإرسال)</label>
-                            <textarea id="aiConvertedMachineText" rows="4" placeholder="سيظهر هنا النص بعد تحويله من الصورة..." style="font-family: 'Courier New', monospace; font-size: 13px; line-height: 1.7;"></textarea>
-                        </div>
-
-                        <div style="display:flex; gap:8px; flex-wrap:wrap;">
-                            <button type="button" class="send-to-note-btn" onclick="sendConvertedTextToNote()">📝 إرسال إلى الملاحظة</button>
-                            <button type="button" class="copy-mini-btn" onclick="copyTextToClipboard(document.getElementById('aiConvertedMachineText')?.value || '', 'تم نسخ النص المنسّق 📋')">📋 نسخ النص</button>
+                    <div class="ai-chat-input-wrapper" style="margin-bottom:14px;">
+                        <div id="aiChatPreviewsContainer" class="hidden" style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:8px; padding:6px; background:var(--bg-dark); border:1px solid var(--border); border-radius:8px;"></div>
+                        <div class="row-flex" style="margin-bottom:0; align-items:center; gap:8px;">
+                            <input type="file" id="aiChatImageFileInput" accept="image/*" multiple hidden onchange="handleAiChatImagesSelected(event)">
+                            <button type="button" class="copy-mini-btn" onclick="document.getElementById('aiChatImageFileInput')?.click()" title="إضافة صور للمساعد الذكي" style="min-height:44px; padding:0 12px; font-weight:bold;">📎 إضافة صور</button>
+                            <input type="text" id="aiChatInput" aria-label="سؤالك للمساعد الذكي" placeholder="اكتب سؤالك أو ارفق صورة للشرح..." style="flex:1; min-height:44px; padding:10px 12px; background:var(--bg-dark); border:1px solid var(--border); color:#0f172a; border-radius:10px; font-size:14px;" onkeypress="if(event.key==='Enter') sendAiMessage()">
+                            <button type="button" id="aiSendBtn" class="btn" onclick="sendAiMessage()" title="إرسال" aria-label="إرسال" style="width:auto; min-height:44px; display:inline-flex; align-items:center; gap:6px; background:var(--accent); color:#ffffff; font-weight:bold;"><span>إرسال</span><svg class="ds-svg-icon" viewBox="0 0 24 24" style="width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2.5;"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg></button>
                         </div>
                     </div>
 
-                    <div class="adv-ai-suite" id="advancedAiSuite">
-                        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
-                            <strong style="color:#2563eb; font-size:14px;">🚀 مركز المكتبات والوكلاء المتقدمة (RAG • Multi-Agent • Transformers.js • Tool-Calling)</strong>
-                            <span style="font-size:11px; color:#64748b;">يعمل محلياً في المتصفح مع ربط الأدوات المتاحة</span>
-                        </div>
-                        <div class="adv-ai-tabs" role="tablist">
-                            <button type="button" class="adv-ai-tab active" data-advtab="rag" onclick="switchAdvAiTab('rag', this)">📚 RAG واسترجاع المراجع</button>
-                            <button type="button" class="adv-ai-tab" data-advtab="agents" onclick="switchAdvAiTab('agents', this)">🕸️ وكلاء متعدد الأدوار</button>
-                            <button type="button" class="adv-ai-tab" data-advtab="transformers" onclick="switchAdvAiTab('transformers', this)">🤗 Transformers.js (WebGPU)</button>
-                            <button type="button" class="adv-ai-tab" data-advtab="tools" onclick="switchAdvAiTab('tools', this)">🛠️ استدعاء الأدوات (Tool-Calling)</button>
-                        </div>
-
-                        <div id="advPanel-rag" class="adv-ai-panel">
-                            <div style="font-size:12px; color:#64748b; margin-bottom:8px;">فهرسة ملاحظاتك ومصادرك واسترجاع أكثر المقاطع صلة مع إظهار المصدر:</div>
-                            <div class="row-flex" style="margin-bottom:8px;">
-                                <input type="text" id="ragQueryInput" placeholder="اكتب سؤالاً أو مصطلحاً للبحث في ملاحظاتك..." style="flex:1; padding:9px 12px; background:var(--card-bg); color:#0f172a; border:1px solid var(--border); border-radius:8px; font-size:13px;" onkeypress="if(event.key==='Enter') runLocalRagSearch()">
-                                <button type="button" onclick="indexNotesForRag()" style="background:#e2e8f0; color:#0f172a; border:none; padding:9px 12px; border-radius:8px; cursor:pointer; font-size:12px; font-weight:bold;">🔄 تحديث الفهرس</button>
-                                <button type="button" onclick="runLocalRagSearch()" style="background:#1d4ed8; color:#fff; border:none; padding:9px 14px; border-radius:8px; cursor:pointer; font-size:12px; font-weight:bold;">🔎 استرجاع</button>
-                            </div>
-                            <div id="ragOutputBox" class="adv-ai-output">اضغط "استرجاع" للبحث في مستنداتك وملاحظاتك الحالية.</div>
-                        </div>
-
-                        <div id="advPanel-agents" class="adv-ai-panel hidden">
-                            <div style="font-size:12px; color:#64748b; margin-bottom:8px;">خط أنابيب وكلاء (باحث → محلل → مدقق) يمرّر الحالة عبر المراحل:</div>
-                            <div class="row-flex" style="margin-bottom:8px;">
-                                <input type="text" id="multiAgentGoalInput" placeholder="أدخل موضوعاً أو إشكالية ليحللها الوكلاء الثلاثة..." style="flex:1; padding:9px 12px; background:var(--card-bg); color:#0f172a; border:1px solid var(--border); border-radius:8px; font-size:13px;" onkeypress="if(event.key==='Enter') runMultiAgentWorkflow()">
-                                <button type="button" onclick="runMultiAgentWorkflow()" style="background:#8b5cf6; color:#fff; border:none; padding:9px 14px; border-radius:8px; cursor:pointer; font-size:12px; font-weight:bold;">▶️ تشغيل الوكلاء</button>
-                            </div>
-                            <div id="multiAgentOutputBox" class="adv-ai-output">أدخل موضوعاً ثم شغّل الوكلاء الثلاثة لعرض مخرجات كل مرحلة.</div>
-                        </div>
-
-                        <div id="advPanel-transformers" class="adv-ai-panel hidden">
-                            <div style="font-size:12px; color:#64748b; margin-bottom:8px;">تحميل وتشغيل نماذج Hugging Face عبر <code>@huggingface/transformers</code> (مع فحص دعم WebGPU):</div>
-                            <div class="row-flex" style="margin-bottom:8px;">
-                                <select id="tjsTaskSelect" style="padding:9px 12px; background:var(--card-bg); color:#0f172a; border:1px solid var(--border); border-radius:8px; font-size:12px; font-weight:bold;">
-                                    <option value="sentiment-analysis">تحليل المشاعر / النبرة (sentiment-analysis)</option>
-                                    <option value="feature-extraction">استخراج التضمينات المتجهة (feature-extraction)</option>
-                                </select>
-                                <input type="text" id="tjsInputText" value="This interactive study platform makes learning structured and clear." style="flex:1; min-width:160px; padding:9px 12px; background:var(--card-bg); color:#0f172a; border:1px solid var(--border); border-radius:8px; font-size:13px; direction:ltr; text-align:left;">
-                                <button type="button" onclick="runTransformersJsExperiment()" style="background:#10b981; color:#fff; border:none; padding:9px 14px; border-radius:8px; cursor:pointer; font-size:12px; font-weight:bold;">⚡ تشغيل النموذج</button>
-                            </div>
-                            <div id="tjsOutputBox" class="adv-ai-output">جاهز لفحص WebGPU وتحميل النموذج عند الطلب.</div>
-                        </div>
-
-                        <div id="advPanel-tools" class="adv-ai-panel hidden">
-                            <div style="font-size:12px; color:#64748b; margin-bottom:8px;">تنفيذ أداة تحقق حقيقية وإرجاع مخرج مهيكل (Structured JSON):</div>
-                            <div class="row-flex" style="margin-bottom:8px;">
-                                <select id="toolCallerSelect" style="padding:9px 12px; background:var(--card-bg); color:#0f172a; border:1px solid var(--border); border-radius:8px; font-size:12px; font-weight:bold;">
-                                    <option value="math">أداة الحساب والتحليل الرمزي (math.js / nerdamer)</option>
-                                    <option value="openalex">أداة البحث العلمي (OpenAlex)</option>
-                                    <option value="workspace">أداة قراءة حالة الملاحظات والمهام</option>
-                                </select>
-                                <input type="text" id="toolCallerArg" placeholder="مثال: (2^5 + 18) / 2 أو neural networks" style="flex:1; min-width:160px; padding:9px 12px; background:var(--card-bg); color:#0f172a; border:1px solid var(--border); border-radius:8px; font-size:13px;">
-                                <button type="button" onclick="runStructuredToolCall()" style="background:#f59e0b; color:#0f172a; border:none; padding:9px 14px; border-radius:8px; cursor:pointer; font-size:12px; font-weight:bold;">🔧 استدعاء الأداة</button>
-                            </div>
-                            <div id="toolCallerOutputBox" class="adv-ai-output">اختر أداة وأدخل معاملها للحصول على نتيجة مهيكلة.</div>
-                        </div>
-                    </div>
-
-                    <div class="ai-lab-box">
-                        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
-                            <strong style="color:#1d845f; font-size:14px;">🧪 مختبر مكتبات تطوير AI (Brain.js & TensorFlow.js)</strong>
-                            <span style="font-size:11px; color:var(--accent);" id="aiLibsStatusBadge">جاري فحص المكتبات...</span>
-                        </div>
-                        <div class="row-flex" style="margin-bottom:8px;">
-                            <select id="aiLabLibSelect" style="padding:9px 12px; background:var(--card-bg); color:#0f172a; border:1px solid var(--border); border-radius:8px; font-size:12px; font-weight:bold;">
-                                <option value="brain">🧠 Brain.js (Neural Network)</option>
-                                <option value="tf">⚡ TensorFlow.js (Sequential Model)</option>
-                            </select>
-                            <input type="text" id="aiLabTestInput" value="1, 0" placeholder="مدخل الاختبار مثل: 1, 0" style="flex:1; min-width:140px; padding:9px 12px; background:var(--card-bg); color:#0f172a; border:1px solid var(--border); border-radius:8px; font-size:13px; direction:ltr; text-align:left;">
-                            <button type="button" onclick="Promise.resolve(window.ensureAiLabLibrariesLoaded && window.ensureAiLabLibrariesLoaded()).finally(() => runAiLibraryExperiment())" style="background:#10b981; color:#fff; border:none; padding:9px 16px; border-radius:8px; cursor:pointer; font-size:12px; font-weight:bold;">🚀 تدريب وتنبؤ</button>
-                        </div>
-                        <div id="aiLabOutputBox" style="background:#f1f5f9; border:1px solid var(--border); border-radius:8px; padding:10px; font-size:12px; color:#0f172a; min-height:42px; line-height:1.6;">
-                            النتيجة ستظهر هنا بعد التدريب...
-                        </div>
-                    </div>
                 </div>
             </div>
         </main>
@@ -2622,6 +2708,7 @@
     <script src="https://cdn.jsdelivr.net/npm/dompurify@3.2.4/dist/purify.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/minisearch@7.1.1/dist/umd/index.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/html2pdf.js@0.10.2/dist/html2pdf.bundle.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/pdf-lib/dist/pdf-lib.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/docx@9.1.1/dist/index.iife.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/idb@8.0.0/build/umd.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/browser-image-compression@2.0.2/dist/browser-image-compression.js"></script>
@@ -2646,6 +2733,8 @@
     <script src="bot-academic.js"></script>
     <script src="img2vid-utils.js"></script>
     <script src="win-img2vid.js"></script>
+    <script src="pdf-processor-utils.js"></script>
+    <script src="win-pdf-tools.js"></script>
     <script src="app-hub-pages.js"></script>
     <script src="messenger-send-patch.js"></script>
     <script src="selection-toolbar-layout.js"></script>

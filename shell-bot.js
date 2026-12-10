@@ -399,7 +399,7 @@
 
         /* ==================== التنقل ولوحة الأوامر ==================== */
         const navBtnMap = { projects: 'navProjects', battleArena: 'navBattleArena', sharing: 'navSharing', studyRoom: 'navStudyRoom', aiAssistant: 'navAiAssistant' };
-        const subTabBtnMap = { calcGraph: 'subBtnCalc', notes: 'subBtnNotes', workshop: 'subBtnWorkshop', img2vid: 'subBtnImg2Vid' };
+        const subTabBtnMap = { calcGraph: 'subBtnCalc', notes: 'subBtnNotes', workshop: 'subBtnWorkshop', img2vid: 'subBtnImg2Vid', pdfTools: 'subBtnPdfTools' };
         function saveNavigationState() { localStorage.setItem('smartStudentNavState', JSON.stringify({ section: activeSectionId, subTab: activeSubTabId })); }
         function restoreLastNavigation() {
             if (window.innerWidth <= 767 && typeof window.openPlatformHub === 'function' && !window.__sspUserNavigated) {

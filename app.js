@@ -1873,6 +1873,9 @@ ${sciCtx}`;
             }
 
             window.inspectSelectedPdfs = async function () {
+                if (window.PdfTools && typeof window.PdfTools.inspectSelectedPdfs === 'function') {
+                    return window.PdfTools.inspectSelectedPdfs();
+                }
                 const input = document.getElementById('pdfMergeFilesInput');
                 const files = Array.from(input && input.files ? input.files : []);
                 if (!files.length) {
@@ -1897,6 +1900,9 @@ ${sciCtx}`;
             };
 
             window.preparePdfSplitRange = function () {
+                if (window.PdfTools && typeof window.PdfTools.preparePdfSplitRange === 'function') {
+                    return window.PdfTools.preparePdfSplitRange();
+                }
                 const fileInput = document.getElementById('pdfSplitFileInput');
                 const rangeInput = document.getElementById('pdfPageRangeInput');
                 const file = fileInput && fileInput.files && fileInput.files[0];
@@ -1913,6 +1919,9 @@ ${sciCtx}`;
             };
 
             window.buildPrintableImagesPdfView = async function () {
+                if (window.PdfTools && typeof window.PdfTools.buildPrintableImagesPdfView === 'function') {
+                    return window.PdfTools.buildPrintableImagesPdfView();
+                }
                 const input = document.getElementById('pdfImagesToSheetInput');
                 const files = Array.from(input && input.files ? input.files : []).filter(f => f.type && f.type.startsWith('image/'));
                 if (!files.length) {
@@ -1946,6 +1955,9 @@ ${sciCtx}`;
             };
 
             window.sendPdfSummaryToNote = function () {
+                if (window.PdfTools && typeof window.PdfTools.sendPdfSummaryToNote === 'function') {
+                    return window.PdfTools.sendPdfSummaryToNote();
+                }
                 const editor = document.getElementById('wordRichEditor');
                 if (!editor) return;
                 const p = document.createElement('p');
@@ -1956,6 +1968,9 @@ ${sciCtx}`;
             };
 
             window.sendPdfSummaryToWorkshop = function () {
+                if (window.PdfTools && typeof window.PdfTools.sendPdfSummaryToWorkshop === 'function') {
+                    return window.PdfTools.sendPdfSummaryToWorkshop();
+                }
                 const taskInput = document.getElementById('taskInput');
                 if (taskInput && typeof addTask === 'function') {
                     taskInput.value = 'مراجعة PDF: ' + window.__lastPdfProcessorReport.split('\n')[0].slice(0, 80);

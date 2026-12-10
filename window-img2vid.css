@@ -817,6 +817,230 @@
             cursor: pointer;
         }
 
+        /* أنماط شريط التحكم السريع وزر NVIDIA AI وشرائط الإرشاد */
+        #subtab-img2vid .hub-guide-headline {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+            color: var(--i2v-text);
+            font-size: 0.9rem;
+            font-weight: 500;
+        }
+        #subtab-img2vid .hub-guide-badge {
+            background: rgba(37, 99, 235, 0.1);
+            color: var(--i2v-primary);
+            border: 1px solid rgba(37, 99, 235, 0.25);
+            padding: 3px 10px;
+            border-radius: 999px;
+            font-size: 0.82rem;
+            font-weight: 700;
+        }
+        #subtab-img2vid .i2v-panel-heading-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-bottom: 12px;
+        }
+        #subtab-img2vid .i2v-panel-heading-row h3 {
+            margin: 0;
+        }
+        #subtab-img2vid .i2v-tips-strip {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+        }
+        #subtab-img2vid .i2v-chip-hint {
+            background: var(--i2v-card);
+            border: 1px solid var(--i2v-border);
+            color: var(--i2v-muted);
+            font-size: 0.78rem;
+            font-weight: 600;
+            padding: 3px 8px;
+            border-radius: 6px;
+            cursor: default;
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+        }
+        #subtab-img2vid .i2v-quick-toolbar {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+            background: var(--i2v-card);
+            border: 1px solid var(--i2v-border);
+            border-radius: 12px;
+            padding: 8px 12px;
+            margin-bottom: 12px;
+        }
+        #subtab-img2vid .i2v-quick-actions-group {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+        #subtab-img2vid .i2v-quick-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            min-height: 34px;
+            padding: 5px 11px;
+            background: var(--i2v-bg);
+            border: 1px solid var(--i2v-border);
+            border-radius: 8px;
+            color: var(--i2v-text);
+            font-size: 0.8rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+        #subtab-img2vid .i2v-quick-btn:hover {
+            border-color: var(--i2v-primary);
+            background: rgba(37, 99, 235, 0.08);
+            color: var(--i2v-primary);
+        }
+        #subtab-img2vid .i2v-preset-durations {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            flex-wrap: wrap;
+        }
+        #subtab-img2vid .i2v-preset-label {
+            font-size: 0.78rem;
+            color: var(--i2v-muted);
+            font-weight: 600;
+            margin-inline-end: 2px;
+        }
+        #subtab-img2vid .i2v-dur-preset-chip {
+            min-height: 28px;
+            padding: 3px 8px;
+            border-radius: 6px;
+            border: 1px solid var(--i2v-border);
+            background: var(--i2v-bg);
+            color: var(--i2v-text);
+            font-size: 0.78rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+        #subtab-img2vid .i2v-dur-preset-chip:hover {
+            border-color: var(--i2v-primary);
+            color: var(--i2v-primary);
+        }
+        #subtab-img2vid .i2v-dur-preset-chip.active {
+            background: var(--i2v-primary);
+            border-color: var(--i2v-primary);
+            color: #fff;
+        }
+        #subtab-img2vid .i2v-ai-action-wrap {
+            display: flex;
+            align-items: center;
+        }
+        #subtab-img2vid .i2v-ai-assist-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            min-height: 36px;
+            padding: 6px 14px;
+            border-radius: 9px;
+            border: 1px solid #76b900;
+            background: linear-gradient(135deg, #0f2e08 0%, #1e4a12 100%);
+            color: #a3e635;
+            font-size: 0.82rem;
+            font-weight: 800;
+            cursor: pointer;
+            box-shadow: 0 2px 8px rgba(118, 185, 0, 0.2);
+            transition: all 0.18s ease;
+        }
+        #subtab-img2vid .i2v-ai-assist-btn:hover:not(:disabled) {
+            background: linear-gradient(135deg, #163e0d 0%, #255d17 100%);
+            border-color: #84cc16;
+            color: #bef264;
+            transform: translateY(-1px);
+            box-shadow: 0 4px 12px rgba(118, 185, 0, 0.35);
+        }
+        #subtab-img2vid .i2v-ai-assist-btn:disabled {
+            opacity: 0.6;
+            cursor: wait;
+            transform: none;
+        }
+        #subtab-img2vid .i2v-ai-banner {
+            background: linear-gradient(135deg, rgba(118, 185, 0, 0.08) 0%, rgba(37, 99, 235, 0.06) 100%);
+            border: 1px solid rgba(118, 185, 0, 0.35);
+            border-radius: 10px;
+            padding: 10px 12px;
+            margin-bottom: 12px;
+        }
+        #subtab-img2vid .i2v-ai-banner-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 4px;
+        }
+        #subtab-img2vid .i2v-ai-banner-title {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 0.82rem;
+            font-weight: 700;
+            color: var(--i2v-text);
+        }
+        #subtab-img2vid .i2v-ai-badge {
+            background: #76b900;
+            color: #000;
+            font-size: 0.7rem;
+            font-weight: 900;
+            padding: 2px 6px;
+            border-radius: 4px;
+            letter-spacing: 0.5px;
+        }
+        #subtab-img2vid .i2v-ai-banner-close {
+            background: transparent;
+            border: none;
+            color: var(--i2v-muted);
+            font-size: 0.9rem;
+            cursor: pointer;
+            padding: 2px 6px;
+            border-radius: 4px;
+        }
+        #subtab-img2vid .i2v-ai-banner-close:hover {
+            color: var(--i2v-danger);
+        }
+        #subtab-img2vid .i2v-ai-banner-summary {
+            margin: 0;
+            font-size: 0.82rem;
+            color: var(--i2v-text);
+            line-height: 1.5;
+        }
+        #subtab-img2vid .i2v-footer-strip {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-top: 10px;
+        }
+        #subtab-img2vid .i2v-footer-chip {
+            background: var(--i2v-card);
+            border: 1px solid var(--i2v-border);
+            color: var(--i2v-muted);
+            font-size: 0.78rem;
+            font-weight: 600;
+            padding: 3px 8px;
+            border-radius: 6px;
+        }
+        #subtab-img2vid .i2v-btn-generate-main {
+            font-weight: 800;
+        }
+        #subtab-img2vid .i2v-header-wipe-btn {
+            min-height: 36px;
+            padding: 6px 12px;
+            font-size: 0.82rem;
+        }
+
         @media (max-width: 900px) {
             #subtab-img2vid .img2vid-grid {
                 grid-template-columns: minmax(0, 1fr);

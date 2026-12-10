@@ -79,8 +79,7 @@
         label.textContent = who + ': ';
 
         const body = document.createElement('span');
-        if (isUser) body.textContent = html;
-        else body.innerHTML = html;
+        body.innerHTML = html;
 
         row.append(label, body);
 
@@ -150,14 +149,31 @@
         if (isSending) return;
         const input = document.getElementById('aiChatInput');
         const sendBtn = document.getElementById('aiSendBtn');
-        const q = String((input && input.value) || '').trim();
-        if (!q) return;
-        input.value = '';
-        bubble((window.currentUser && window.currentUser.username) || 'أنت', q, true);
+        const qText = String((input && input.value) || '').trim();
+        const hasImages = typeof aiChatAttachedImages !== 'undefined' && aiChatAttachedImages.length > 0;
+        if (!qText && !hasImages) return;
+
+        const q = qText || 'اشرح هذه الصورة';
+        const currentImages = hasImages ? aiChatAttachedImages.slice() : [];
+        if (input) input.value = '';
+        if (typeof aiChatAttachedImages !== 'undefined') {
+            aiChatAttachedImages = [];
+        }
+        if (typeof renderAiChatPreviews === 'function') {
+            renderAiChatPreviews();
+        }
+
+        let userBubbleHtml = toSafeHtml(qText || 'اشرح هذه الصورة');
+        if (currentImages.length) {
+            userBubbleHtml += `<div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:6px;">` +
+                currentImages.map(img => `<img src="${img.url || ('data:' + (img.mime || 'image/jpeg') + ';base64,' + img.data)}" style="max-height:100px; max-width:120px; border-radius:6px; border:1px solid var(--border);">`).join('') +
+                `</div>`;
+        }
+        bubble((window.currentUser && window.currentUser.username) || 'أنت', userBubbleHtml, true);
 
         // Learn explicit memory facts if user says "تذكر أن..." or "احفظ أن..."
-        if (typeof extractAndLearnFactFromUserText === 'function') {
-            const learned = extractAndLearnFactFromUserText(q);
+        if (!hasImages && typeof extractAndLearnFactFromUserText === 'function') {
+            const learned = extractAndLearnFactFromUserText(qText);
             if (learned) {
                 bubble('المساعد', toSafeHtml(`🧠 تم حفظ المعلومة في ذاكرتك الدائمة: **${learned}**`), false, learned);
                 return;
@@ -171,17 +187,27 @@
 
         isSending = true;
         lastFailedQuery = q;
-        if (sendBtn) { sendBtn.disabled = true; sendBtn.textContent = '⏳...'; }
+        if (sendBtn) {
+            sendBtn.disabled = true;
+            sendBtn.innerHTML = '<span>⏳...</span>';
+        }
         const thinking = bubble('المساعد', '<em>⏳ جاري التفكير وإعداد الشرح...</em>', false);
         const ctx = getStudentContext();
         const sys = ctx ? (SYSTEM + '\n\n' + ctx) : SYSTEM;
 
         try {
-            const reply = await window.Platform.askAi(q, {
+            const aiOptions = {
                 taskProfile: 'teacher_assistant',
                 systemInstruction: sys,
                 history: history.slice(-10)
-            });
+            };
+            if (currentImages.length) {
+                aiOptions.images = currentImages.map(img => ({
+                    mime: img.mime || img.mimeType || 'image/jpeg',
+                    data: img.data || img.base64
+                }));
+            }
+            const reply = await window.Platform.askAi(q, aiOptions);
             if (thinking) thinking.remove();
             const cleanReply = String(reply || '').trim() || 'لم يصل رد.';
             history.push({ role: 'user', text: q });
@@ -197,7 +223,12 @@
             bubble('المساعد', errMsg, false, '', lastFailedQuery);
         } finally {
             isSending = false;
-            if (sendBtn) { sendBtn.disabled = false; sendBtn.textContent = 'اسأل AI ✨'; }
+            if (sendBtn) {
+                sendBtn.disabled = false;
+                sendBtn.innerHTML = '<span>إرسال</span><svg class="ds-svg-icon" viewBox="0 0 24 24" style="width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2.5;"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>';
+                sendBtn.setAttribute('title', 'إرسال');
+                sendBtn.setAttribute('aria-label', 'إرسال');
+            }
         }
     };
 

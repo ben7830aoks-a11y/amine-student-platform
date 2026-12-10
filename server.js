@@ -656,6 +656,140 @@ ${teacherId ? '- معرّف الأستاذ المصحح: ' + teacherId : ''}
   }
 });
 
+// AI Video Project Enhancement endpoint powered by NVIDIA NIM (Nemotron)
+app.post('/api/ai-video-assist', async (req, res) => {
+  const { generateHeuristicVideoAssistance, normalizeVideoAssistResult } = require('./img2vid-utils.js');
+  const { extractAiJsonObject } = require('./exams-utils.js');
+
+  const currentTitle = String((req.body && req.body.title) || '').slice(0, 150).trim();
+  const userPrompt = String((req.body && req.body.userPrompt) || '').slice(0, 500).trim();
+  const rawSlides = Array.isArray(req.body && req.body.slides) ? req.body.slides.slice(0, 30) : [];
+  const currentMotion = String((req.body && req.body.currentMotion) || 'zoomIn').trim();
+  const currentTransition = String((req.body && req.body.currentTransition) || 'crossfade').trim();
+  const currentRatio = String((req.body && req.body.currentRatio) || '16:9').trim();
+  const currentDuration = parseFloat(req.body && req.body.currentDuration) || 2.5;
+
+  const slidesMeta = rawSlides.map((s, idx) => ({
+    index: idx + 1,
+    name: String((s && s.name) || `شريحة ${idx + 1}`).slice(0, 80),
+    currentCaption: String((s && s.caption) || '').slice(0, 100)
+  }));
+
+  const fallbackResult = generateHeuristicVideoAssistance({
+    title: currentTitle,
+    userPrompt,
+    slides: slidesMeta,
+    currentMotion,
+    currentTransition,
+    currentDuration
+  });
+
+  const nvidiaKey = getNvidiaApiKey(req);
+  const ai = getAiClient();
+
+  if (!nvidiaKey && !ai) {
+    return res.json({
+      ok: true,
+      provider: 'heuristic-local',
+      model: 'local-smart-rule',
+      notice: 'يعمل بالنظام الذكي المحلي (لم يتم ضبط مفتاح خارجي)',
+      ...fallbackResult
+    });
+  }
+
+  const promptText = `أنت مخرج ومحرر وسائط تعليمية أكاديمية ذكي لمنصة "طلاب الأمين"، وتعمل بمحرك NVIDIA NIM (Nemotron).
+مهمتك تحسين إخراج وتنسيق مشروع الفيديو التقديمي القائم على الصور المعطاة:
+بيانات المشروع:
+- عنوان المشروع الحالي: ${currentTitle || 'مشروع غير معنون'}
+${userPrompt ? `- توجيه وتفضيلات الطالب: ${userPrompt}` : ''}
+- الحركة الحالية: ${currentMotion}
+- نمط الانتقال: ${currentTransition}
+- نسبة العرض: ${currentRatio}
+- المدة الحالية للشريحة: ${currentDuration} ثانية
+- عدد الشرائح: ${slidesMeta.length}
+- أسماء الشرائح وتعليقاتها:
+${slidesMeta.map(s => `  ${s.index}. [${s.name}]: ${s.currentCaption || 'بدون تعليق'}`).join('\n')}
+
+المطلوب:
+1. صياغة عنوان أكاديمي جذاب وموجز للمشروع (title).
+2. نص شريحة افتتاحية موجز (introTitle) لا يتجاوز 50 حرفاً.
+3. اقتراح تعليق دقيق وموجز (slideCaptions) لكل شريحة من الشرائح المعطاة بحيث يكون مناسباً لمحتواها وتسلسل العرض (لا يتجاوز 60 حرفاً لكل شريحة بالعربية الفصحى).
+4. اقتراح أفضل حركة مناسبة (recommendedMotion) من بين: ["zoomIn", "zoomOut", "kenBurns", "panRight", "panLeft", "none"].
+5. اقتراح أفضل نمط انتقال (recommendedTransition) من بين: ["crossfade", "slideLeft", "slideUp", "zoomThrough", "fadeBlack", "none"].
+6. اقتراح مدة مناسبة لكل شريحة بالثواني (recommendedDuration) بين 2.0 و 4.0 ثوانٍ.
+7. تقديم ملخص سريع لما تم تحسينه في جملة واحدة (summary).
+
+أجب بكائن JSON صالح خالص فقط بالصيغة التالية دون أي نص إضافي:
+{
+  "title": "عنوان المشروع المحسن",
+  "introTitle": "عنوان شريحة المقدمة",
+  "recommendedMotion": "kenBurns",
+  "recommendedTransition": "crossfade",
+  "recommendedDuration": 2.5,
+  "slideCaptions": [
+    "تعليق الشريحة 1",
+    "تعليق الشريحة 2"
+  ],
+  "summary": "تم تحسين العناوين وتنسيق الانتقالات والحركات لتناسب العرض الأكاديمي."
+}`;
+
+  // 1. Primary Engine: NVIDIA Nemotron
+  if (nvidiaKey) {
+    try {
+      const nResult = await callNvidiaNemotron({
+        prompt: promptText,
+        systemPrompt: 'أنت مخرج وسائط أكاديمية ذكي. أجب دائماً بصيغة JSON خالصة وصحيحة فقط وفق المعطيات.',
+        taskProfile: 'teacher_assistant',
+        apiKey: nvidiaKey
+      });
+      const parsed = extractAiJsonObject(nResult.text);
+      if (parsed && typeof parsed === 'object') {
+        const normalized = normalizeVideoAssistResult(parsed, fallbackResult, slidesMeta.length);
+        return res.json({
+          ok: true,
+          provider: 'nvidia-nemotron',
+          model: nResult.model || NVIDIA_MODEL_ID,
+          ...normalized
+        });
+      }
+    } catch (nvidiaErr) {
+      console.warn('[ai-video-assist: nvidia-fallback]', nvidiaErr && nvidiaErr.message ? nvidiaErr.message : nvidiaErr);
+    }
+  }
+
+  // 2. Secondary Engine: Gemini Fallback
+  if (ai) {
+    try {
+      const response = await ai.models.generateContent({
+        model: process.env.AI_MODEL || 'gemini-4-hydrogen',
+        contents: [{ role: 'user', parts: [{ text: promptText }] }],
+        config: { responseMimeType: 'application/json' }
+      });
+      const parsed = extractAiJsonObject(response.text);
+      if (parsed && typeof parsed === 'object') {
+        const normalized = normalizeVideoAssistResult(parsed, fallbackResult, slidesMeta.length);
+        return res.json({
+          ok: true,
+          provider: 'gemini-fallback',
+          model: process.env.AI_MODEL || 'gemini-4-hydrogen',
+          ...normalized
+        });
+      }
+    } catch (geminiErr) {
+      console.warn('[ai-video-assist: gemini-fallback]', geminiErr && geminiErr.message ? geminiErr.message : geminiErr);
+    }
+  }
+
+  // 3. Fallback to smart heuristic if external providers failed
+  return res.json({
+    ok: true,
+    provider: 'smart-heuristic-fallback',
+    model: 'heuristic-engine',
+    notice: 'تم تطبيق التنسيق الذكي المحلي',
+    ...fallbackResult
+  });
+});
+
 /* ---------- Bounded in-memory voice notes store ---------- */
 const ALLOWED_AUDIO_MIMES = new Set([
   'audio/webm',

@@ -398,16 +398,94 @@ function buildLocalKnowledgeReply(prompt, scientificContext = "") {
     return lines.join("<br><br>");
 }
 
+let aiChatAttachedImages = []; // Array of { mime, data, url, name }
+
+function handleAiChatImagesSelected(event) {
+    const files = event && event.target && event.target.files ? Array.from(event.target.files) : [];
+    if (!files.length) return;
+
+    files.forEach(file => {
+        if (!file.type || !file.type.startsWith("image/")) return;
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            const dataUrl = e.target && e.target.result ? String(e.target.result) : "";
+            const match = dataUrl.match(/^data:([^;]+);base64,(.+)$/);
+            if (match) {
+                aiChatAttachedImages.push({
+                    mime: match[1],
+                    data: match[2],
+                    url: dataUrl,
+                    name: file.name
+                });
+                renderAiChatPreviews();
+            }
+        };
+        reader.readAsDataURL(file);
+    });
+
+    if (event.target) event.target.value = "";
+}
+
+function removeAiChatImage(index) {
+    if (index >= 0 && index < aiChatAttachedImages.length) {
+        aiChatAttachedImages.splice(index, 1);
+        renderAiChatPreviews();
+    }
+}
+
+function renderAiChatPreviews() {
+    const container = document.getElementById("aiChatPreviewsContainer");
+    if (!container) return;
+    if (!aiChatAttachedImages.length) {
+        container.classList.add("hidden");
+        container.innerHTML = "";
+        return;
+    }
+    container.classList.remove("hidden");
+    container.innerHTML = aiChatAttachedImages.map((img, idx) => `
+        <div style="position:relative; display:inline-block; width:64px; height:64px; border-radius:6px; overflow:hidden; border:1px solid var(--border); background:#fff;">
+            <img src="${img.url}" alt="${escapeHtml(img.name)}" style="width:100%; height:100%; object-fit:cover;">
+            <button type="button" onclick="removeAiChatImage(${idx})" style="position:absolute; top:2px; right:2px; background:rgba(239,68,68,0.9); color:#fff; border:none; width:20px; height:20px; border-radius:50%; font-size:10px; cursor:pointer; display:flex; align-items:center; justify-content:center;" title="إزالة الصورة">✕</button>
+        </div>
+    `).join("");
+}
+
+function sendConvertedTextToAiInput() {
+    const outArea = document.getElementById("aiConvertedMachineText");
+    const input = document.getElementById("aiChatInput");
+    const text = outArea ? outArea.value.trim() : "";
+    if (!text) {
+        showToast("لا يوجد نص محوّل لإرساله إلى سؤال AI");
+        return;
+    }
+    if (input) {
+        input.value = text;
+        input.focus();
+        showToast("تم إرسال النص إلى سؤال AI ✨");
+    }
+}
+
 async function sendAiMessage() {
     const input = document.getElementById("aiChatInput");
     if (!input) return;
     const text = input.value.trim();
-    if (!text) return;
+    const hasImages = aiChatAttachedImages.length > 0;
+    if (!text && !hasImages) return;
 
+    const currentImages = aiChatAttachedImages.slice();
     input.value = "";
-    appendAiMessage("user", text);
+    aiChatAttachedImages = [];
+    renderAiChatPreviews();
 
-    const learnedFact = extractAndLearnFactFromUserText(text);
+    let userBubbleHtml = escapeHtml(text || "اشرح هذه الصورة");
+    if (currentImages.length) {
+        userBubbleHtml += `<div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:6px;">` +
+            currentImages.map(img => `<img src="${img.url}" style="max-height:100px; max-width:120px; border-radius:6px; border:1px solid var(--border);">`).join("") +
+            `</div>`;
+    }
+    appendAiMessage("user", userBubbleHtml);
+
+    const learnedFact = !hasImages ? extractAndLearnFactFromUserText(text) : null;
     if (learnedFact) {
         aiConversationHistory.push({ role: "user", content: text });
         aiConversationHistory.push({ role: "assistant", content: `تم حفظ: ${learnedFact}` });
@@ -417,18 +495,39 @@ async function sendAiMessage() {
         return;
     }
 
-    const thinkingEl = appendAiMessage("ai", '<span style="color:#64748b;">⏳ جاري التحليل والبحث في المصادر العلمية...</span>');
+    const thinkingEl = appendAiMessage("ai", '<span style="color:#64748b;">⏳ جاري التحليل والبحث في المصادر والمعلومات...</span>');
 
-    let scientificContext = "";
-    if (typeof window.buildScientificAiContext === "function") {
-        try {
-            scientificContext = await window.buildScientificAiContext(text);
-        } catch (_) {
-            scientificContext = "";
+    let replyHtml = "";
+    try {
+        const payload = {
+            prompt: text || "اشرح هذه الصورة",
+            taskProfile: "teacher_assistant",
+            images: currentImages.map(img => ({ mime: img.mime, data: img.data })),
+            history: aiConversationHistory.slice(-8)
+        };
+        const res = await fetch("/api/ai-proxy", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload)
+        });
+        const data = await res.json().catch(() => null);
+        if (data && data.ok && data.text) {
+            const safeText = String(data.text).trim();
+            replyHtml = window.Platform && window.Platform.markdownToSafeHtml 
+                ? window.Platform.markdownToSafeHtml(safeText) 
+                : escapeHtml(safeText).replace(/\n/g, "<br>");
+        } else {
+            throw new Error(data && data.error ? data.error : "تعذر استلام رد من الخادم");
         }
+    } catch (err) {
+        console.warn("[ai-chat-proxy]", err);
+        let scientificContext = "";
+        if (typeof window.buildScientificAiContext === "function") {
+            try { scientificContext = await window.buildScientificAiContext(text || "سؤال"); } catch (_) {}
+        }
+        replyHtml = buildLocalKnowledgeReply(text || "سؤال مع مرفقات", scientificContext);
     }
 
-    const replyHtml = buildLocalKnowledgeReply(text, scientificContext);
     const plainForNote = replyHtml.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
 
     if (thinkingEl) {
@@ -437,12 +536,12 @@ async function sendAiMessage() {
 
     appendAiMessage("ai", replyHtml, {
         plainTextForNote: plainForNote,
-        noteTitle: "رد AI: " + text.slice(0, 35)
+        noteTitle: "رد AI: " + (text || "تحليل صور").slice(0, 35)
     });
 
-    aiConversationHistory.push({ role: "user", content: text });
+    aiConversationHistory.push({ role: "user", content: text || "[صورة مرفقة]" });
     aiConversationHistory.push({ role: "assistant", content: plainForNote });
-    aiMemoryBank.push({ q: text, a: plainForNote, time: Date.now() });
+    aiMemoryBank.push({ q: text || "[صورة مرفقة]", a: plainForNote, time: Date.now() });
     saveAiMemory();
 }
 

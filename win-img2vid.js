@@ -1453,6 +1453,191 @@
         }
         syncAudioFileUi();
 
+        const reverseOrderBtn = document.getElementById('i2vReverseOrderBtn');
+        function reverseSlidesOrder() {
+          if (isRunning) stopActiveProcess();
+          if (slides.length < 2) {
+            const msg = 'أضف صورتين على الأقل لتتمكن من عكس الترتيب.';
+            setStatus(msg);
+            if (typeof window.showToast === 'function') window.showToast(msg, true);
+            return;
+          }
+          slides.reverse();
+          selectedPreviewIndex = 0;
+          renderSlides();
+          renderPreviewStill();
+          const msg = 'تم عكس ترتيب الشرائح بنجاح 🔄';
+          setStatus(msg);
+          if (typeof window.showToast === 'function') window.showToast(msg);
+        }
+        if (reverseOrderBtn) {
+          reverseOrderBtn.addEventListener('click', reverseSlidesOrder);
+        }
+
+        function applyPresetDuration(sec) {
+          const targetSec = Math.max(1, Math.min(20, parseFloat(sec) || 2.5));
+          if (durationInput) durationInput.value = targetSec;
+          slides.forEach((s) => {
+            s.duration = targetSec;
+          });
+          document.querySelectorAll('.i2v-dur-preset-chip').forEach((btn) => {
+            const btnSec = parseFloat(btn.dataset.sec);
+            btn.classList.toggle('active', Math.abs(btnSec - targetSec) < 0.1);
+          });
+          renderSlides();
+          renderPreviewStill();
+          updateSummaryBadges();
+          const msg = `تم تطبيق مدة ${targetSec} ثانية على جميع الشرائح ⏱️`;
+          setStatus(msg);
+          if (typeof window.showToast === 'function') window.showToast(msg);
+        }
+
+        document.querySelectorAll('.i2v-dur-preset-chip').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            applyPresetDuration(btn.dataset.sec);
+          });
+        });
+
+        // NVIDIA NIM / AI Video Assistant
+        const nvidiaAiBtn = document.getElementById('i2vNvidiaAiBtn');
+        const aiBanner = document.getElementById('i2vAiBanner');
+        const aiBannerClose = document.getElementById('i2vAiBannerClose');
+        const aiBannerSummary = document.getElementById('i2vAiBannerSummary');
+        const aiBannerHeading = document.getElementById('i2vAiBannerHeading');
+
+        async function triggerNvidiaAiAssist() {
+          if (isRunning) return;
+          if (!slides.length) {
+            const msg = 'يرجى إضافة صور أولاً ليتمكن الذكاء الاصطناعي من تحليلها وتنسيق المشروع.';
+            setStatus(msg);
+            if (typeof window.showToast === 'function') window.showToast(msg, true);
+            return;
+          }
+
+          const origBtnHtml = nvidiaAiBtn ? nvidiaAiBtn.innerHTML : '';
+          if (nvidiaAiBtn) {
+            nvidiaAiBtn.disabled = true;
+            nvidiaAiBtn.innerHTML = '<span class="i2v-ai-icon" aria-hidden="true">⏳</span><span>جاري التحسين...</span>';
+          }
+          setStatus('جاري استشارة NVIDIA NIM (Nemotron) لتحسين العناوين والحركات...');
+
+          try {
+            const payload = {
+              title: (introTitleInput && introTitleInput.value.trim()) || (captionInput && captionInput.value.trim()) || '',
+              slides: slides.map((s) => ({ name: s.name, caption: s.caption || '' })),
+              currentMotion: motionSelect ? motionSelect.value : 'zoomIn',
+              currentTransition: transitionSelect ? transitionSelect.value : 'crossfade',
+              currentRatio: ratioSelect ? ratioSelect.value : '16:9',
+              currentDuration: getGlobalSlideDurationSec()
+            };
+
+            const res = await fetch('/api/ai-video-assist', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(payload)
+            });
+
+            const data = await res.json().catch(() => null);
+            if (!data || !data.ok) {
+              throw new Error((data && data.error) || 'تعذر استلام نتيجة التحسين');
+            }
+
+            // 1. Apply title & intro
+            if (data.title) {
+              if (captionInput) captionInput.value = data.title;
+              if (introTitleInput) introTitleInput.value = data.introTitle || data.title;
+              if (introSecSelect && (!introSecSelect.value || introSecSelect.value === '0')) {
+                introSecSelect.value = '2';
+              }
+            }
+
+            // 2. Apply motion & transition
+            if (data.recommendedMotion && motionSelect) {
+              motionSelect.value = data.recommendedMotion;
+            }
+            if (data.recommendedTransition && transitionSelect) {
+              transitionSelect.value = data.recommendedTransition;
+            }
+
+            // 3. Apply recommended duration
+            if (data.recommendedDuration) {
+              if (durationInput) durationInput.value = data.recommendedDuration;
+              document.querySelectorAll('.i2v-dur-preset-chip').forEach((btn) => {
+                btn.classList.toggle('active', Math.abs(parseFloat(btn.dataset.sec) - data.recommendedDuration) < 0.2);
+              });
+            }
+
+            // 4. Apply slide captions
+            if (Array.isArray(data.slideCaptions)) {
+              slides.forEach((slide, idx) => {
+                if (data.slideCaptions[idx]) {
+                  slide.caption = data.slideCaptions[idx];
+                }
+              });
+            }
+
+            renderSlides();
+            renderPreviewStill();
+            updateSummaryBadges();
+
+            // 5. Show clean AI banner
+            if (aiBanner && aiBannerSummary) {
+              const providerLabel = data.provider === 'nvidia-nemotron'
+                ? '⚡ اقتراحات محرك NVIDIA NIM (Nemotron)'
+                : (data.provider === 'gemini-fallback' ? '✨ اقتراحات المساعد الذكي' : '💡 التنسيق الذكي للمشروع');
+              if (aiBannerHeading) aiBannerHeading.textContent = providerLabel;
+              aiBannerSummary.textContent = data.summary || 'تم تنسيق عناوين الشرائح واختيار أنسب حركات سينمائية للمشروع.';
+              aiBanner.classList.remove('hidden');
+            }
+
+            const successMsg = data.provider === 'nvidia-nemotron'
+              ? 'تم تحسين المشروع بنجاح بواسطة NVIDIA NIM 🚀'
+              : 'تم تحسين المشروع وإعداد النصوص والحركات بنجاح ✨';
+            setStatus(successMsg);
+            if (typeof window.showToast === 'function') window.showToast(successMsg);
+          } catch (err) {
+            console.warn('[nvidia-ai-assist]', err);
+            // Local heuristic fallback
+            if (window.Img2VidUtils && typeof window.Img2VidUtils.generateHeuristicVideoAssistance === 'function') {
+              const local = window.Img2VidUtils.generateHeuristicVideoAssistance({
+                title: (introTitleInput && introTitleInput.value.trim()) || (captionInput && captionInput.value.trim()) || '',
+                slides: slides.map((s) => ({ name: s.name, caption: s.caption || '' })),
+                currentDuration: getGlobalSlideDurationSec()
+              });
+              if (captionInput && local.title) captionInput.value = local.title;
+              if (introTitleInput && local.introTitle) introTitleInput.value = local.introTitle;
+              if (motionSelect && local.recommendedMotion) motionSelect.value = local.recommendedMotion;
+              if (Array.isArray(local.slideCaptions)) {
+                slides.forEach((s, idx) => { if (local.slideCaptions[idx]) s.caption = local.slideCaptions[idx]; });
+              }
+              renderSlides();
+              renderPreviewStill();
+              updateSummaryBadges();
+              const localMsg = 'تم تطبيق التنسيق الذكي السريع للشرائح والعناوين ✨';
+              setStatus(localMsg);
+              if (typeof window.showToast === 'function') window.showToast(localMsg);
+            } else {
+              const errMsg = 'تعذر الاتصال بخدمة الذكاء الاصطناعي حالياً؛ تحقق من الاتصال بالخادم.';
+              setStatus(errMsg);
+              if (typeof window.showToast === 'function') window.showToast(errMsg, true);
+            }
+          } finally {
+            if (nvidiaAiBtn) {
+              nvidiaAiBtn.disabled = false;
+              nvidiaAiBtn.innerHTML = origBtnHtml || '<span class="i2v-ai-icon">✨</span><span>تحسين بـ NVIDIA AI</span>';
+            }
+          }
+        }
+
+        if (nvidiaAiBtn) {
+          nvidiaAiBtn.addEventListener('click', triggerNvidiaAiAssist);
+        }
+        if (aiBannerClose && aiBanner) {
+          aiBannerClose.addEventListener('click', () => {
+            aiBanner.classList.add('hidden');
+          });
+        }
+
         if (previewBtn) previewBtn.addEventListener('click', startPreview);
         if (generateBtn) generateBtn.addEventListener('click', startGenerateVideo);
         if (stopBtn) stopBtn.addEventListener('click', stopActiveProcess);
@@ -1464,6 +1649,9 @@
         window.getSlides = function () { return slides.slice(); };
         window.generateVideoFromUserImages = function () { return startGenerateVideo(); };
         window.previewUserImagesSlideshow = function () { return startPreview(); };
+        window.i2vReverseSlides = reverseSlidesOrder;
+        window.i2vApplyPresetDuration = applyPresetDuration;
+        window.i2vTriggerNvidiaAiAssist = triggerNvidiaAiAssist;
 
         updateCanvasDimensions();
         updateSummaryBadges();
