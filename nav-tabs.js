@@ -15,7 +15,7 @@
         if (sectionId === 'section-exams') return '📝 الاختبارات';
         if (sectionId === 'section-aiAssistant') return '🤖 ذكاء اصطناعي';
         if (sectionId === 'section-studyRoom') return '👥 غرفة المذاكرة';
-        if (sectionId === 'section-sharing') return '🤝 مشاركة مشاريع';
+        if (sectionId === 'section-sharing') return '🤝 مشاركة المشاريع';
         const key = sectionId.replace(/^section-/, '');
         const btn = [...document.querySelectorAll('.nav-btn')]
             .find(b => b.getAttribute('onclick') && b.getAttribute('onclick').includes("'" + key + "'"));

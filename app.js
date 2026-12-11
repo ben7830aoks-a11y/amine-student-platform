@@ -83,7 +83,7 @@
 
                 const hasValidConfig = firebaseConfig && firebaseConfig.apiKey && !firebaseConfig.apiKey.startsWith('YOUR_');
                 if (!hasValidConfig || typeof firebase === 'undefined' || !firebase.database) {
-                    if (statusBadge) statusBadge.textContent = 'Firebase: أضف firebaseConfig للتفعيل السحابي';
+                    if (statusBadge) statusBadge.textContent = 'الوضع المحلي (المزامنة السحابية غير مفعّلة)';
                     renderLocalFallbackFriends();
                     return;
                 }
@@ -94,7 +94,7 @@
                     }
                     rtdb = firebase.database();
                     if (statusBadge) {
-                        statusBadge.textContent = 'Firebase: متصل';
+                        statusBadge.textContent = 'متصل بالمزامنة السحابية';
                         statusBadge.style.color = '#1d845f';
                     }
                     syncCurrentStudentToFirebase();
@@ -102,7 +102,7 @@
                 } catch (err) {
                     console.error(err);
                     if (statusBadge) {
-                        statusBadge.textContent = 'Firebase: وضع محلي';
+                        statusBadge.textContent = 'الوضع المحلي';
                         statusBadge.style.color = '#8e6703';
                     }
                     renderLocalFallbackFriends();
@@ -2108,7 +2108,8 @@ ${sciCtx}`;
                 }
                 const countBadge = document.getElementById("studyActiveCountBadge");
                 if (countBadge) {
-                    countBadge.textContent = `🟢 ${active.length || 1} طلاب نشطون الآن`;
+                    const count = active.length;
+                    countBadge.textContent = count <= 1 ? '🟢 متصل الآن' : (count === 2 ? '🟢 طالبان متصلان' : `🟢 ${count} طلاب متصلون`);
                 }
                 const membersSig = active.map((m) => `${m.uid}|${m.id}|${m.name}|${m.status}`).join("\n");
                 const listEl = document.getElementById("onlineStudentsList");

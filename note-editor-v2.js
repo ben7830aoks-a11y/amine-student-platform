@@ -98,14 +98,60 @@
         picker.style.right = 'auto';
     }
 
+    const ALL_HANDLES = (typeof window !== 'undefined' && window.NoteEditorUtils && window.NoteEditorUtils.ALL_RESIZE_HANDLES)
+        || ['tl', 'tm', 'tr', 'ml', 'mr', 'bl', 'bm', 'br'];
+    const TRASH_ICON_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path><line x1="10" y1="11" x2="10" y2="17"></line><line x1="14" y1="11" x2="14" y2="17"></line></svg>';
+    const ROTATE_ICON_SVG = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"></path><polyline points="21 3 21 9 15 9"></polyline></svg>';
+
+    function makeDeleteBtn(kind) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'note-el-del-btn note-' + kind + '-del-btn';
+        btn.contentEditable = 'false';
+        btn.dataset.noteDel = kind;
+        const label = kind === 'img' ? 'حذف الصورة' : 'حذف الجدول';
+        btn.setAttribute('aria-label', label);
+        btn.title = label;
+        btn.innerHTML = TRASH_ICON_SVG;
+        return btn;
+    }
+
+    function makeRotateBtn() {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'ni-rot';
+        btn.contentEditable = 'false';
+        btn.setAttribute('aria-label', 'تدوير الصورة');
+        btn.title = 'اسحب لتدوير الصورة (نقر مزدوج لإعادة الضبط)';
+        btn.innerHTML = ROTATE_ICON_SVG;
+        return btn;
+    }
+
+    function ensureHandlesOnBox(box, isImage) {
+        if (!box) return;
+        ALL_HANDLES.forEach((c) => {
+            if (!box.querySelector('.ni-h.ni-' + c)) {
+                const h = document.createElement('span');
+                h.className = 'ni-h ni-' + c;
+                h.contentEditable = 'false';
+                h.dataset.corner = c;
+                box.appendChild(h);
+            }
+        });
+        if (isImage && !box.querySelector('.ni-rot')) {
+            box.appendChild(makeRotateBtn());
+        }
+    }
+
     function tableWrapHtml(rows, cols) {
         const head = '<tr>' + Array.from({ length: cols }, (_, c) => `<th>عمود ${c + 1}</th>`).join('') + '</tr>';
         const body = Array.from({ length: rows - 1 }, () =>
             '<tr>' + Array.from({ length: cols }, () => '<td><br></td>').join('') + '</tr>').join('');
         return `<div class="note-table-wrap" data-w="100" style="width:100%;max-width:100%;box-sizing:border-box">`
             + `<span class="nt-grip" contenteditable="false" title="اسحب لنقل الجدول">⠿ نقل</span>`
+            + `<button type="button" class="note-el-del-btn note-table-del-btn" contenteditable="false" data-note-del="table" aria-label="حذف الجدول" title="حذف الجدول">${TRASH_ICON_SVG}</button>`
             + `<table class="note-table" style="--tbl-line:#000000;width:100%;max-width:100%;table-layout:fixed"><thead>${head}</thead><tbody>${body}</tbody></table>`
-            + ['tl', 'tr', 'bl', 'br'].map(c => `<span class="ni-h ni-${c}" contenteditable="false" data-corner="${c}"></span>`).join('')
+            + ALL_HANDLES.map(c => `<span class="ni-h ni-${c}" contenteditable="false" data-corner="${c}"></span>`).join('')
             + `</div>`;
     }
 
@@ -207,12 +253,8 @@
             markMissing();
         }
         fig.appendChild(img);
-        ['tl', 'tr', 'bl', 'br'].forEach((c) => {
-            const h = document.createElement('span');
-            h.className = 'ni-h ni-' + c;
-            h.dataset.corner = c;
-            fig.appendChild(h);
-        });
+        fig.appendChild(makeDeleteBtn('img'));
+        ensureHandlesOnBox(fig, true);
         return fig;
     }
 
@@ -333,30 +375,123 @@
         wrap.querySelector('button').addEventListener('click', () => applyTableLineColor(input.value, true));
     }
 
-    // ---------- resize from a corner (images and tables) ----------
+    // ---------- selection, resize (8 handles), and rotation ----------
+    const BLOCK_SELECTOR = '.note-img, .note-inserted-image-block, .note-table-wrap';
+    const IMG_BLOCK_SELECTOR = '.note-img, .note-inserted-image-block';
+
+    function clearNoteSelection() {
+        const e0 = ed();
+        if (!e0) return;
+        e0.querySelectorAll('.is-selected, .is-image-selected').forEach((el) => {
+            el.classList.remove('is-selected', 'is-image-selected');
+        });
+    }
+    window.clearNoteSelection = clearNoteSelection;
+
+    function selectNoteBlock(box) {
+        const e0 = ed();
+        if (!e0 || !box || !e0.contains(box)) return;
+        e0.querySelectorAll('.is-selected, .is-image-selected').forEach((el) => {
+            if (el !== box) el.classList.remove('is-selected', 'is-image-selected');
+        });
+        box.classList.add('is-selected');
+        if (box.matches(IMG_BLOCK_SELECTOR)) {
+            box.classList.add('is-image-selected');
+        }
+    }
+
+    function getGeometryUtils() {
+        if (typeof window !== 'undefined' && window.NoteEditorUtils) return window.NoteEditorUtils;
+        return {
+            getHandleMode(h) {
+                const k = String(h || '').toLowerCase();
+                if (k === 'ml' || k === 'mr') return 'width';
+                if (k === 'tm' || k === 'bm') return 'height';
+                return 'corner';
+            },
+            computeTableMinPct(cols, edW, maxPct) {
+                return Math.min(maxPct, Math.max(22, ((cols * 34) / Math.max(120, edW)) * 100));
+            },
+            computeBoxResize(p) {
+                const mode = this.getHandleMode(p.handle);
+                const clamp = (lo, hi, v) => Math.min(hi, Math.max(lo, v));
+                if (mode === 'height') {
+                    const signY = p.handle === 'bm' ? 1 : -1;
+                    return { mode, heightPx: Math.round(clamp(p.minH, p.maxH, p.startH + signY * p.dy)) };
+                }
+                if (mode === 'width') {
+                    const signX = p.handle === 'mr' ? 1 : -1;
+                    return { mode, widthPct: Math.round(clamp(p.minPct, p.maxPct, ((p.startW + signX * p.dx) / p.editorW) * 100) * 10) / 10 };
+                }
+                const signX = (p.handle === 'tr' || p.handle === 'br') ? 1 : -1;
+                const signY = (p.handle === 'bl' || p.handle === 'br') ? 1 : -1;
+                const dw = Math.abs(p.dx) >= Math.abs(p.dy) ? signX * p.dx : signY * p.dy * (p.aspectRatio || 1);
+                return { mode: 'corner', widthPct: Math.round(clamp(p.minPct, p.maxPct, ((p.startW + dw) / p.editorW) * 100) * 10) / 10, heightPx: null };
+            },
+            computeRotationAngleDeg(center, pointer, thresh = 4) {
+                let deg = (Math.atan2(pointer.y - center.y, pointer.x - center.x) * 180) / Math.PI + 90;
+                while (deg > 180) deg -= 360;
+                while (deg < -180) deg += 360;
+                for (const t of [0, 90, -90, 180, -180, 45, -45, 135, -135]) {
+                    if (Math.abs(deg - t) <= (t % 90 === 0 ? thresh : Math.max(0, thresh - 1))) {
+                        deg = t === -180 ? 180 : t;
+                        break;
+                    }
+                }
+                return Math.round(deg);
+            }
+        };
+    }
+
     let resizing = null;
+    let rotating = null;
+
     function beginResize(e, box, corner) {
         const edEl = ed();
+        const utils = getGeometryUtils();
         const edW = (edEl && (edEl.clientWidth || edEl.getBoundingClientRect().width)) || 300;
         const isFree = box.classList.contains('is-free');
         const leftPct = isFree ? Math.max(0, parseFloat(box.style.left) || 0) : 0;
         const maxPct = isFree ? Math.max(20, 100 - leftPct) : 100;
-        const cols = box.classList.contains('note-table-wrap')
+        const isTable = box.classList.contains('note-table-wrap');
+        const cols = isTable
             ? Math.max(1, box.querySelectorAll('tr:first-child th, tr:first-child td').length || 1)
             : 1;
-        const minPct = box.classList.contains('note-table-wrap')
-            ? Math.min(maxPct, Math.max(20, (cols * 26 / edW) * 100))
+        const minPct = isTable
+            ? utils.computeTableMinPct(cols, edW, maxPct)
             : 15;
+        const innerTarget = isTable ? box.querySelector('table') : box.querySelector('img');
+        const targetRect = (innerTarget || box).getBoundingClientRect();
+        const rect = box.getBoundingClientRect();
         resizing = {
             box,
-            corner,
+            isTable,
+            innerTarget,
+            corner: String(corner || 'br').toLowerCase(),
             startX: e.clientX,
-            startW: box.getBoundingClientRect().width,
+            startY: e.clientY,
+            startW: rect.width,
+            startH: targetRect.height || rect.height || 120,
+            aspectRatio: (targetRect.height > 0 ? targetRect.width / targetRect.height : 1),
             edW,
             minPct,
-            maxPct
+            maxPct,
+            minH: isTable ? 64 : 44,
+            maxH: 900
         };
         e.preventDefault();
+        e.stopPropagation();
+    }
+
+    function beginRotate(e, box) {
+        const r = box.getBoundingClientRect();
+        rotating = {
+            box,
+            centerX: r.left + r.width / 2,
+            centerY: r.top + r.height / 2
+        };
+        e.preventDefault();
+        e.stopPropagation();
     }
 
     // ---------- moving: ghost follows the pointer, drop between blocks ----------
@@ -468,34 +603,286 @@
         if (el && ed() && ed().contains(el)) toFlow(el);
     });
 
+    // ---------- delete controls + Undo for images and tables ----------
+    let deleteUndoTimer = null;
+    let lastDeletedSnapshot = null;
+
+    function showDeleteUndoBar(kindLabel) {
+        const shell = document.querySelector('#subtab-notes .word-workspace-shell');
+        if (!shell) return;
+        let bar = document.getElementById('noteDeleteUndoBar');
+        if (!bar) {
+            bar = document.createElement('div');
+            bar.id = 'noteDeleteUndoBar';
+            bar.className = 'note-undo-bar hidden';
+            bar.setAttribute('role', 'status');
+            bar.setAttribute('aria-live', 'polite');
+            shell.appendChild(bar);
+        }
+        bar.innerHTML = '';
+        const msg = document.createElement('span');
+        msg.textContent = `تم حذف ${kindLabel}`;
+        const undoBtn = document.createElement('button');
+        undoBtn.type = 'button';
+        undoBtn.className = 'note-undo-btn';
+        undoBtn.textContent = '↩️ تراجع';
+        undoBtn.onclick = () => {
+            const e0 = ed();
+            if (e0 && lastDeletedSnapshot !== null) {
+                e0.innerHTML = lastDeletedSnapshot;
+                decorateNoteEditorBlocks();
+                syncNote();
+                if (typeof showToast === 'function') showToast(`تمت استعادة ${kindLabel} ↩️`);
+            }
+            lastDeletedSnapshot = null;
+            clearTimeout(deleteUndoTimer);
+            bar.classList.add('hidden');
+        };
+        const closeBtn = document.createElement('button');
+        closeBtn.type = 'button';
+        closeBtn.setAttribute('aria-label', 'إغلاق');
+        closeBtn.textContent = '✕';
+        closeBtn.style.cssText = 'background:transparent;border:none;color:#94a3b8;cursor:pointer;font-size:13px;padding:0 2px;';
+        closeBtn.onclick = () => bar.classList.add('hidden');
+        bar.append(msg, undoBtn, closeBtn);
+        bar.classList.remove('hidden');
+        clearTimeout(deleteUndoTimer);
+        deleteUndoTimer = setTimeout(() => {
+            bar.classList.add('hidden');
+        }, 6500);
+    }
+
+    function deleteNoteBlock(boxEl, kind) {
+        const e0 = ed();
+        if (!e0 || !boxEl || !e0.contains(boxEl)) return;
+        clearNoteSelection();
+        lastDeletedSnapshot = e0.innerHTML;
+        const oldParent = boxEl.parentElement;
+        boxEl.remove();
+        if (oldParent && isRow(oldParent)) tidyRow(oldParent);
+        syncNote();
+        showDeleteUndoBar(kind === 'img' ? 'الصورة' : 'الجدول');
+    }
+
+    function decorateNoteEditorBlocks() {
+        const e0 = ed();
+        if (!e0) return;
+
+        // Ensure standalone tables get wrapped with grip + trash button + 8 handles
+        Array.from(e0.querySelectorAll('table')).forEach((tbl) => {
+            if (tbl.closest('.note-table-wrap')) return;
+            const wrap = document.createElement('div');
+            wrap.className = 'note-table-wrap';
+            wrap.dataset.w = '100';
+            wrap.style.cssText = 'width:100%;max-width:100%;box-sizing:border-box';
+            const grip = document.createElement('span');
+            grip.className = 'nt-grip';
+            grip.contentEditable = 'false';
+            grip.title = 'اسحب لنقل الجدول';
+            grip.textContent = '⠿ نقل';
+            tbl.classList.add('note-table');
+            tbl.before(wrap);
+            wrap.append(grip, makeDeleteBtn('table'), tbl);
+            ensureHandlesOnBox(wrap, false);
+        });
+
+        e0.querySelectorAll('.note-table-wrap').forEach((wrap) => {
+            let del = wrap.querySelector('.note-table-del-btn');
+            if (!del) {
+                const grip = wrap.querySelector('.nt-grip');
+                del = makeDeleteBtn('table');
+                if (grip) grip.after(del);
+                else wrap.prepend(del);
+            } else if (!del.querySelector('svg')) {
+                del.innerHTML = TRASH_ICON_SVG;
+                del.setAttribute('aria-label', 'حذف الجدول');
+                del.title = 'حذف الجدول';
+            }
+            ensureHandlesOnBox(wrap, false);
+        });
+
+        // Ensure images (.note-img, .note-inserted-image-block, or standalone img) have trash button, 8 handles, and rotation handle
+        Array.from(e0.querySelectorAll('img')).forEach((img) => {
+            if (img.closest(IMG_BLOCK_SELECTOR)) return;
+            const fig = document.createElement('figure');
+            fig.className = 'note-img';
+            fig.contentEditable = 'false';
+            fig.dataset.w = '50';
+            fig.style.width = '50%';
+            img.before(fig);
+            fig.appendChild(img);
+        });
+
+        e0.querySelectorAll(IMG_BLOCK_SELECTOR).forEach((fig) => {
+            let del = fig.querySelector('.note-img-del-btn');
+            if (!del) {
+                fig.appendChild(makeDeleteBtn('img'));
+            } else if (!del.querySelector('svg')) {
+                del.innerHTML = TRASH_ICON_SVG;
+                del.setAttribute('aria-label', 'حذف الصورة');
+                del.title = 'حذف الصورة';
+            }
+            ensureHandlesOnBox(fig, true);
+        });
+    }
+    window.decorateNoteEditorBlocks = decorateNoteEditorBlocks;
+
     // ---------- events (delegated, so saved notes keep working after a reload) ----------
     document.addEventListener('pointerdown', (e) => {
         const e0 = ed();
-        if (!e0 || !e0.contains(e.target)) return;
-        const handle = e.target.closest && e.target.closest('.ni-h');
-        if (handle) {
-            const box = handle.closest('.note-img, .note-table-wrap');
-            if (box) beginResize(e, box, handle.dataset.corner);
+        if (!e0) return;
+
+        if (!e0.contains(e.target)) {
+            if (!(e.target.closest && e.target.closest('#noteDeleteUndoBar'))) {
+                clearNoteSelection();
+            }
             return;
         }
+
+        const delBtn = e.target.closest && e.target.closest('.note-el-del-btn');
+        if (delBtn) {
+            e.preventDefault();
+            e.stopPropagation();
+            return;
+        }
+
+        const rotHandle = e.target.closest && e.target.closest('.ni-rot');
+        if (rotHandle) {
+            const box = rotHandle.closest(IMG_BLOCK_SELECTOR);
+            if (box) {
+                selectNoteBlock(box);
+                beginRotate(e, box);
+            }
+            return;
+        }
+
+        const handle = e.target.closest && e.target.closest('.ni-h');
+        if (handle) {
+            const box = handle.closest(BLOCK_SELECTOR);
+            if (box) {
+                selectNoteBlock(box);
+                beginResize(e, box, handle.dataset.corner);
+            }
+            return;
+        }
+
         const grip = e.target.closest && e.target.closest('.nt-grip');
-        if (grip) { startDrag(e, grip.closest('.note-table-wrap')); return; }
-        const fig = e.target.closest && e.target.closest('.note-img');
+        if (grip) {
+            const tableWrap = grip.closest('.note-table-wrap');
+            if (tableWrap) {
+                selectNoteBlock(tableWrap);
+                startDrag(e, tableWrap);
+            }
+            return;
+        }
+
+        const fig = e.target.closest && e.target.closest(IMG_BLOCK_SELECTOR);
         if (fig) {
-            pressEl = fig; pressX = e.clientX; pressY = e.clientY;
+            selectNoteBlock(fig);
+            pressEl = fig;
+            pressX = e.clientX;
+            pressY = e.clientY;
             clearTimeout(pressTimer);
             pressTimer = setTimeout(() => { if (pressEl === fig) startDrag(e, fig); pressEl = null; }, LONG_PRESS_MS);
+            return;
         }
+
+        const tableWrap = e.target.closest && e.target.closest('.note-table-wrap');
+        if (tableWrap) {
+            selectNoteBlock(tableWrap);
+            return;
+        }
+
+        // Clicked inside editor text/whitespace outside any image or table -> deselect immediately
+        clearNoteSelection();
+    });
+
+    document.addEventListener('dblclick', (e) => {
+        const e0 = ed();
+        if (!e0 || !e0.contains(e.target)) return;
+        const rotHandle = e.target.closest && e.target.closest('.ni-rot');
+        if (rotHandle) {
+            const box = rotHandle.closest(IMG_BLOCK_SELECTOR);
+            if (box) {
+                box.dataset.rot = '0';
+                box.style.transform = '';
+                syncNote();
+            }
+            return;
+        }
+        const vHandle = e.target.closest && e.target.closest('.ni-h.ni-tm, .ni-h.ni-bm');
+        if (vHandle) {
+            const box = vHandle.closest(BLOCK_SELECTOR);
+            if (box) {
+                const target = box.querySelector(box.classList.contains('note-table-wrap') ? 'table' : 'img');
+                if (target) {
+                    target.style.height = '';
+                    target.style.objectFit = '';
+                }
+                syncNote();
+            }
+        }
+    });
+
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+            clearNoteSelection();
+        }
+    });
+
+    document.addEventListener('click', (e) => {
+        const e0 = ed();
+        if (!e0 || !e0.contains(e.target)) return;
+        const delBtn = e.target.closest && e.target.closest('.note-el-del-btn');
+        if (!delBtn) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const box = delBtn.closest(BLOCK_SELECTOR);
+        const kind = delBtn.dataset.noteDel === 'table' || (box && box.classList.contains('note-table-wrap')) ? 'table' : 'img';
+        deleteNoteBlock(box, kind);
     });
 
     document.addEventListener('pointermove', (e) => {
         if (resizing) {
-            const { box, corner, startX, startW, edW, minPct, maxPct } = resizing;
-            const sign = corner.endsWith('r') ? 1 : -1;
-            const pct = Math.max(minPct, Math.min(maxPct, ((startW + sign * (e.clientX - startX)) / edW) * 100));
-            box.style.width = pct.toFixed(1) + '%';
-            box.style.maxWidth = '100%';
-            box.dataset.w = Math.round(pct);
+            const { box, isTable, innerTarget, corner, startX, startY, startW, startH, aspectRatio, edW, minPct, maxPct, minH, maxH } = resizing;
+            const res = getGeometryUtils().computeBoxResize({
+                handle: corner,
+                dx: e.clientX - startX,
+                dy: e.clientY - startY,
+                startW,
+                startH,
+                editorW: edW,
+                minPct,
+                maxPct,
+                minH,
+                maxH,
+                aspectRatio
+            });
+            if (typeof res.widthPct === 'number') {
+                box.style.width = res.widthPct.toFixed(1) + '%';
+                box.style.maxWidth = '100%';
+                box.dataset.w = Math.round(res.widthPct);
+                if (!isTable && box.classList.contains('note-inserted-image-block') && innerTarget) {
+                    innerTarget.style.width = '100%';
+                }
+            }
+            if (res.heightPx === null && !isTable && innerTarget) {
+                innerTarget.style.height = 'auto';
+                innerTarget.style.objectFit = '';
+            } else if (typeof res.heightPx === 'number' && innerTarget) {
+                innerTarget.style.height = res.heightPx + 'px';
+                if (!isTable) innerTarget.style.objectFit = 'fill';
+            }
+            return;
+        }
+        if (rotating) {
+            const deg = getGeometryUtils().computeRotationAngleDeg(
+                { x: rotating.centerX, y: rotating.centerY },
+                { x: e.clientX, y: e.clientY },
+                4
+            );
+            rotating.box.dataset.rot = String(deg);
+            rotating.box.style.transform = deg === 0 ? '' : `rotate(${deg}deg)`;
             return;
         }
         if (drag) {
@@ -513,6 +900,7 @@
         clearTimeout(pressTimer);
         pressEl = null;
         if (resizing) { resizing = null; syncNote(); return; }
+        if (rotating) { rotating = null; syncNote(); return; }
         if (drag) finishDrag(e.clientX, e.clientY);
     });
 
@@ -520,10 +908,19 @@
         if (e.target.closest && e.target.closest('.note-img, .nt-grip')) e.preventDefault();
     });
 
-    // Remove stray handles left by older versions of the editor.
+    // Remove stray handles left by older versions of the editor and ensure selection/delete controls stay attached.
+    let decorateQueued = false;
     new MutationObserver(() => {
         document.querySelectorAll('.img-side-resize-handle').forEach(h => h.remove());
+        if (!decorateQueued) {
+            decorateQueued = true;
+            requestAnimationFrame(() => {
+                decorateQueued = false;
+                decorateNoteEditorBlocks();
+            });
+        }
     }).observe(document.body, { childList: true, subtree: true });
 
+    decorateNoteEditorBlocks();
     addTableColorControl();
 })();

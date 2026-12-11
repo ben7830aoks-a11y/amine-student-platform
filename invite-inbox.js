@@ -61,33 +61,86 @@
         return utils.countUnreadNotifications(list);
     }
 
+    function mountBellIntoHost(bell) {
+        if (!bell) return;
+        const topBarEnd = document.querySelector('#workspaceTopBar .wtb-zone-end');
+        if (topBarEnd) {
+            if (bell.parentElement !== topBarEnd) {
+                topBarEnd.insertBefore(bell, topBarEnd.firstChild);
+            }
+            bell.classList.add('inv-bell-docked');
+            return;
+        }
+        if (bell.parentElement !== document.body) {
+            document.body.appendChild(bell);
+        }
+        bell.classList.remove('inv-bell-docked');
+    }
+
+    function positionPanel() {
+        const p = $('invPanel');
+        const b = $('invBell');
+        if (!p || p.classList.contains('hidden')) return;
+        const vw = document.documentElement.clientWidth || window.innerWidth || 360;
+        const vh = document.documentElement.clientHeight || window.innerHeight || 640;
+        const margin = 10;
+        const maxW = Math.min(340, vw - margin * 2);
+        p.style.width = maxW + 'px';
+        p.style.right = 'auto';
+        p.style.bottom = 'auto';
+
+        if (!b || !b.offsetParent) {
+            p.style.top = '58px';
+            p.style.left = Math.round(Math.max(margin, (vw - maxW) / 2)) + 'px';
+            return;
+        }
+        const rect = b.getBoundingClientRect();
+        const isRtl = (document.documentElement.dir || getComputedStyle(document.body).direction) === 'rtl';
+        let left = isRtl ? rect.left : (rect.right - maxW);
+        left = Math.max(margin, Math.min(vw - maxW - margin, left));
+        const top = Math.max(margin, Math.min(vh - 160, rect.bottom + 8));
+        p.style.left = Math.round(left) + 'px';
+        p.style.top = Math.round(top) + 'px';
+    }
+
     function buildUi() {
-        if ($('invBell')) return;
-        const bell = document.createElement('button');
-        bell.id = 'invBell';
-        bell.type = 'button';
-        bell.title = 'الإشعارات والدعوات';
-        bell.setAttribute('aria-label', 'الإشعارات والدعوات');
-        bell.setAttribute('aria-expanded', 'false');
-        bell.innerHTML = '🔔<span id="invCount" class="inv-count hidden">0</span>';
-        bell.onclick = (e) => {
-            e.stopPropagation();
-            toggle(!open);
-        };
-        const panel = document.createElement('div');
-        panel.id = 'invPanel';
-        panel.className = 'inv-panel hidden';
-        panel.setAttribute('role', 'region');
-        panel.setAttribute('aria-label', 'قائمة الإشعارات');
-        panel.onclick = (e) => e.stopPropagation();
-        document.body.append(bell, panel);
+        let bell = $('invBell');
+        if (!bell) {
+            bell = document.createElement('button');
+            bell.id = 'invBell';
+            bell.type = 'button';
+            bell.title = 'الإشعارات والدعوات';
+            bell.setAttribute('aria-label', 'الإشعارات والدعوات');
+            bell.setAttribute('aria-expanded', 'false');
+            bell.innerHTML = '🔔<span id="invCount" class="inv-count hidden">0</span>';
+            bell.onclick = (e) => {
+                e.stopPropagation();
+                toggle(!open);
+            };
+        }
+        mountBellIntoHost(bell);
+
+        let panel = $('invPanel');
+        if (!panel) {
+            panel = document.createElement('div');
+            panel.id = 'invPanel';
+            panel.className = 'inv-panel hidden';
+            panel.setAttribute('role', 'region');
+            panel.setAttribute('aria-label', 'قائمة الإشعارات');
+            panel.onclick = (e) => e.stopPropagation();
+            document.body.appendChild(panel);
+        }
     }
 
     function toggle(on) {
+        buildUi();
         open = Boolean(on);
         const p = $('invPanel');
         const b = $('invBell');
-        if (p) p.classList.toggle('hidden', !open);
+        if (p) {
+            p.classList.toggle('hidden', !open);
+            if (open) positionPanel();
+        }
         if (b) b.setAttribute('aria-expanded', open ? 'true' : 'false');
     }
 
@@ -571,6 +624,14 @@
     document.addEventListener('keydown', (e) => {
         if (e.key === 'Escape' && open) toggle(false);
     });
+    window.addEventListener('resize', () => {
+        if (open) positionPanel();
+    });
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', () => buildUi());
+    } else {
+        buildUi();
+    }
 
     // Start as soon as the user is signed in
     const timer = setInterval(() => {

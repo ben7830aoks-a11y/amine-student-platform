@@ -626,15 +626,35 @@
         #subtab-img2vid .i2v-btn-purple:hover:not(:disabled) {
             background: #6d28d9;
         }
+        #subtab-img2vid .i2v-progress-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+            margin: 12px 0 4px;
+            font-size: 0.82rem;
+            font-weight: 700;
+            color: var(--i2v-text);
+        }
+        #subtab-img2vid .i2v-progress-pct {
+            font-variant-numeric: tabular-nums;
+            font-size: 0.78rem;
+            font-weight: 800;
+            color: var(--i2v-primary);
+            background: rgba(37, 99, 235, 0.1);
+            padding: 2px 8px;
+            border-radius: 999px;
+            flex-shrink: 0;
+        }
         #subtab-img2vid .progress-wrap,
         #subtab-img2vid .img2vid-progress-wrap {
             width: 100%;
-            height: 10px;
+            height: 11px;
             background: var(--i2v-card);
             border: 1px solid var(--i2v-border);
             border-radius: 999px;
             overflow: hidden;
-            margin: 12px 0 8px;
+            margin: 0 0 8px;
         }
         #subtab-img2vid .progress-bar,
         #subtab-img2vid .img2vid-progress-bar {
@@ -642,6 +662,45 @@
             width: 0%;
             background: linear-gradient(90deg, var(--i2v-primary), var(--i2v-success));
             transition: width 0.2s ease;
+        }
+        #subtab-img2vid .progress-wrap.is-processing .progress-bar {
+            background-size: 200% 100%;
+            animation: i2vProgressPulse 1.4s ease-in-out infinite;
+        }
+        #subtab-img2vid .i2v-ai-progress-box {
+            background: rgba(118, 185, 0, 0.08);
+            border: 1px solid rgba(118, 185, 0, 0.35);
+            border-radius: 10px;
+            padding: 9px 12px;
+            margin-bottom: 12px;
+        }
+        #subtab-img2vid .i2v-ai-progress-head {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+            font-size: 0.82rem;
+            font-weight: 700;
+            color: var(--i2v-text);
+            margin-bottom: 6px;
+        }
+        #subtab-img2vid .i2v-ai-progress-track {
+            width: 100%;
+            height: 8px;
+            border-radius: 999px;
+            background: rgba(15, 23, 42, 0.1);
+            overflow: hidden;
+        }
+        #subtab-img2vid .i2v-ai-progress-fill {
+            width: 0%;
+            height: 100%;
+            border-radius: 999px;
+            background: linear-gradient(90deg, #65a30d, #2563eb);
+            transition: width 0.28s ease;
+        }
+        @keyframes i2vProgressPulse {
+            0%, 100% { filter: brightness(1); }
+            50% { filter: brightness(1.16); }
         }
         #subtab-img2vid .status-text,
         #subtab-img2vid .img2vid-status {

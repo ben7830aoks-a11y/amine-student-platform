@@ -44,6 +44,9 @@ test('computeSafePosition clamps floating assistant strictly inside desktop and 
     const negative = BotToggleUtils.computeSafePosition({ left: -90, top: -20 }, { width: 1440, height: 900 }, { width: 120, height: 180 }, 8);
     assert.deepEqual(negative, { left: 8, top: 8 });
 
+    const aboveBottomNav = BotToggleUtils.computeSafePosition({ left: 12, top: 790 }, mobile, { width: 72, height: 72 }, 8, 84);
+    assert.deepEqual(aboveBottomNav, { left: 12, top: 688 });
+
     assert.equal(BotToggleUtils.computeSafePosition({ left: NaN, top: 10 }, mobile, drawerSize), null);
 });
 

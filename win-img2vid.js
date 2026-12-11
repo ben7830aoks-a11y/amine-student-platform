@@ -107,38 +107,79 @@
         let currentGeneratedUrl = null;
         let draggedSlideIndex = null;
 
+        const progressWrap = document.getElementById('i2vProgressWrap');
+        const progressStageEl = document.getElementById('i2vProgressStage');
+        const progressPctEl = document.getElementById('i2vProgressPercent');
+
         function setStatus(msg) {
           if (statusEl) statusEl.textContent = msg;
         }
 
-        function setProgress(pct) {
+        function setProgress(pct, stageText, processing) {
           const clamped = Math.max(0, Math.min(100, pct));
+          const rounded = Math.round(clamped);
           if (progressBar) progressBar.style.width = `${clamped}%`;
+          if (progressPctEl) progressPctEl.textContent = `${rounded}%`;
+          if (progressStageEl && stageText) progressStageEl.textContent = stageText;
+          if (progressWrap) {
+            progressWrap.setAttribute('aria-valuenow', String(rounded));
+            if (stageText) progressWrap.setAttribute('aria-valuetext', `${stageText} (${rounded}%)`);
+            if (typeof processing === 'boolean') {
+              progressWrap.classList.toggle('is-processing', processing);
+            } else {
+              progressWrap.classList.toggle('is-processing', clamped > 0 && clamped < 100 && isRunning);
+            }
+          }
+        }
+
+        function parseLocaleDecimal(raw, fallback) {
+          if (window.Img2VidUtils && typeof window.Img2VidUtils.parseLocaleNumber === 'function') {
+            return window.Img2VidUtils.parseLocaleNumber(raw, fallback);
+          }
+          let s = String(raw == null ? '' : raw).trim();
+          if (!s) return fallback;
+          s = s.replace(/[\u0660-\u0669]/g, (c) => String(c.charCodeAt(0) - 0x0660));
+          s = s.replace(/[\u06F0-\u06F9]/g, (c) => String(c.charCodeAt(0) - 0x06F0));
+          s = s.replace(/[\u2212\u2013]/g, '-').replace(/[\u066B\u060C,]/g, '.').replace(/\s+/g, '');
+          if (!/^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(s)) return fallback;
+          const n = Number(s);
+          return Number.isFinite(n) ? n : fallback;
+        }
+
+        function formatVideoProgress(stage, pct, currentSlide, totalSlides) {
+          if (window.Img2VidUtils && typeof window.Img2VidUtils.formatVideoProgressState === 'function') {
+            return window.Img2VidUtils.formatVideoProgressState({ stage, pct, currentSlide, totalSlides });
+          }
+          return { pct: Math.round(pct), stageText: stage || 'جاري المعالجة...' };
         }
 
         function getGlobalSlideDurationSec() {
-          const val = parseFloat(durationInput ? durationInput.value : '2.5');
-          if (Number.isNaN(val)) return 2.5;
+          const val = parseLocaleDecimal(durationInput ? durationInput.value : '2.5', NaN);
+          if (!Number.isFinite(val)) return 2.5;
           return Math.max(1, Math.min(20, val));
         }
 
         function getEffectiveSlideDurationSec(slide) {
-          if (slide && slide.duration && !Number.isNaN(slide.duration)) {
-            return Math.max(1, Math.min(20, Number(slide.duration)));
+          if (slide && slide.duration != null) {
+            const parsed = parseLocaleDecimal(slide.duration, NaN);
+            if (Number.isFinite(parsed) && parsed >= 1) {
+              return Math.max(1, Math.min(20, parsed));
+            }
           }
           return getGlobalSlideDurationSec();
         }
 
         function getIntroDurationSec() {
           const hasTitle = !!(introTitleInput && introTitleInput.value.trim());
-          const sec = parseFloat(introSecSelect ? introSecSelect.value : '0') || 0;
+          const sec = parseLocaleDecimal(introSecSelect ? introSecSelect.value : '0', 0) || 0;
           return hasTitle && sec > 0 ? Math.max(0, Math.min(5, sec)) : 0;
         }
 
         function getTransitionDurationSec(slideDurSec) {
           const style = transitionSelect ? transitionSelect.value : 'crossfade';
           if (style === 'none') return 0;
-          const raw = parseFloat(transitionDurInput ? transitionDurInput.value : '0.5') || 0.5;
+          const parsed = parseLocaleDecimal(transitionDurInput ? transitionDurInput.value : '0.5', 0.5);
+          const raw = Number.isFinite(parsed) ? parsed : 0.5;
           return Math.max(0.15, Math.min(raw, slideDurSec * 0.45, 1.5));
         }
 
@@ -529,19 +570,28 @@
             row1.className = 'i2v-mini-row';
 
             const durInp = document.createElement('input');
-            durInp.type = 'number';
+            durInp.type = 'text';
+            durInp.inputMode = 'decimal';
+            durInp.dir = 'ltr';
             durInp.className = 'i2v-mini-input';
-            durInp.min = '1';
-            durInp.max = '20';
-            durInp.step = '0.5';
             durInp.title = 'مدة مخصصة لهذه الشريحة (ثانية)';
             durInp.placeholder = `${getGlobalSlideDurationSec()} ث`;
-            durInp.value = slide.duration || '';
+            durInp.value = slide.duration != null ? String(slide.duration) : '';
             durInp.oninput = () => {
-              const v = parseFloat(durInp.value);
-              slide.duration = (!Number.isNaN(v) && v >= 1) ? Math.min(20, v) : null;
+              const v = parseLocaleDecimal(durInp.value, NaN);
+              slide.duration = (Number.isFinite(v) && v >= 1) ? Math.min(20, v) : null;
               meta.textContent = `${getEffectiveSlideDurationSec(slide)} ث · شريحة ${idx + 1}/${slides.length}`;
               updateSummaryBadges();
+            };
+            durInp.onblur = () => {
+              const v = parseLocaleDecimal(durInp.value, NaN);
+              if (Number.isFinite(v) && v >= 1) {
+                const clamped = Math.min(20, v);
+                slide.duration = clamped;
+                durInp.value = String(clamped);
+              } else if (!durInp.value.trim()) {
+                slide.duration = null;
+              }
             };
 
             const motSel = document.createElement('select');
@@ -706,6 +756,7 @@
             activeAudioCtx = null;
           }
           setControlsBusy(false);
+          setProgress(0, 'تم إيقاف التشغيل', false);
           setStatus('تم إيقاف التشغيل.');
         }
 
@@ -771,15 +822,17 @@
           cancelFlag = false;
           setControlsBusy(true);
           updateCanvasDimensions();
-          setProgress(0);
+          setProgress(0, 'بدء المعاينة المباشرة...', true);
 
           playSequence(
             (pct, idx, total) => {
-              setProgress(pct);
-              setStatus(`معاينة مباشرة: شريحة ${idx} من ${total}...`);
+              const st = formatVideoProgress('preview', pct, idx, total);
+              setProgress(pct, st.stageText, true);
+              setStatus(st.ariaValueText);
             },
             () => {
               setControlsBusy(false);
+              setProgress(100, 'اكتملت المعاينة المباشرة', false);
               setStatus('اكتملت المعاينة المباشرة.');
             }
           );
@@ -839,7 +892,8 @@
 
             src.connect(gainNode);
             gainNode.connect(destNode);
-            const offset = Math.max(0, Math.min(decoded.duration ? Math.max(0, decoded.duration - 0.5) : 0, Number(audioOffsetInput ? audioOffsetInput.value : 0) || 0));
+            const parsedOff = parseLocaleDecimal(audioOffsetInput ? audioOffsetInput.value : 0, 0);
+            const offset = Math.max(0, Math.min(decoded.duration ? Math.max(0, decoded.duration - 0.5) : 0, Number.isFinite(parsedOff) ? parsedOff : 0));
             src.start(0, offset);
             return src;
           } catch (_) {
@@ -867,7 +921,9 @@
           setControlsBusy(true);
           updateCanvasDimensions();
           clearGeneratedVideoResult();
-          setProgress(0);
+          const prepState = formatVideoProgress('preparing', 8, 1, slides.length);
+          setProgress(8, prepState.stageText, true);
+          setStatus(prepState.ariaValueText);
 
           try {
             const fps = parseInt(fpsSelect ? fpsSelect.value : '30', 10) || 30;
@@ -878,6 +934,7 @@
 
             const hasAudioFile = !!(audioInput && audioInput.files && audioInput.files[0]);
             if (hasAudioFile && (window.AudioContext || window.webkitAudioContext)) {
+              setProgress(12, 'جاري مزج المسار الصوتي مع الفيديو...', true);
               const AudioCtxClass = window.AudioContext || window.webkitAudioContext;
               activeAudioCtx = new AudioCtxClass();
               const dest = activeAudioCtx.createMediaStreamDestination();
@@ -924,6 +981,7 @@
               setControlsBusy(false);
 
               if (cancelFlag || !chunks.length) {
+                setProgress(0, 'تم الإيقاف', false);
                 setStatus('لم يتم حفظ فيديو مكتمل.');
                 return;
               }
@@ -962,7 +1020,8 @@
                 resultBox.classList.add('active');
                 try { resultBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (_) {}
               }
-              setProgress(100);
+              const doneState = formatVideoProgress('done', 100, slides.length, slides.length);
+              setProgress(100, doneState.stageText, false);
               const sizeMb = (blob.size / (1024 * 1024)).toFixed(2);
               setStatus(`تم توليد الفيديو بنجاح (${sizeMb} MB)! اضغط "▶️ تشغيل الفيديو" أو "⬇️ تحميل الفيديو".`);
             };
@@ -971,10 +1030,15 @@
 
             playSequence(
               (pct, idx, total) => {
-                setProgress(pct);
-                setStatus(`جاري توليد الفيديو: شريحة ${idx} من ${total} (${Math.round(pct)}%)...`);
+                const scaledPct = Math.min(95, 14 + pct * 0.81);
+                const st = formatVideoProgress('rendering', scaledPct, idx, total);
+                setProgress(scaledPct, st.stageText, true);
+                setStatus(st.ariaValueText);
               },
               () => {
+                const finState = formatVideoProgress('finalizing', 97, slides.length, slides.length);
+                setProgress(97, finState.stageText, true);
+                setStatus(finState.ariaValueText);
                 setTimeout(() => {
                   if (activeRecorder && activeRecorder.state !== 'inactive') {
                     try {
@@ -989,6 +1053,7 @@
             stopActiveProcess();
             const reason = (err && err.message) ? ` (${err.message})` : '';
             const errMsg = `تعذر بدء توليد الفيديو في هذا المتصفح${reason}.`;
+            setProgress(0, 'تعذر توليد الفيديو', false);
             setStatus(errMsg);
             if (typeof window.showToast === 'function') window.showToast(errMsg, true);
           }
@@ -1382,6 +1447,19 @@
         if (durationInput) {
           durationInput.addEventListener('input', () => { updateSummaryBadges(); renderSlides(); });
           durationInput.addEventListener('change', () => { updateSummaryBadges(); renderSlides(); });
+          durationInput.addEventListener('blur', () => {
+            const parsed = getGlobalSlideDurationSec();
+            durationInput.value = String(parsed);
+            updateSummaryBadges();
+            renderSlides();
+          });
+        }
+        if (transitionDurInput) {
+          transitionDurInput.addEventListener('blur', () => {
+            const parsed = parseLocaleDecimal(transitionDurInput.value, 0.5);
+            const clamped = Math.max(0.15, Math.min(1.5, Number.isFinite(parsed) ? parsed : 0.5));
+            transitionDurInput.value = String(Number(clamped.toFixed(2)));
+          });
         }
         [introTitleInput, introSecSelect].forEach((el) => {
           if (el) {
@@ -1504,6 +1582,21 @@
         const aiBannerClose = document.getElementById('i2vAiBannerClose');
         const aiBannerSummary = document.getElementById('i2vAiBannerSummary');
         const aiBannerHeading = document.getElementById('i2vAiBannerHeading');
+        const aiProgressBox = document.getElementById('i2vAiProgressBox');
+        const aiProgressLabel = document.getElementById('i2vAiProgressLabel');
+        const aiProgressPct = document.getElementById('i2vAiProgressPct');
+        const aiProgressBar = document.getElementById('i2vAiProgressBar');
+
+        function setAiAssistProgress(pct, label, show) {
+          const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+          if (aiProgressBox) aiProgressBox.classList.toggle('hidden', show === false);
+          if (aiProgressBar) aiProgressBar.style.width = `${clamped}%`;
+          if (aiProgressPct) aiProgressPct.textContent = `${clamped}%`;
+          if (aiProgressLabel && label) aiProgressLabel.textContent = label;
+          if (show !== false) {
+            setProgress(clamped, label || 'جاري التحسين بالذكاء الاصطناعي...', clamped < 100);
+          }
+        }
 
         async function triggerNvidiaAiAssist() {
           if (isRunning) return;
@@ -1519,7 +1612,20 @@
             nvidiaAiBtn.disabled = true;
             nvidiaAiBtn.innerHTML = '<span class="i2v-ai-icon" aria-hidden="true">⏳</span><span>جاري التحسين...</span>';
           }
-          setStatus('جاري استشارة NVIDIA NIM (Nemotron) لتحسين العناوين والحركات...');
+          let aiStagePct = 20;
+          setAiAssistProgress(20, 'جاري تحليل الشرائح وإعداد الطلب...', true);
+          setStatus('جاري استشارة NVIDIA AI لتحسين العناوين والحركات (20%)...');
+
+          const aiTicker = setInterval(() => {
+            if (aiStagePct < 82) {
+              aiStagePct = Math.min(82, aiStagePct + 12);
+              const msgStage = aiStagePct < 55
+                ? 'جاري استشارة NVIDIA AI لبناء السيناريو...'
+                : 'جاري اختيار الحركات والعناوين المناسبة للشرائح...';
+              setAiAssistProgress(aiStagePct, msgStage, true);
+              setStatus(`${msgStage} (${aiStagePct}%)`);
+            }
+          }, 450);
 
           try {
             const payload = {
@@ -1536,6 +1642,9 @@
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify(payload)
             });
+
+            clearInterval(aiTicker);
+            setAiAssistProgress(90, 'جاري تطبيق الاقتراحات على الشرائح...', true);
 
             const data = await res.json().catch(() => null);
             if (!data || !data.ok) {
@@ -1563,7 +1672,7 @@
             if (data.recommendedDuration) {
               if (durationInput) durationInput.value = data.recommendedDuration;
               document.querySelectorAll('.i2v-dur-preset-chip').forEach((btn) => {
-                btn.classList.toggle('active', Math.abs(parseFloat(btn.dataset.sec) - data.recommendedDuration) < 0.2);
+                btn.classList.toggle('active', Math.abs(parseLocaleDecimal(btn.dataset.sec, 0) - data.recommendedDuration) < 0.2);
               });
             }
 
@@ -1590,15 +1699,20 @@
               aiBanner.classList.remove('hidden');
             }
 
+            setAiAssistProgress(100, 'اكتمل التحسين بالذكاء الاصطناعي ✅', true);
+            setTimeout(() => { if (!isRunning) setAiAssistProgress(100, '', false); }, 1800);
+
             const successMsg = data.provider === 'nvidia-nemotron'
-              ? 'تم تحسين المشروع بنجاح بواسطة NVIDIA NIM 🚀'
-              : 'تم تحسين المشروع وإعداد النصوص والحركات بنجاح ✨';
+              ? 'تم تحسين المشروع بنجاح بواسطة NVIDIA AI (100%) 🚀'
+              : 'تم تحسين المشروع وإعداد النصوص والحركات بنجاح (100%) ✨';
             setStatus(successMsg);
             if (typeof window.showToast === 'function') window.showToast(successMsg);
           } catch (err) {
+            clearInterval(aiTicker);
             console.warn('[nvidia-ai-assist]', err);
             // Local heuristic fallback
             if (window.Img2VidUtils && typeof window.Img2VidUtils.generateHeuristicVideoAssistance === 'function') {
+              setAiAssistProgress(90, 'جاري تطبيق التنسيق الذكي السريع...', true);
               const local = window.Img2VidUtils.generateHeuristicVideoAssistance({
                 title: (introTitleInput && introTitleInput.value.trim()) || (captionInput && captionInput.value.trim()) || '',
                 slides: slides.map((s) => ({ name: s.name, caption: s.caption || '' })),
@@ -1613,15 +1727,19 @@
               renderSlides();
               renderPreviewStill();
               updateSummaryBadges();
+              setAiAssistProgress(100, 'اكتمل التنسيق السريع ✅', true);
+              setTimeout(() => { if (!isRunning) setAiAssistProgress(100, '', false); }, 1800);
               const localMsg = 'تم تطبيق التنسيق الذكي السريع للشرائح والعناوين ✨';
               setStatus(localMsg);
               if (typeof window.showToast === 'function') window.showToast(localMsg);
             } else {
+              setAiAssistProgress(0, '', false);
               const errMsg = 'تعذر الاتصال بخدمة الذكاء الاصطناعي حالياً؛ تحقق من الاتصال بالخادم.';
               setStatus(errMsg);
               if (typeof window.showToast === 'function') window.showToast(errMsg, true);
             }
           } finally {
+            clearInterval(aiTicker);
             if (nvidiaAiBtn) {
               nvidiaAiBtn.disabled = false;
               nvidiaAiBtn.innerHTML = origBtnHtml || '<span class="i2v-ai-icon">✨</span><span>تحسين بـ NVIDIA AI</span>';

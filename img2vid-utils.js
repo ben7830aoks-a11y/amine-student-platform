@@ -21,10 +21,79 @@
         return clean.slice(0, limit - 1) + '…';
     }
 
+    function normalizeLocaleNumericString(raw) {
+        if (raw === null || raw === undefined) return '';
+        let s = String(raw).trim();
+        if (!s) return '';
+        // Convert Eastern Arabic (٠-٩) and Persian/Urdu (۰-۹) digits to ASCII 0-9
+        s = s.replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660));
+        s = s.replace(/[\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) - 0x06F0));
+        // Normalize Arabic minus and decimal separators (, / ٫ / ، -> .)
+        s = s.replace(/[\u2212\u2013]/g, '-');
+        s = s.replace(/[\u066B\u060C,]/g, '.');
+        // Remove whitespace and unit suffixes if accidentally typed
+        s = s.replace(/\s+/g, '');
+        return s;
+    }
+
+    function parseLocaleNumber(raw, fallback) {
+        if (typeof raw === 'number') {
+            return Number.isFinite(raw) ? raw : (fallback !== undefined ? fallback : NaN);
+        }
+        const clean = normalizeLocaleNumericString(raw);
+        if (!clean || !/^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(clean)) {
+            return fallback !== undefined ? fallback : NaN;
+        }
+        const num = Number(clean);
+        return Number.isFinite(num) ? num : (fallback !== undefined ? fallback : NaN);
+    }
+
+    function clampDecimal(raw, min, max, fallback, decimals) {
+        const num = parseLocaleNumber(raw, NaN);
+        if (!Number.isFinite(num)) return fallback;
+        const clamped = Math.max(min, Math.min(max, num));
+        if (typeof decimals === 'number' && decimals >= 0) {
+            return Number(clamped.toFixed(decimals));
+        }
+        return clamped;
+    }
+
     function clampDuration(val, fallback) {
-        const num = parseFloat(val);
-        if (Number.isNaN(num)) return fallback;
+        const num = parseLocaleNumber(val, NaN);
+        if (!Number.isFinite(num)) return fallback;
         return Math.max(1, Math.min(20, num));
+    }
+
+    function formatVideoProgressState(params) {
+        const p = params || {};
+        const stage = String(p.stage || 'idle');
+        const pct = Math.max(0, Math.min(100, Math.round(Number(p.pct) || 0)));
+        const idx = Math.max(1, parseInt(p.currentSlide, 10) || 1);
+        const total = Math.max(1, parseInt(p.totalSlides, 10) || 1);
+
+        let stageText = 'جاهز للبدء';
+        if (stage === 'preparing') {
+            stageText = 'جاري تجهيز المسارات والإطارات...';
+        } else if (stage === 'rendering') {
+            stageText = `جاري توليد الفيديو · شريحة ${idx} من ${total}`;
+        } else if (stage === 'preview') {
+            stageText = `معاينة مباشرة · شريحة ${idx} من ${total}`;
+        } else if (stage === 'finalizing') {
+            stageText = 'جاري حفظ وتجهيز ملف الفيديو...';
+        } else if (stage === 'ai-analyzing') {
+            stageText = 'جاري تحليل الشرائح عبر NVIDIA AI...';
+        } else if (stage === 'ai-applying') {
+            stageText = 'جاري تطبيق العناوين والحركات المقترحة...';
+        } else if (stage === 'done') {
+            stageText = 'اكتمل التجهيز بنجاح ✅';
+        }
+
+        return {
+            pct,
+            stageText,
+            percentLabel: `${pct}%`,
+            ariaValueText: `${stageText} (${pct}%)`
+        };
     }
 
     function computeImg2VidEstimate(params) {
@@ -36,8 +105,9 @@
         let totalSec = 0;
         if (durations) {
             for (let i = 0; i < durations.length; i++) {
-                totalSec += durations[i] != null && !Number.isNaN(parseFloat(durations[i]))
-                    ? clampDuration(durations[i], globalDur)
+                const parsedDur = parseLocaleNumber(durations[i], NaN);
+                totalSec += durations[i] != null && Number.isFinite(parsedDur)
+                    ? clampDuration(parsedDur, globalDur)
                     : globalDur;
             }
         } else {
@@ -45,8 +115,8 @@
         }
 
         const hasIntroTitle = Boolean(String(p.introTitle || '').trim());
-        const introDurRaw = parseFloat(p.introSec);
-        const introDur = (count > 0 && hasIntroTitle && !Number.isNaN(introDurRaw) && introDurRaw > 0)
+        const introDurRaw = parseLocaleNumber(p.introSec, NaN);
+        const introDur = (count > 0 && hasIntroTitle && Number.isFinite(introDurRaw) && introDurRaw > 0)
             ? Math.max(0, Math.min(5, introDurRaw))
             : 0;
         totalSec += introDur;
@@ -111,7 +181,8 @@
         const isCinematic = /سينمائي|جذاب|حماسي|متحرك/i.test(userPrompt);
         const recommendedMotion = isCinematic ? 'kenBurns' : (ALLOWED_MOTIONS.includes(p.currentMotion) ? p.currentMotion : 'zoomIn');
         const recommendedTransition = isCinematic ? 'crossfade' : (ALLOWED_TRANSITIONS.includes(p.currentTransition) ? p.currentTransition : 'crossfade');
-        const recommendedDuration = Math.max(2.0, Math.min(4.0, parseFloat(p.currentDuration) || 2.5));
+        const parsedCurrent = parseLocaleNumber(p.currentDuration, 2.5);
+        const recommendedDuration = Math.max(2.0, Math.min(4.0, parsedCurrent || 2.5));
 
         return {
             title: baseTitle,
@@ -140,8 +211,8 @@
             ? raw.recommendedTransition
             : fb.recommendedTransition;
 
-        let recommendedDuration = parseFloat(raw.recommendedDuration);
-        if (Number.isNaN(recommendedDuration) || recommendedDuration < 1 || recommendedDuration > 15) {
+        let recommendedDuration = parseLocaleNumber(raw.recommendedDuration, NaN);
+        if (!Number.isFinite(recommendedDuration) || recommendedDuration < 1 || recommendedDuration > 15) {
             recommendedDuration = fb.recommendedDuration || 2.5;
         } else {
             recommendedDuration = Number(recommendedDuration.toFixed(1));
@@ -187,7 +258,11 @@
         ALLOWED_MOTIONS,
         ALLOWED_TRANSITIONS,
         formatAudioSelectionLabel,
+        normalizeLocaleNumericString,
+        parseLocaleNumber,
+        clampDecimal,
         clampDuration,
+        formatVideoProgressState,
         computeImg2VidEstimate,
         cleanSlideName,
         generateHeuristicVideoAssistance,

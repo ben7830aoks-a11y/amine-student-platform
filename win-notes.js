@@ -60,6 +60,12 @@
                 cb.checked = cb.hasAttribute('checked');
             });
             syncCheckboxDomState(el);
+            el.querySelectorAll('.is-selected, .is-image-selected').forEach((item) => {
+                item.classList.remove('is-selected', 'is-image-selected');
+            });
+            if (typeof window.decorateNoteEditorBlocks === 'function') {
+                window.decorateNoteEditorBlocks();
+            }
         }
 
         function initNotes() {
@@ -450,10 +456,20 @@
             }
         }
 
+        function getCleanEditorHtmlForExport() {
+            const raw = getEditorHtmlContent();
+            if (!raw) return '';
+            const tmp = document.createElement('div');
+            tmp.innerHTML = raw;
+            tmp.querySelectorAll('.note-el-del-btn, .nt-grip, .ni-h, .ni-rot').forEach(el => el.remove());
+            tmp.querySelectorAll('.is-selected, .is-image-selected').forEach(el => el.classList.remove('is-selected', 'is-image-selected'));
+            return tmp.innerHTML;
+        }
+
         function exportNoteAsWordDoc() {
             const note = notesList.find(n => n.id === activeNoteId) || notesList[0];
             const title = (document.getElementById('activeNoteTitle')?.value || note?.title || 'مستند').trim();
-            const bodyHtml = getEditorHtmlContent() || `<p>${escapeHtml(getEditorPlainText())}</p>`;
+            const bodyHtml = getCleanEditorHtmlForExport() || `<p>${escapeHtml(getEditorPlainText())}</p>`;
             const docHtml = `<html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'><head><meta charset='utf-8'><title>${escapeHtml(title)}</title><style>body{font-family:Tahoma,Arial,sans-serif;line-height:1.8;color:#1e293b;padding:24px;}table{border-collapse:collapse;width:100%;}td,th{border:1px solid #94a3b8;padding:8px;}</style></head><body><h1>${escapeHtml(title)}</h1>${bodyHtml}</body></html>`;
             const blob = new Blob(['\ufeff', docHtml], { type: 'application/msword;charset=utf-8' });
             const url = URL.createObjectURL(blob);
@@ -483,7 +499,7 @@
             const note = notesList.find(n => n.id === activeNoteId) || notesList[0];
             const title = (document.getElementById('activeNoteTitle')?.value || note?.title || 'مستند').trim();
             const safeName = `${title.replace(/[\\/:*?"<>|]/g, '_') || 'document'}.pdf`;
-            const bodyHtml = getEditorHtmlContent() || `<p>${escapeHtml(getEditorPlainText()).replace(/\n/g, '<br>')}</p>`;
+            const bodyHtml = getCleanEditorHtmlForExport() || `<p>${escapeHtml(getEditorPlainText()).replace(/\n/g, '<br>')}</p>`;
 
             if (typeof window.html2pdf === 'function') {
                 const holder = document.createElement('div');
@@ -927,41 +943,6 @@
                     row.appendChild(delBtn);
                 }
                 container.appendChild(row);
-            });
-        }
-
-        document.addEventListener('click', (e) => {
-            const editor = document.getElementById('wordRichEditor');
-            if (!editor) return;
-            const clickedFig = e.target.closest('.note-inserted-image-block, .note-img');
-            editor.querySelectorAll('.note-inserted-image-block, .note-img').forEach(fig => {
-                if (fig === clickedFig) {
-                    fig.classList.toggle('is-selected');
-                    fig.classList.toggle('is-image-selected');
-                } else {
-                    fig.classList.remove('is-selected');
-                    fig.classList.remove('is-image-selected');
-                }
-            });
-        });
-
-        document.addEventListener('input', (e) => {
-            const editor = document.getElementById('wordRichEditor');
-            if (editor && editor.contains(e.target)) {
-                editor.querySelectorAll('.note-inserted-image-block, .note-img').forEach(fig => {
-                    fig.classList.remove('is-selected');
-                    fig.classList.remove('is-image-selected');
-                });
-            }
-        });
-
-        const wordEditorEl = document.getElementById('wordRichEditor');
-        if (wordEditorEl) {
-            wordEditorEl.addEventListener('scroll', () => {
-                wordEditorEl.querySelectorAll('.note-inserted-image-block, .note-img').forEach(fig => {
-                    fig.classList.remove('is-selected');
-                    fig.classList.remove('is-image-selected');
-                });
             });
         }
 

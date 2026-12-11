@@ -28,10 +28,10 @@
         {
             id: 'social',
             title: 'المذاكرة والتواصل',
-            desc: 'غرف المذاكرة الصوتية، الرسائل الخاصة، الغروبات ومشاركة المشاريع',
+            desc: 'غرفة المذاكرة الصوتية، المحادثات الخاصة، المجموعات ومشاركة المشاريع',
             badge: '5 أدوات متاحة',
             tone: 'green',
-            keywords: 'مذاكرة تواصل اجتماعي غرف صوتية رسائل خاصة غروبات مشاريع اصدقاء',
+            keywords: 'مذاكرة تواصل اجتماعي غرف صوتية محادثات رسائل خاصة مجموعات مشاريع اصدقاء',
             action: () => openCategory('social'),
             svg: `<svg viewBox="0 0 64 64" fill="none" aria-hidden="true">
                 <rect x="10" y="13" width="30" height="22" rx="7" fill="#D1FAE5" stroke="#059669" stroke-width="2.2"/>
@@ -96,14 +96,14 @@
         {
             id: 'social',
             title: 'التواصل الاجتماعي والمذاكرة',
-            desc: 'غرف المذاكرة الصوتية، الرسائل الخاصة، الغروبات ومشاركة المشاريع',
+            desc: 'غرفة المذاكرة الصوتية، المحادثات الخاصة، المجموعات ومشاركة المشاريع',
             accent: '#059669',
             items: [
-                { id: 'navMessages', label: 'الرسائل الخاصة', icon: '💬', desc: 'مراسلة الأصدقاء بالـ ID والصور' },
-                { id: 'navGroups', label: 'الغروبات الجماعية', icon: '👥', desc: 'مجموعات مذاكرة مشتركة' },
+                { id: 'navMessages', label: 'المحادثات الخاصة', icon: '💬', desc: 'مراسلة الأصدقاء بالـ ID والصور' },
+                { id: 'navGroups', label: 'المجموعات الدراسية', icon: '👥', desc: 'مجموعات مذاكرة مشتركة' },
                 { id: 'navStudyRoom', label: 'غرفة المذاكرة الصوتية', icon: '🎙️', desc: 'تواصل صوتي ومشاركة السبورة' },
-                { id: 'navSocial', label: 'المحادثات والمذاكرة الشاملة', icon: '🗨️', desc: 'غرفة المذاكرة والدردشة العامة' },
-                { id: 'navSharing', label: 'مشاركة مشاريع الطلاب', icon: '🤝', desc: 'نشر واستعراض مشاريع البرمجة والعلوم' }
+                { id: 'navSocial', label: 'المحادثات والمذاكرة', icon: '🗨️', desc: 'الانتقال السريع بين الأصدقاء والمجموعات وغرفة المذاكرة' },
+                { id: 'navSharing', label: 'مشاركة المشاريع', icon: '🤝', desc: 'نشر واستعراض مشاريع البرمجة والعلوم' }
             ]
         },
         {
@@ -154,10 +154,10 @@
         { title: 'دفتر الملاحظات الذكي', desc: 'كتابة ملاحظات A4، جداول، KaTeX وتصدير PDF', icon: '📝', keywords: 'دفتر ملاحظات كتابة جدول pdf word', run: () => activateSubTab('notes') },
         { title: 'الاختبارات والتمارين', desc: 'تمارين تفاعلية وتصحيح بالصور', icon: '📋', keywords: 'اختبارات تمارين تصحيح صور استاذ', run: () => quickJump('exams') },
         { title: 'أدوات الذكاء الاصطناعي', desc: 'المساعد الذكي والملخصات الدراسية', icon: '🤖', keywords: 'ذكاء اصطناعي مساعد تلخيص شرح ai', run: () => quickJump('aiAssistant') },
-        { title: 'غرف المذاكرة الصوتية', desc: 'مذاكرة جماعية، بومودورو وسبورة', icon: '🎙️', keywords: 'غرفة مذاكرة صوتية بومودورو سبورة', run: () => activateHubItem('navStudyRoom') },
-        { title: 'الغروبات الجماعية', desc: 'مجموعات الدراسة والمناقشة', icon: '👥', keywords: 'غروبات مجموعات جروب دراسة', run: () => activateHubItem('navGroups') },
-        { title: 'الرسائل الخاصة', desc: 'مراسلة الزملاء بالـ ID', icon: '💬', keywords: 'رسائل خاصة محادثات اصدقاء id', run: () => activateHubItem('navMessages') },
-        { title: 'مشاركة مشاريع الطلاب', desc: 'استعراض ونشر المشاريع', icon: '🤝', keywords: 'مشاركة مشاريع برمجة علوم', run: () => activateHubItem('navSharing') },
+        { title: 'غرفة المذاكرة الصوتية', desc: 'مذاكرة جماعية، بومودورو وسبورة', icon: '🎙️', keywords: 'غرفة مذاكرة صوتية بومودورو سبورة', run: () => activateHubItem('navStudyRoom') },
+        { title: 'المجموعات الدراسية', desc: 'مجموعات الدراسة والمناقشة', icon: '👥', keywords: 'غروبات مجموعات جروب دراسة', run: () => activateHubItem('navGroups') },
+        { title: 'المحادثات الخاصة', desc: 'مراسلة الزملاء بالـ ID', icon: '💬', keywords: 'رسائل خاصة محادثات اصدقاء id', run: () => activateHubItem('navMessages') },
+        { title: 'مشاركة المشاريع', desc: 'استعراض ونشر المشاريع', icon: '🤝', keywords: 'مشاركة مشاريع برمجة علوم', run: () => activateHubItem('navSharing') },
         { title: 'ساحة المعارك التعليمية', desc: 'منافسات 1v1 حتى 4v4', icon: '⚔️', keywords: 'معارك تحدي مسابقة أسئلة', run: () => quickJump('battleArena') },
         { title: 'ورشة المهام ومعالجات PDF', desc: 'إدارة المهام، دمج وتقسيم PDF', icon: '🛠️', keywords: 'ورشة مهام pdf دمج تحويل', run: () => activateSubTab('pdfTools') },
         { title: 'الملف الشخصي وإعدادات الحساب', desc: 'الاسم، الـ ID، القفل والنسخ الاحتياطي', icon: '👤', keywords: 'ملف شخصي حساب أمان قفل نسخة احتياطية', run: () => openCategory('account') }

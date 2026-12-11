@@ -94,7 +94,7 @@ function initSharedProjects() {
     }
     sharedProjects = Array.isArray(saved)
         ? saved.map(sanitizeStoredProjectEntry)
-        : [{ id: 101, author: 'سارة منصور', authorId: '#2045', title: 'حاسبة مصفوفات متقدمة بلغة Python', domain: 'الرياضيات والعلوم', content: 'import numpy as np\nA = np.array([[2, 4], [1, 3]])\nprint("Determinant:", np.linalg.det(A))', likes: 5, dislikes: 0, userReactions: {}, comments: [{ author: 'أمين', text: 'شرح واضح ومفيد جداً!' }] }];
+        : [];
     saveSharedProjects(false);
 }
 
@@ -817,7 +817,11 @@ function renderStudyRoomMembers() {
         div.innerHTML = `🟢 <strong class="sensitive-content">${escapeHtml(f.name)}</strong> <span class="player-id-pill">${escapeHtml(f.studentId)}</span> ${isSelected ? '<span style="color:#2563eb;font-size:11px;font-weight:bold;">(غرفة المحادثة النشطة)</span>' : ''}<div style="color:#64748b;font-size:11px;padding-right:18px;">${escapeHtml(f.status)}</div>`;
         container.appendChild(div);
     });
-    document.getElementById('studyActiveCountBadge').textContent = `🟢 ${1 + studyRoomFriends.length} طلاب نشطون الآن`;
+    const totalOnline = 1 + studyRoomFriends.length;
+    const countBadge = document.getElementById('studyActiveCountBadge');
+    if (countBadge) {
+        countBadge.textContent = totalOnline <= 1 ? '🟢 متصل الآن' : (totalOnline === 2 ? '🟢 طالبان متصلان' : `🟢 ${totalOnline} طلاب متصلون`);
+    }
 }
 function announceStudyStatus() { const st = document.getElementById('myStudyStatus').value; appendStudyChatMessage('النظام', `${currentUser ? currentUser.username : 'أنت'} غيّر حالته إلى: ${st}`, false); }
 async function sendStudyMessage() {

@@ -376,12 +376,77 @@
         });
     }
 
+    function getSubmissionFallbackImg(sub) {
+        if (!sub || !Array.isArray(sub.images)) return '';
+        const urls = sub.images.map(i => safeImgUrl(imgSrc(i))).filter(Boolean);
+        return urls.find(u => /^data:/i.test(u)) || urls[0] || '';
+    }
+
+    function applyResolvedPaperSrc(imgEl, resolvedSrc) {
+        if (!imgEl || !resolvedSrc) return;
+        imgEl.dataset.resolvedSrc = resolvedSrc;
+        imgEl.removeAttribute('data-safe-src');
+        imgEl.src = resolvedSrc;
+        const wrapBox = imgEl.closest('.ex-annotated-paper-box');
+        const dlBtn = wrapBox ? wrapBox.querySelector('.ex-annotated-dl-btn') : null;
+        if (dlBtn) dlBtn.dataset.resolvedSrc = resolvedSrc;
+    }
+
     window.exHandleImgError = function (imgEl) {
         if (!imgEl || imgEl.dataset.fallbackApplied) return;
+
+        // 1. Try explicit fallback image or local canvas re-render for graded answer sheets
+        if (!imgEl.dataset.fallbackTried) {
+            imgEl.dataset.fallbackTried = '1';
+            const fbSrc = safeImgUrl(imgEl.dataset.fallbackSrc || '');
+            const subId = String(imgEl.dataset.subId || '').trim();
+            const sub = subId ? (submissions[subId] || studentSubmissions[subId] || null) : null;
+
+            if (sub && sub._cachedAnnotatedDataUrl) {
+                applyResolvedPaperSrc(imgEl, sub._cachedAnnotatedDataUrl);
+                return;
+            }
+
+            if (fbSrc) {
+                if (sub && window.ExamsCanvasAnnotator && typeof window.ExamsCanvasAnnotator.renderAnnotatedPaperImage === 'function') {
+                    window.ExamsCanvasAnnotator.renderAnnotatedPaperImage(
+                        fbSrc,
+                        {
+                            grade: sub.grade,
+                            mistakes: sub.mistakes || [],
+                            annotations: sub.annotations || []
+                        },
+                        {
+                            teacherId: sub.teacherAccountId || sub.teacherId || '',
+                            teacherName: sub.teacherName || ''
+                        }
+                    ).then((res) => {
+                        if (res && res.dataUrl) {
+                            sub._cachedAnnotatedDataUrl = res.dataUrl;
+                            if (imgEl.isConnected && !imgEl.dataset.fallbackApplied) {
+                                applyResolvedPaperSrc(imgEl, res.dataUrl);
+                            }
+                        } else if (imgEl.isConnected) {
+                            applyResolvedPaperSrc(imgEl, fbSrc);
+                        }
+                    }).catch(() => {
+                        if (imgEl.isConnected) {
+                            applyResolvedPaperSrc(imgEl, fbSrc);
+                        }
+                    });
+                    return;
+                }
+                applyResolvedPaperSrc(imgEl, fbSrc);
+                return;
+            }
+        }
+
+        // 2. Final clean fallback state when no image source can be recovered
         imgEl.dataset.fallbackApplied = '1';
         const fallback = document.createElement('div');
         fallback.className = 'ex-img-fallback';
-        fallback.textContent = '🖼️ تعذر عرض الصورة';
+        fallback.setAttribute('role', 'note');
+        fallback.innerHTML = '<span style="font-size:18px;opacity:0.75;" aria-hidden="true">📄</span><span>الصورة غير متوفرة للعرض حالياً</span>';
         imgEl.replaceWith(fallback);
     };
 
@@ -1182,7 +1247,7 @@
             <div class="ex-progress-info">
                 <div class="ex-progress-top">
                     <span class="ex-progress-title">تقدمك في المادة</span>
-                    <span class="ex-progress-ratio">${solvedCount} / ${total} (${pct}%)</span>
+                    <span class="ex-progress-ratio" dir="ltr">${solvedCount} / ${total} (${pct}%)</span>
                 </div>
                 <div class="ex-progress-track" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100">
                     <div class="ex-progress-fill" style="width:${pct}%"></div>
@@ -1565,7 +1630,10 @@
         }
         const studentId = accountId || getDefaultAccountId() || '1001';
 
-        const imgList = shots.map(s => safeImgUrl(s.serverUrl || s.url) || (s.mime && s.data ? 'data:' + s.mime + ';base64,' + s.data : '')).filter(Boolean);
+        const imgList = shots.map(s => {
+            const inlineSafe = s.url && s.url.length <= 200000 ? safeImgUrl(s.url) : '';
+            return inlineSafe || safeImgUrl(s.serverUrl || s.url) || (s.mime && s.data ? 'data:' + s.mime + ';base64,' + s.data : '');
+        }).filter(Boolean);
 
         const subKey = d.ref('submissions').push().key || ('sub_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6));
         const subRecord = {
@@ -1710,13 +1778,16 @@
                 ? `<div class="ex-thumbs" style="margin:8px 0 4px;">${imgList.map(src => `<div class="ex-thumb" style="cursor:pointer;" onclick="openExImageLightbox('${esc(src)}')"><img ${renderSafeImgAttr(src)} alt="ورقة الحل" loading="lazy" onerror="window.exHandleImgError(this)"></div>`).join('')}</div>`
                 : '';
 
-            const annotatedHtml = item.annotatedImageUrl && safeImgUrl(item.annotatedImageUrl)
+            const fallbackPaperSrc = getSubmissionFallbackImg(item);
+            const rawAnnotatedSrc = item._cachedAnnotatedDataUrl || (item.annotatedImageUrl && safeImgUrl(item.annotatedImageUrl)) || '';
+            const displayAnnotatedSrc = rawAnnotatedSrc || (isGraded ? fallbackPaperSrc : '');
+            const annotatedHtml = displayAnnotatedSrc
                 ? `<div class="ex-annotated-paper-box" style="margin-top:8px;">
                     <div class="ex-annotated-paper-head">
                         <span>ورقة الإجابة المصححة والمؤشرة</span>
                         <span style="opacity:0.8;">انقر للتكبير</span>
                     </div>
-                    <img class="ex-annotated-paper-img" ${renderSafeImgAttr(safeImgUrl(item.annotatedImageUrl))} alt="الورقة المؤشرة" onclick="openExImageLightbox('${esc(safeImgUrl(item.annotatedImageUrl))}')" onerror="window.exHandleImgError(this)">
+                    <img class="ex-annotated-paper-img" ${renderSafeImgAttr(displayAnnotatedSrc)} data-sub-id="${esc(item.id)}" ${fallbackPaperSrc ? `data-fallback-src="${esc(fallbackPaperSrc)}"` : ''} alt="الورقة المؤشرة" onclick="openExImageLightbox(this.dataset.resolvedSrc || this.currentSrc || this.src || '${esc(displayAnnotatedSrc)}')" onerror="window.exHandleImgError(this)">
                 </div>`
                 : '';
 
@@ -2136,13 +2207,16 @@
             </div>`
             : '';
 
-        const annotatedHtml = sub.annotatedImageUrl && safeImgUrl(sub.annotatedImageUrl)
+        const fallbackPaperSrc = getSubmissionFallbackImg(sub);
+        const rawAnnotatedSrc = sub._cachedAnnotatedDataUrl || (sub.annotatedImageUrl && safeImgUrl(sub.annotatedImageUrl)) || '';
+        const displayAnnotatedSrc = rawAnnotatedSrc || (sub.status === 'graded' ? fallbackPaperSrc : '');
+        const annotatedHtml = displayAnnotatedSrc
             ? `<div class="ex-annotated-paper-box">
                 <div class="ex-annotated-paper-head">
                     <span>📌 الورقة المؤشرة بختم الأستاذ</span>
-                    <button type="button" class="word-tool-btn" style="padding:2px 8px; font-size:11px;" onclick="window.ExamsCanvasAnnotator && window.ExamsCanvasAnnotator.downloadAnnotatedImage('${esc(safeImgUrl(sub.annotatedImageUrl))}')">⬇️ تحميل</button>
+                    <button type="button" class="word-tool-btn ex-annotated-dl-btn" data-resolved-src="${esc(displayAnnotatedSrc)}" style="padding:2px 8px; font-size:11px;" onclick="window.ExamsCanvasAnnotator && window.ExamsCanvasAnnotator.downloadAnnotatedImage(this.dataset.resolvedSrc || '${esc(displayAnnotatedSrc)}')">⬇️ تحميل</button>
                 </div>
-                <img class="ex-annotated-paper-img" ${renderSafeImgAttr(safeImgUrl(sub.annotatedImageUrl))} alt="الورقة المؤشرة" onclick="openExImageLightbox('${esc(safeImgUrl(sub.annotatedImageUrl))}')" onerror="window.exHandleImgError(this)">
+                <img class="ex-annotated-paper-img" ${renderSafeImgAttr(displayAnnotatedSrc)} data-sub-id="${esc(sub.id)}" ${fallbackPaperSrc ? `data-fallback-src="${esc(fallbackPaperSrc)}"` : ''} alt="الورقة المؤشرة" onclick="openExImageLightbox(this.dataset.resolvedSrc || this.currentSrc || this.src || '${esc(displayAnnotatedSrc)}')" onerror="window.exHandleImgError(this)">
             </div>`
             : '';
 
@@ -2194,7 +2268,7 @@
                     </div>
                     <div style="flex:1; min-width:140px;">
                         <label style="font-weight:700; font-size:13px; display:block; margin-bottom:4px;">العلامة المستحقة من 20:</label>
-                        <input type="number" id="gradingModalScore" min="0" max="20" step="0.25" placeholder="العلامة /20" value="${currentScore}" style="width:100%; box-sizing:border-box; padding:8px 10px; border-radius:8px; border:1px solid var(--c-border); font-size:14px; font-weight:bold;">
+                        <input type="text" inputmode="decimal" dir="ltr" id="gradingModalScore" placeholder="العلامة /20" value="${currentScore}" style="width:100%; box-sizing:border-box; padding:8px 10px; border-radius:8px; border:1px solid var(--c-border); font-size:14px; font-weight:bold;">
                     </div>
                 </div>
                 <label style="font-weight:700; font-size:13px; display:block; margin-bottom:6px;">الملاحظات والتوجيهات للطالب:</label>
@@ -2342,6 +2416,10 @@
         const box = $('exImageLightbox');
         const img = $('exLightboxImg');
         if (!box || !img) return;
+        img.onerror = () => {
+            window.closeExImageLightbox();
+            msg('تعذر عرض الصورة — الملف غير متوفر حالياً', true);
+        };
         if (window.ImageServer && typeof window.ImageServer.attachSafeImage === 'function') {
             window.ImageServer.attachSafeImage(img, clean, () => {
                 window.closeExImageLightbox();
@@ -2437,9 +2515,10 @@
         if (statementImgsEl) {
             const imgs = (ex.statementImages || []).map(i => safeImgUrl(imgSrc(i))).filter(Boolean);
             statementImgsEl.innerHTML = imgs.map(src => `
-                <img class="ex-pic" ${renderSafeImgAttr(src)} alt="صورة نص التمرين" loading="lazy" onclick="openExImageLightbox('${esc(src)}')" style="cursor:zoom-in; max-height:220px;" onerror="window.exHandleImgError(this)">
+                <img class="ex-pic" ${renderSafeImgAttr(src)} alt="صورة نص التمرين" loading="lazy" onclick="openExImageLightbox(this.currentSrc || this.src || '${esc(src)}')" style="cursor:zoom-in; max-height:220px;" onerror="window.exHandleImgError(this)">
             `).join('');
             statementImgsEl.style.display = imgs.length ? 'flex' : 'none';
+            hydrateSafeExamImages(statementImgsEl);
         }
 
         if (scratchEl) scratchEl.value = '';
@@ -3001,7 +3080,7 @@ ${scratch ? scratch : '(اكتفى الطالب برفع صور ورقة الح�
             const initial = String(prof.name || 'م').trim().charAt(0) || 'م';
             const idLabel = prof.accountId
                 ? `معرّف الحساب: #${esc(prof.accountId)}`
-                : `UID: ${esc(String(prof.uid || '').slice(0, 10))}...`;
+                : 'حساب مسجّل بالمنصة';
             preview.className = 'ex-recipient-preview is-verified';
             preview.innerHTML = `
                 <div class="ex-recipient-verified">
@@ -3643,7 +3722,10 @@ ${scratch ? scratch : '(اكتفى الطالب برفع صور ورقة الح�
             await d.ref('userExamResults/' + u + '/' + ex.id).set(resultPayload);
             attempted[ex.id] = resultPayload;
 
-            const imgList = shots.map(s => safeImgUrl(s.serverUrl || s.url) || (s.mime && s.data ? 'data:' + s.mime + ';base64,' + s.data : '')).filter(Boolean);
+            const imgList = shots.map(s => {
+                const inlineSafe = s.url && s.url.length <= 200000 ? safeImgUrl(s.url) : '';
+                return inlineSafe || safeImgUrl(s.serverUrl || s.url) || (s.mime && s.data ? 'data:' + s.mime + ';base64,' + s.data : '');
+            }).filter(Boolean);
             const subKey = d.ref('submissions').push().key || ('sub_' + Date.now());
             const subRecord = {
                 id: subKey,

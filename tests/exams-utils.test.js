@@ -97,6 +97,8 @@ test('filterSubmissions filters by all_pending, graded, and current_subject accu
 
 test('validateGrade validates score between 0 and 20 and rejects invalid inputs', () => {
     assert.deepEqual(validateGrade('18.5'), { valid: true, grade: 18.5 });
+    assert.deepEqual(validateGrade('18,5'), { valid: true, grade: 18.5 });
+    assert.deepEqual(validateGrade('١٦٫٢٥'), { valid: true, grade: 16.25 });
     assert.deepEqual(validateGrade(20), { valid: true, grade: 20 });
     assert.deepEqual(validateGrade(0), { valid: true, grade: 0 });
 

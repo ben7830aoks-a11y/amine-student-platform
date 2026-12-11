@@ -104,3 +104,29 @@ test('applyDurationPresetToSlides updates duration on all slide items with clamp
     assert.equal(updated[0].duration, 4.0);
     assert.equal(updated[1].duration, 4.0);
 });
+
+test('parseLocaleNumber and clampDecimal parse Latin, comma, Arabic-Indic digits, and Arabic decimal separators', () => {
+    const { parseLocaleNumber, clampDecimal, clampDuration } = require('../img2vid-utils.js');
+    assert.equal(parseLocaleNumber('2.5'), 2.5);
+    assert.equal(parseLocaleNumber('2,5'), 2.5);
+    assert.equal(parseLocaleNumber('٢٫٥'), 2.5);
+    assert.equal(parseLocaleNumber('٠,٥'), 0.5);
+    assert.equal(parseLocaleNumber(' ۱۸.۷۵ '), 18.75);
+    assert.equal(parseLocaleNumber('bad', -1), -1);
+
+    assert.equal(clampDecimal('0,1', 0.15, 1.5, 0.5), 0.15);
+    assert.equal(clampDuration('٣,٥', 2.5), 3.5);
+    assert.equal(computeImg2VidEstimate({ perSlideSec: '2,5', slideDurations: ['١٫٥', '2,5'] }).totalSec, 4.0);
+});
+
+test('formatVideoProgressState produces clamped percentages and Arabic stage labels', () => {
+    const { formatVideoProgressState } = require('../img2vid-utils.js');
+    const rendering = formatVideoProgressState({ stage: 'rendering', pct: 48.6, currentSlide: 2, totalSlides: 5 });
+    assert.equal(rendering.pct, 49);
+    assert.equal(rendering.percentLabel, '49%');
+    assert.match(rendering.stageText, /2 من 5/);
+
+    const ai = formatVideoProgressState({ stage: 'ai-analyzing', pct: 120 });
+    assert.equal(ai.pct, 100);
+    assert.match(ai.stageText, /NVIDIA AI/);
+});

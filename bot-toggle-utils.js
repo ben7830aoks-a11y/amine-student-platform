@@ -58,15 +58,16 @@
         return (now - lastDragEndAt) >= 0 && (now - lastDragEndAt) < suppressMs;
     }
 
-    function computeSafePosition(pos, viewport, wrapperSize, margin = 8) {
+    function computeSafePosition(pos, viewport, wrapperSize, margin = 8, bottomInset = null) {
         if (!pos || typeof pos.left !== 'number' || typeof pos.top !== 'number') return null;
         if (Number.isNaN(pos.left) || Number.isNaN(pos.top)) return null;
         const vw = Math.max(200, Number(viewport && viewport.width) || 1024);
         const vh = Math.max(200, Number(viewport && viewport.height) || 768);
         const ww = Math.max(40, Number(wrapperSize && wrapperSize.width) || 80);
         const wh = Math.max(40, Number(wrapperSize && wrapperSize.height) || 80);
+        const safeBottom = typeof bottomInset === 'number' && !Number.isNaN(bottomInset) ? Math.max(margin, bottomInset) : margin;
         const maxLeft = Math.max(margin, vw - ww - margin);
-        const maxTop = Math.max(margin, vh - wh - margin);
+        const maxTop = Math.max(margin, vh - wh - safeBottom);
         return {
             left: Math.round(Math.min(maxLeft, Math.max(margin, pos.left))),
             top: Math.round(Math.min(maxTop, Math.max(margin, pos.top)))

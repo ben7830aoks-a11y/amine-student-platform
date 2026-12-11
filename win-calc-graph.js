@@ -6,17 +6,41 @@
         function calcPress(val) { const s = document.getElementById('calcScreen'); s.value = (s.value || '') + val; notifyWatcherActivity('calc'); }
         function calcClear() { document.getElementById('calcScreen').value = ''; }
         function calcBack() { const s = document.getElementById('calcScreen'); s.value = s.value.slice(0, -1); }
+        function parseLocaleDecimal(raw) {
+            if (window.Img2VidUtils && typeof window.Img2VidUtils.parseLocaleNumber === 'function') {
+                return window.Img2VidUtils.parseLocaleNumber(raw, NaN);
+            }
+            let s = String(raw == null ? '' : raw).trim();
+            if (!s) return NaN;
+            s = s.replace(/[\u0660-\u0669]/g, ch => String(ch.charCodeAt(0) - 0x0660));
+            s = s.replace(/[\u06F0-\u06F9]/g, ch => String(ch.charCodeAt(0) - 0x06F0));
+            s = s.replace(/[\u2212\u2013]/g, '-').replace(/[\u066B\u060C,]/g, '.').replace(/\s+/g, '');
+            if (!/^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(s)) return NaN;
+            const n = Number(s);
+            return Number.isFinite(n) ? n : NaN;
+        }
+        function normalizeMathInputString(raw) {
+            return String(raw || '')
+                .replace(/[\u0660-\u0669]/g, ch => String(ch.charCodeAt(0) - 0x0660))
+                .replace(/[\u06F0-\u06F9]/g, ch => String(ch.charCodeAt(0) - 0x06F0))
+                .replace(/[\u2212\u2013]/g, '-')
+                .replace(/[\u066B\u060C,]/g, '.');
+        }
         function calcEval() {
-            const s = document.getElementById('calcScreen'); let expr = s.value; if (!expr.trim()) return;
+            const s = document.getElementById('calcScreen'); let expr = normalizeMathInputString(s.value); if (!expr.trim()) return;
             expr = expr.replace(/π/g, 'Math.PI').replace(/\be\b/g, 'Math.E').replace(/\^2/g, '**2').replace(/\^/g, '**').replace(/sqrt\(/g, 'Math.sqrt(').replace(/abs\(/g, 'Math.abs(').replace(/sin\(/g, 'Math.sin(').replace(/cos\(/g, 'Math.cos(').replace(/tan\(/g, 'Math.tan(').replace(/ln\(/g, 'Math.log(').replace(/exp\(/g, 'Math.exp(');
             try { const res = Function('"use strict";return (' + expr + ')')(); s.value = (typeof res === 'number' && !Number.isInteger(res)) ? parseFloat(res.toFixed(6)) : res; }
             catch (err) { s.value = 'خطأ رياضي'; }
         }
         function toggleGpaMode() { document.getElementById('gpaPanel').classList.toggle('hidden'); }
         function addGpaItem() {
-            const subj = document.getElementById('gpaSubj').value.trim(), grade = parseFloat(document.getElementById('gpaGrade').value), coeff = parseFloat(document.getElementById('gpaCoeff').value);
-            if (!subj || isNaN(grade) || isNaN(coeff) || coeff <= 0) { showToast('يرجى إدخال بيانات صحيحة', true); return; }
-            gpaItems.push({ subject: subj, grade, coeff }); document.getElementById('gpaSubj').value = ''; document.getElementById('gpaGrade').value = ''; document.getElementById('gpaCoeff').value = '';
+            const subj = document.getElementById('gpaSubj').value.trim();
+            const gradeEl = document.getElementById('gpaGrade');
+            const coeffEl = document.getElementById('gpaCoeff');
+            const grade = parseLocaleDecimal(gradeEl?.value);
+            const coeff = parseLocaleDecimal(coeffEl?.value);
+            if (!subj || !Number.isFinite(grade) || grade < 0 || grade > 20 || !Number.isFinite(coeff) || coeff <= 0) { showToast('يرجى إدخال علامة صالحة (0-20) ومعامل صحيح', true); return; }
+            gpaItems.push({ subject: subj, grade, coeff }); document.getElementById('gpaSubj').value = ''; if (gradeEl) gradeEl.value = ''; if (coeffEl) coeffEl.value = '1';
             renderGpaList();
         }
         function removeGpaItem(i) { gpaItems.splice(i, 1); renderGpaList(); }
@@ -36,7 +60,7 @@
                 showToast('مكتبة الرسوم البيانية غير متاحة حالياً', true);
                 return;
             }
-            const exprInput = (document.getElementById('funcInput')?.value || 'x * x').trim();
+            const exprInput = normalizeMathInputString((document.getElementById('funcInput')?.value || 'x * x').trim());
             const labels = [], dataPoints = [];
             for (let x = -10; x <= 10; x += 0.5) {
                 labels.push(x.toFixed(1));

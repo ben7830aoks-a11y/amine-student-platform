@@ -378,14 +378,24 @@
         if (gradeVal === '' || gradeVal === null || gradeVal === undefined) {
             return { valid: false, grade: null, error: 'أدخل العلامة المستحقة للطالب' };
         }
-        const num = Number(gradeVal);
-        if (isNaN(num)) {
+        let num = typeof gradeVal === 'number' ? gradeVal : NaN;
+        if (typeof gradeVal !== 'number') {
+            let s = String(gradeVal).trim();
+            s = s.replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660));
+            s = s.replace(/[\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) - 0x06F0));
+            s = s.replace(/[\u2212\u2013]/g, '-').replace(/[\u066B\u060C,]/g, '.').replace(/\s+/g, '');
+            if (!s || !/^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(s)) {
+                return { valid: false, grade: null, error: 'العلامة يجب أن تكون رقماً' };
+            }
+            num = Number(s);
+        }
+        if (!Number.isFinite(num)) {
             return { valid: false, grade: null, error: 'العلامة يجب أن تكون رقماً' };
         }
         if (num < 0 || num > 20) {
             return { valid: false, grade: null, error: 'العلامة يجب أن تكون بين 0 و 20' };
         }
-        const rounded = Math.round(num * 10) / 10;
+        const rounded = Math.round(num * 100) / 100;
         return { valid: true, grade: rounded };
     }
 

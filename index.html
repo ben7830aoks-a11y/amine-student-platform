@@ -189,10 +189,10 @@
                 <button type="button" class="nav-btn nav-group-btn">👥 الاجتماعي</button>
                 <div class="nav-group-items hidden">
                     <button class="nav-btn nav-hidden" id="navMessages" onclick="openPrivateMessages(this)">💬 الرسائل الخاصة</button>
-                    <button class="nav-btn nav-hidden" id="navGroups" onclick="openGroups(this)">👥 الغروبات</button>
+                    <button class="nav-btn nav-hidden" id="navGroups" onclick="openGroups(this)">👥 المجموعات</button>
                     <button class="nav-btn nav-hidden" id="navStudyRoom" onclick="showMainSection('studyRoom', this)">👥 غرفة المذاكرة</button>
                     <button class="nav-btn" id="navSocial" onclick="openSocialWindow(this)">💬 المحادثات والمذاكرة</button>
-                    <button class="nav-btn" id="navSharing" onclick="showMainSection('sharing', this)">🤝 مشاركة مشاريع</button>
+                    <button class="nav-btn" id="navSharing" onclick="showMainSection('sharing', this)">🤝 مشاركة المشاريع</button>
                 </div>
             </div>
             <div class="nav-group">
@@ -321,10 +321,10 @@
 
                         <div id="gpaPanel" class="hidden" style="margin-top:20px; text-align:right; background:var(--bg-dark); padding:15px; border-radius:8px; border:1px solid var(--border);">
                             <h4 id="gpaPanelTitle" style="color:var(--accent); margin-bottom:10px;">إدخال مواد المعدل الجامعي</h4>
-                            <div class="row-flex">
-                                <input type="text" id="gpaSubj" placeholder="المادة" style="flex:1; padding:10px; background:var(--card-bg); color:#0f172a; border:1px solid var(--border); border-radius:6px;">
-                                <input type="number" id="gpaGrade" step="0.01" min="0" max="20" placeholder="العلامة (/20)" style="width:110px; padding:10px; background:var(--card-bg); color:#0f172a; border:1px solid var(--border); border-radius:6px;">
-                                <input type="number" id="gpaCoeff" step="1" min="1" placeholder="المعامل" style="width:90px; padding:10px; background:var(--card-bg); color:#0f172a; border:1px solid var(--border); border-radius:6px;">
+                            <div class="row-flex gpa-input-row">
+                                <input type="text" id="gpaSubj" placeholder="المادة" style="flex:1; min-width:0; padding:10px; background:var(--card-bg); color:#0f172a; border:1px solid var(--border); border-radius:6px;">
+                                <input type="text" inputmode="decimal" dir="ltr" id="gpaGrade" placeholder="العلامة (/20)" style="width:110px; padding:10px; background:var(--card-bg); color:#0f172a; border:1px solid var(--border); border-radius:6px;">
+                                <input type="text" inputmode="decimal" dir="ltr" id="gpaCoeff" value="1" placeholder="المعامل" style="width:90px; padding:10px; background:var(--card-bg); color:#0f172a; border:1px solid var(--border); border-radius:6px;">
                                 <button class="btn" id="gpaAddBtn" onclick="addGpaItem()" style="width:auto;">إضافة</button>
                             </div>
                             <div id="gpaList" class="sensitive-content" style="max-height: 150px; overflow-y: auto;"></div>
@@ -338,12 +338,12 @@
                     <div class="card">
                         <h3 id="graphCardTitle">📈 رسم المنحنيات الرياضية (دالة f(x))</h3>
                         <p id="graphHintText" style="font-size: 13px; color: #64748b; margin-bottom: 12px;">أدخل دالة بدلالة x (مثال: `x * x` أو `sin(x)`):</p>
-                        <div class="row-flex">
-                            <input type="text" id="funcInput" value="x * x" placeholder="أدخل الدالة f(x)..." style="flex:1; padding:12px; background:var(--bg-dark); border:1px solid var(--border); color:#0f172a; border-radius:8px; font-size:15px; direction:ltr; text-align:left;" oninput="notifyWatcherActivity('graph')">
+                        <div class="row-flex graph-input-row">
+                            <input type="text" id="funcInput" value="x * x" placeholder="أدخل الدالة f(x)..." style="flex:1; min-width:0; padding:12px; background:var(--bg-dark); border:1px solid var(--border); color:#0f172a; border-radius:8px; font-size:15px; direction:ltr; text-align:left;" oninput="notifyWatcherActivity('graph')">
                             <button class="btn" id="drawGraphBtn" onclick="drawGraph()" style="width:auto; background:var(--accent); color:#ffffff;">رسم المنحنى</button>
                             <button type="button" class="send-to-note-btn" onclick="sendFunctionToNote()">📝 إرسال إلى ملاحظة</button>
                         </div>
-                        <div style="background: var(--bg-dark); padding: 15px; border-radius: 12px; border: 1px solid var(--border); position: relative; height: 350px;">
+                        <div class="graph-canvas-wrap" style="background: var(--bg-dark); padding: 15px; border-radius: 12px; border: 1px solid var(--border); position: relative; height: 350px;">
                             <canvas id="mathChart"></canvas>
                         </div>
                     </div>
@@ -756,6 +756,17 @@
                                     </div>
                                 </div>
 
+                                <!-- مؤشر تقدم التحسين الذكي NVIDIA AI -->
+                                <div class="i2v-ai-progress-box hidden" id="i2vAiProgressBox" aria-live="polite">
+                                    <div class="i2v-ai-progress-head">
+                                        <span id="i2vAiProgressLabel">جاري التحليل بالذكاء الاصطناعي...</span>
+                                        <span id="i2vAiProgressPct" class="i2v-progress-pct" dir="ltr">0%</span>
+                                    </div>
+                                    <div class="i2v-ai-progress-track">
+                                        <div class="i2v-ai-progress-fill" id="i2vAiProgressBar"></div>
+                                    </div>
+                                </div>
+
                                 <!-- بطاقة ملخص واقتراحات الذكاء الاصطناعي -->
                                 <div class="i2v-ai-banner hidden" id="i2vAiBanner" aria-live="polite">
                                     <div class="i2v-ai-banner-header">
@@ -786,7 +797,7 @@
                                     <div class="controls-grid">
                                         <div class="field">
                                             <label for="i2vDuration">المدة الافتراضية لكل صورة (ث)</label>
-                                            <input type="number" id="i2vDuration" min="1" max="20" step="0.5" value="2.5" />
+                                            <input type="text" inputmode="decimal" dir="ltr" id="i2vDuration" value="2.5" placeholder="2.5" aria-label="المدة الافتراضية لكل صورة بالثواني" />
                                         </div>
 
                                         <div class="field">
@@ -815,7 +826,7 @@
 
                                         <div class="field">
                                             <label for="i2vTransitionDur">مدة الانتقال (ثانية)</label>
-                                            <input type="number" id="i2vTransitionDur" min="0.2" max="1.5" step="0.1" value="0.5" />
+                                            <input type="text" inputmode="decimal" dir="ltr" id="i2vTransitionDur" value="0.5" placeholder="0.5" aria-label="مدة الانتقال بالثواني" />
                                         </div>
                                     </div>
                                 </section>
@@ -944,7 +955,7 @@
                                             </div>
                                             <div class="field">
                                                 <label for="i2vAudioOffset">بدء الصوت من الثانية</label>
-                                                <input type="number" id="i2vAudioOffset" min="0" max="600" step="1" value="0" />
+                                                <input type="text" inputmode="decimal" dir="ltr" id="i2vAudioOffset" value="0" placeholder="0" />
                                             </div>
                                         </div>
                                         <div class="i2v-advanced-toggles">
@@ -965,10 +976,14 @@
                                     <button type="button" class="btn btn-reset-video" id="i2vClearVideoBtn" title="تفريغ الفيديو المولّد وإعادة تعيين شاشة العرض">🗑️ تفريغ النتيجة</button>
                                 </div>
 
-                                <div class="progress-wrap" aria-hidden="true">
+                                <div class="i2v-progress-header" id="i2vProgressHeader">
+                                    <span id="i2vProgressStage">جاهز للبدء</span>
+                                    <span id="i2vProgressPercent" class="i2v-progress-pct" dir="ltr">0%</span>
+                                </div>
+                                <div class="progress-wrap" id="i2vProgressWrap" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-valuetext="جاهز للبدء">
                                     <div class="progress-bar" id="i2vProgressBar"></div>
                                 </div>
-                                <div class="status-text" id="i2vStatus">جاهز للبدء.</div>
+                                <div class="status-text" id="i2vStatus" aria-live="polite">جاهز للبدء.</div>
 
                                 <div class="i2v-footer-strip">
                                     <span class="i2v-footer-chip" title="اختصار لوحة المفاتيح">⌨️ Esc للإيقاف</span>
@@ -1667,13 +1682,13 @@
                     <aside class="pm-friends">
                         <div class="pm-friends-header">
                             <div class="pm-friends-title-group">
-                                <h3 class="pm-title" style="margin:0;">الغروبات والمجموعات</h3>
+                                <h3 class="pm-title" style="margin:0;">المجموعات الدراسية</h3>
                                 <button type="button" class="pm-exit-hub-btn" onclick="openPlatformHub()">الأقسام الرئيسية</button>
                             </div>
                             <div class="pm-friends-actions">
                                 <button type="button" class="pm-primary-action-btn" onclick="openCreateGroupFromGroups()">
                                     <svg class="ds-svg-icon" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
-                                    <span>إنشاء غروب</span>
+                                    <span>إنشاء مجموعة</span>
                                 </button>
                                 <button type="button" class="pm-secondary-action-btn" onclick="openPrivateMessages(document.getElementById('navSocial'))">
                                     <span>الأصدقاء</span>
@@ -1683,20 +1698,20 @@
 
                         <div id="grpQuickCreateDrawer" class="pm-add-friend-drawer hidden">
                             <div class="pm-col" style="margin-bottom:0;">
-                                <input id="grpName" class="pm-input" maxlength="60" placeholder="اسم الغروب الجديد">
+                                <input id="grpName" class="pm-input" maxlength="60" placeholder="اسم المجموعة الجديدة">
                                 <button type="button" class="pm-primary-action-btn" onclick="grpCreate()">إنشاء وفتح</button>
                             </div>
                         </div>
 
                         <div id="grpInvitesSection" class="pm-inline-invites hidden">
-                            <div style="font-size:12px; font-weight:700; color:var(--ds-muted); margin-bottom:6px;">دعوات الغروبات الواردة</div>
+                            <div style="font-size:12px; font-weight:700; color:var(--ds-muted); margin-bottom:6px;">دعوات المجموعات الواردة</div>
                             <div id="grpInvites" class="pm-friend-list"></div>
                         </div>
 
                         <div id="grpList" class="pm-friend-list"></div>
                     </aside>
                     <section class="pm-chat">
-                        <div id="grpHeader" class="pm-header">اختر غروباً أو أنشئ واحداً</div>
+                        <div id="grpHeader" class="pm-header">اختر مجموعة أو أنشئ واحدة</div>
                         <div id="grpAdminBox" class="pm-admin hidden">
                             <div class="pm-admin-invite-row">
                                 <select id="grpInviteSelect" class="pm-input"></select>
@@ -1706,7 +1721,7 @@
                         </div>
                         <div id="grpMessages" class="pm-messages"></div>
                         <div class="pm-input-row">
-                            <input id="grpInput" class="pm-input" type="text" maxlength="500" placeholder="اكتب رسالة للغروب..." disabled>
+                            <input id="grpInput" class="pm-input" type="text" maxlength="500" placeholder="اكتب رسالة للمجموعة..." disabled>
                             <button id="grpSend" class="word-tool-btn" type="button" disabled>إرسال</button>
                         </div>
                         <div id="grpStatus" class="ar2-status"></div>
@@ -2157,7 +2172,7 @@
                             </div>
                             <div class="pm-header-user-info">
                                 <h3 id="studyRoomTitle" class="pm-header-name" style="margin:0;">غرفة المذاكرة</h3>
-                                <span id="studyActiveCountBadge" class="pm-header-status study-active-meta">3 طلاب نشطون</span>
+                                <span id="studyActiveCountBadge" class="pm-header-status study-active-meta">متاح للمذاكرة</span>
                             </div>
                         </div>
 
@@ -2236,7 +2251,7 @@
                                         <span class="ff-id-code-pill" id="ffMyIdBadge">ID: #1001</span>
                                         <button type="button" class="copy-mini-btn" onclick="ffCopyMyPlayerId()">📋 نسخ</button>
                                     </div>
-                                    <span id="ffFirebaseSyncStatus" style="font-size:11px; color:#64748b;">Firebase: جاهز</span>
+                                    <span id="ffFirebaseSyncStatus" style="font-size:11px; color:#64748b;">المزامنة السحابية: متاحة</span>
                                 </div>
                                 <div class="ff-search-bar">
                                     <input type="text" id="ffSearchFriendIdInput" placeholder="أدخل ID الصديق للبحث والإضافة (مثال: 2045)" onkeypress="if(event.key==='Enter') ffSearchAndPreviewFriend()">
@@ -2267,8 +2282,8 @@
                     <div class="study-chat-focused">
                         <div id="studyChatMessages" class="chat-box-messages"></div>
                         <div class="row-flex" style="margin-bottom:0;">
-                            <input type="text" id="studyChatInput" placeholder="اكتب رسالة أو سؤالاً لزملائك في الغرفة..." style="flex:1; padding:12px; background:var(--bg-dark); border:1px solid var(--border); color:#0f172a; border-radius:8px; font-size:14px;" onkeypress="if(event.key==='Enter') sendStudyMessage()">
-                            <button class="btn" onclick="sendStudyMessage()" style="width:auto;">إرسال 📤</button>
+                            <input type="text" id="studyChatInput" placeholder="اكتب رسالة..." aria-label="اكتب رسالة للغرفة" style="flex:1; background:var(--bg-dark); border:1px solid var(--border); color:#0f172a; border-radius:10px;" onkeypress="if(event.key==='Enter') sendStudyMessage()">
+                            <button type="button" id="studySendBtn" class="btn messenger-send-btn" onclick="sendStudyMessage()" title="إرسال" aria-label="إرسال">إرسال</button>
                         </div>
                     </div>
                 </div>
@@ -2340,25 +2355,24 @@
                     <strong style="color:var(--accent); font-size:14px;">🤖 مراقب النافذة الذكي</strong>
                     <button type="button" id="botDrawerCloseBtn" aria-label="إغلاق لوحة المساعد" style="background:transparent; border:none; color:#64748b; cursor:pointer; font-size:15px;">✕</button>
                 </div>
-                <div id="botLiveContextBox" class="bot-context-box">جاري مراقبة النافذة الحالية...</div>
+                <div id="botLiveContextBox" class="bot-context-box">أنت الآن في مساحة العمل الرئيسية.</div>
                 <div style="display:flex; gap:6px; margin-bottom:8px; flex-wrap:wrap;">
-                    <button type="button" onclick="analyzeCurrentActivityWithBot()" style="flex:1; background:#10b981; color:#fff; border:none; padding:7px 10px; border-radius:7px; cursor:pointer; font-size:11px; font-weight:bold;">👁️ علّق على ما أفعله الآن</button>
+                    <button type="button" onclick="analyzeCurrentActivityWithBot()" style="flex:1; background:#10b981; color:#fff; border:none; padding:7px 10px; border-radius:7px; cursor:pointer; font-size:11px; font-weight:bold;">✨ ملخص القسم الحالي</button>
                     <button type="button" onclick="sendBotInsightToNote()" style="background:var(--primary); color:#fff; border:none; padding:7px 10px; border-radius:7px; cursor:pointer; font-size:11px; font-weight:bold;">📝 لملاحظة</button>
                 </div>
                 <div id="botMiniChat" class="bot-mini-chat"></div>
                 <div style="display:flex; gap:6px; align-items:center; width:100%;">
-                    <input type="text" id="botMiniInput" placeholder="اسأل الروبوت عما تفعله..." style="flex:1 1 0; min-width:0; width:0; padding:8px; background:var(--bg-dark); color:#0f172a; border:1px solid var(--border); border-radius:7px; font-size:12px;" onkeypress="if(event.key==='Enter') sendBotMiniPrompt()">
+                    <input type="text" id="botMiniInput" placeholder="اسأل المساعد عن القسم الحالي..." style="flex:1 1 0; min-width:0; width:0; padding:8px; background:var(--bg-dark); color:#0f172a; border:1px solid var(--border); border-radius:7px; font-size:12px;" onkeypress="if(event.key==='Enter') sendBotMiniPrompt()">
                     <button type="button" onclick="sendBotMiniPrompt()" style="flex-shrink:0; background:var(--accent); color:#ffffff; border:none; padding:8px 11px; border-radius:7px; cursor:pointer; font-size:12px; font-weight:bold;">إرسال</button>
                 </div>
             </div>
 
             <div class="bot-controls-row">
-                <div id="botSpeechBubble" class="bot-speech-bubble" role="button" tabindex="0">أراقب نافذتك الآن... اضغط للتحدث أو اسحبني 🤖</div>
-                <button type="button" id="botQuietToggleBtn" class="bot-quiet-btn" aria-label="كتم أو إظهار فقاعة المساعد">🔇</button>
+                <div id="botSpeechBubble" class="bot-speech-bubble" role="button" tabindex="0">المساعد الذكي جاهز لمساعدتك</div>
+                <button type="button" id="botQuietToggleBtn" class="bot-quiet-btn" aria-label="إظهار أو إخفاء فقاعة المساعد">💬</button>
             </div>
 
-            <button type="button" id="botFabBtn" class="bot-robot bot-fab-btn" title="الروبوت الذكي المراقب" aria-label="فتح أو إغلاق لوحة المساعد الذكي" aria-controls="botInspectorDrawer" aria-expanded="false">
-                <span class="bot-watch-tag" id="botMoodTag">👁️</span>
+            <button type="button" id="botFabBtn" class="bot-robot bot-fab-btn" title="المساعد الذكي" aria-label="فتح أو إغلاق لوحة المساعد الذكي" aria-controls="botInspectorDrawer" aria-expanded="false">
                 <div class="bot-antenna"></div>
                 <div class="bot-face-visor">
                     <div class="bot-eye" id="botEyeLeft"><div class="bot-pupil"></div></div>
@@ -2720,6 +2734,7 @@
     <script src="sync-security.js"></script>
     <script src="ui-core.js"></script>
     <script src="win-calc-graph.js"></script>
+    <script src="note-editor-utils.js"></script>
     <script src="win-notes.js"></script>
     <script src="note-pdf.js"></script>
     <script src="win-workshop.js"></script>

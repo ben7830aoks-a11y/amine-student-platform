@@ -5,8 +5,8 @@
    ========================================================================== */
 (function () {
     const TABS = [
-        { key: 'messages', label: 'المحادثات والأصدقاء', open: (btn) => window.openPrivateMessages && window.openPrivateMessages(btn) },
-        { key: 'groups', label: 'الغروبات', open: (btn) => window.openGroups && window.openGroups(btn) },
+        { key: 'messages', label: 'المحادثات', open: (btn) => window.openPrivateMessages && window.openPrivateMessages(btn) },
+        { key: 'groups', label: 'المجموعات', open: (btn) => window.openGroups && window.openGroups(btn) },
         { key: 'studyRoom', label: 'غرفة المذاكرة', open: (btn) => typeof showMainSection === 'function' && showMainSection('studyRoom', btn) }
     ];
 

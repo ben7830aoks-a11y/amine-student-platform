@@ -75,6 +75,10 @@
             } catch (_) {}
         }
 
+        function getBotBottomInset() {
+            return (typeof window !== 'undefined' && window.innerWidth <= 767) ? 84 : 8;
+        }
+
         function clampBotIntoViewport() {
             try {
                 const wrapper = document.getElementById('floatingBotWrapper');
@@ -87,7 +91,8 @@
                     { left: l, top: t },
                     { width: window.innerWidth, height: window.innerHeight },
                     { width: wrapper.offsetWidth, height: wrapper.offsetHeight },
-                    8
+                    8,
+                    getBotBottomInset()
                 );
                 if (!safePos) return;
                 wrapper.style.left = safePos.left + 'px';
@@ -142,7 +147,10 @@
             const b = document.getElementById('botSpeechBubble');
             const q = document.getElementById('botQuietToggleBtn');
             if (b) b.classList.toggle('hidden', Boolean(botQuietMode));
-            if (q) q.textContent = botQuietMode ? '👁️' : '🔇';
+            if (q) {
+                q.textContent = botQuietMode ? '💬' : '🔕';
+                q.title = botQuietMode ? 'إظهار التلميح السريع' : 'إخفاء التلميح السريع';
+            }
         }
 
         function syncFloatingBotLayout() {
@@ -197,7 +205,7 @@
 
                 const savedPos = utils.safeParseJson(utils.safeReadStorage(storage, 'smartStudentBotPos', null), null);
                 if (savedPos && typeof savedPos.left === 'number' && typeof savedPos.top === 'number' && !Number.isNaN(savedPos.left) && !Number.isNaN(savedPos.top)) {
-                    const safePos = utils.computeSafePosition(savedPos, { width: window.innerWidth, height: window.innerHeight }, { width: 88, height: 88 }, 8);
+                    const safePos = utils.computeSafePosition(savedPos, { width: window.innerWidth, height: window.innerHeight }, { width: 72, height: 72 }, 8, getBotBottomInset());
                     if (safePos) {
                         wrapper.style.left = safePos.left + 'px';
                         wrapper.style.top = safePos.top + 'px';
@@ -238,8 +246,9 @@
                     const safePos = utils.computeSafePosition(
                         { left: dragInfo.origLeft + dx, top: dragInfo.origTop + dy },
                         { width: window.innerWidth, height: window.innerHeight },
-                        { width: wrapper.offsetWidth || 80, height: wrapper.offsetHeight || 80 },
-                        8
+                        { width: wrapper.offsetWidth || 72, height: wrapper.offsetHeight || 72 },
+                        8,
+                        getBotBottomInset()
                     );
                     if (safePos) {
                         wrapper.style.left = safePos.left + 'px';
@@ -278,8 +287,8 @@
                 });
 
                 const mc = document.getElementById('botMiniChat');
-                if (mc && mc.children.length === 0) appendBotMiniMsg('روبوت المراقبة 🤖', 'أهلاً! أتابع نافذتك وأساعدك.', false);
-                refreshBotLiveObservation('جاهز');
+                if (mc && mc.children.length === 0) appendBotMiniMsg('المساعد الذكي 🤖', 'أهلاً! أنا جاهز لمساعدتك في القسم الحالي.', false);
+                refreshBotLiveObservation('');
             } else {
                 syncFloatingBotLayout();
             }
@@ -288,29 +297,51 @@
         function getCurrentLiveContextSummary() {
             const sec = typeof activeSectionId !== 'undefined' ? activeSectionId : 'projects';
             const sub = typeof activeSubTabId !== 'undefined' ? activeSubTabId : 'calcGraph';
+            const subLabels = {
+                calcGraph: '🔢 الآلة الحاسبة والرسوم',
+                notes: '📝 دفتر الملاحظات',
+                workshop: '🛠️ ورشة المهام',
+                img2vid: '🎬 تحويل الصور إلى فيديو',
+                pdfTools: '📄 معالجات PDF'
+            };
+            const secLabels = {
+                projects: '🚀 بناء المشاريع',
+                exams: '📝 الاختبارات والتصحيح',
+                aiAssistant: '🤖 المساعد الذكي',
+                studyRoom: '👥 غرفة المذاكرة',
+                messages: '💬 الرسائل الخاصة',
+                groups: '👥 المجموعات الدراسية',
+                sharing: '🤝 مجتمع المشاريع',
+                battleArena: '⚔️ ساحة المعارك',
+                arena2: '⚔️ ساحة المعارك',
+                profile: '⚙️ الحساب والملف الشخصي'
+            };
             if (sec === 'projects' && sub === 'notes') {
-                const title = document.getElementById('activeNoteTitle')?.value.trim() || 'بدون عنوان';
-                return { windowName: '📝 دفتر الملاحظات', mood: '✍️', shortBubble: `أراقب "${title}"`, detail: `الملاحظة: "${title}"` };
+                const title = document.getElementById('activeNoteTitle')?.value.trim() || 'مستند جديد';
+                return { windowName: '📝 دفتر الملاحظات', mood: '✍️', shortBubble: `دفتر الملاحظات: ${title}`, detail: `المستند الحالي: "${title}"` };
             }
-            return { windowName: 'مرساة طالب', mood: '👁️', shortBubble: 'أراقب نافذتك...', detail: `القسم: ${sec}` };
+            if (sec === 'projects') {
+                const subTitle = subLabels[sub] || 'بناء المشاريع';
+                return { windowName: subTitle, mood: '✨', shortBubble: subTitle, detail: `القسم الحالي: ${subTitle}` };
+            }
+            const secTitle = secLabels[sec] || 'مرساة طالب';
+            return { windowName: secTitle, mood: '🤖', shortBubble: secTitle, detail: `القسم الحالي: ${secTitle}` };
         }
 
-        function refreshBotLiveObservation(actionLabel = '') {
+        function refreshBotLiveObservation() {
             try {
                 const ctx = getCurrentLiveContextSummary();
                 const b = document.getElementById('botSpeechBubble');
-                const m = document.getElementById('botMoodTag');
                 const cb = document.getElementById('botLiveContextBox');
-                if (m) m.textContent = ctx.mood;
-                if (b) b.textContent = actionLabel ? `${ctx.shortBubble} (${actionLabel})` : ctx.shortBubble;
+                if (b) b.textContent = ctx.shortBubble;
                 if (cb) {
                     const safeDetail = typeof escapeHtml === 'function' ? escapeHtml(ctx.detail) : String(ctx.detail || '');
-                    cb.innerHTML = `<strong style="color:var(--accent);">ما أراه الآن:</strong><br>${safeDetail}`;
+                    cb.innerHTML = `<strong style="color:var(--accent);">السياق الحالي:</strong><br>${safeDetail}`;
                 }
             } catch (_) {}
         }
 
-        function notifyWatcherActivity() { refreshBotLiveObservation('تحديث'); }
+        function notifyWatcherActivity() { refreshBotLiveObservation(); }
 
         function toggleBotDrawer(forceState = null) {
             const d = document.getElementById('botInspectorDrawer');
@@ -349,7 +380,7 @@
         function analyzeCurrentActivityWithBot() {
             const ctx = getCurrentLiveContextSummary();
             lastBotInsight = `[${ctx.windowName}] ${ctx.detail}`;
-            appendBotMiniMsg('روبوت المراقبة 🤖', ctx.detail, false);
+            appendBotMiniMsg('المساعد الذكي 🤖', ctx.detail, false);
         }
 
         function sendBotMiniPrompt() {
@@ -361,22 +392,22 @@
                 window.Platform.askAi(text, { taskProfile: 'teacher_assistant' })
                     .then(reply => {
                         lastBotInsight = reply;
-                        appendBotMiniMsg('روبوت المراقبة 🤖', reply, false);
+                        appendBotMiniMsg('المساعد الذكي 🤖', reply, false);
                     })
                     .catch(err => {
-                        appendBotMiniMsg('روبوت المراقبة 🤖', (err && err.message) || 'تعذر الحصول على الرد الآن.', false);
+                        appendBotMiniMsg('المساعد الذكي 🤖', (err && err.message) || 'تعذر الحصول على الرد الآن.', false);
                     });
             } else {
                 const reply = 'أهلاً بك! تم استلام سؤالك وجاري المتابعة.';
                 lastBotInsight = reply;
-                setTimeout(() => appendBotMiniMsg('روبوت المراقبة 🤖', reply, false), 250);
+                setTimeout(() => appendBotMiniMsg('المساعد الذكي 🤖', reply, false), 250);
             }
         }
 
         function sendBotInsightToNote() {
             if (!lastBotInsight) analyzeCurrentActivityWithBot();
             if (typeof appendToActiveNote === 'function') {
-                appendToActiveNote(`🤖 ملاحظة الروبوت:\n${lastBotInsight}`);
+                appendToActiveNote(`🤖 ملاحظة المساعد:\n${lastBotInsight}`);
             }
         }
 

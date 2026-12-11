@@ -48,6 +48,17 @@
                 }
             }
         }
+
+        // 3. Study Room send button
+        const studySend = $('studySendBtn');
+        if (studySend && !studySend.__messengerPatched) {
+            studySend.__messengerPatched = true;
+            studySend.innerHTML = SEND_SVG;
+            studySend.title = 'إرسال';
+            studySend.setAttribute('aria-label', 'إرسال');
+            studySend.className = 'btn messenger-send-btn';
+            studySend.removeAttribute('style');
+        }
     }
 
     const obs = new MutationObserver(() => patchSendButtons());
