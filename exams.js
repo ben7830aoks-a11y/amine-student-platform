@@ -1858,7 +1858,8 @@
             const shot = await toJpeg(f);
             tchDirectPhoto = shot;
             if (previewEl) {
-                previewEl.innerHTML = `<div class="ex-annotated-paper-box"><img class="ex-annotated-paper-img" src="${esc(shot.url)}" alt="ورقة الامتحان" style="max-height:240px;" onerror="window.exHandleImgError(this)"></div>`;
+                previewEl.innerHTML = `<div class="ex-annotated-paper-box"><img class="ex-annotated-paper-img" ${renderSafeImgAttr(shot.url)} alt="ورقة الامتحان" style="max-height:240px;" onerror="window.exHandleImgError(this)"></div>`;
+                hydrateSafeExamImages(previewEl);
             }
             if (statusEl) statusEl.textContent = '✅ الورقة جاهزة للتحليل والتصحيح';
             if (submitBtn) submitBtn.disabled = false;
@@ -1938,9 +1939,9 @@
 
         let data = null;
         try {
-            const headers = { 'Content-Type': 'application/json' };
-            const clientApiKey = window.AiService && typeof window.AiService.resolveClientApiKey === 'function' ? window.AiService.resolveClientApiKey() : '';
-            if (clientApiKey) headers['x-nvidia-api-key'] = clientApiKey;
+            const headers = (typeof window.getAuthHeaders === 'function')
+                ? await window.getAuthHeaders({ 'Content-Type': 'application/json' })
+                : { 'Content-Type': 'application/json' };
 
             const res = await fetch(endpointInfo.url, {
                 method: 'POST',
@@ -3508,7 +3509,8 @@ ${scratch ? scratch : '(اكتفى الطالب برفع صور ورقة الح�
     function drawShots() {
         const box = $('exThumbs');
         if (!box) return;
-        box.innerHTML = shots.map((s, i) => `<div class="ex-thumb"><img src="${esc(safeImgUrl(s.url || s.serverUrl))}" alt="صورة الحل" onerror="window.exHandleImgError(this)"><button type="button" class="ex-rm" aria-label="حذف الصورة" data-i="${i}">✕</button></div>`).join('');
+        box.innerHTML = shots.map((s, i) => `<div class="ex-thumb"><img ${renderSafeImgAttr(safeImgUrl(s.url || s.serverUrl))} alt="صورة الحل" onerror="window.exHandleImgError(this)"><button type="button" class="ex-rm" aria-label="حذف الصورة" data-i="${i}">✕</button></div>`).join('');
+        hydrateSafeExamImages(box);
         box.querySelectorAll('.ex-rm').forEach(b => b.onclick = () => { shots.splice(Number(b.dataset.i), 1); transcript = ''; drawShots(); renderTranscript(); });
         updateCorrectButtons();
     }
@@ -3586,8 +3588,11 @@ ${scratch ? scratch : '(اكتفى الطالب برفع صور ورقة الح�
                 images
             });
         } else {
+            const headers = (typeof window.getAuthHeaders === 'function')
+                ? await window.getAuthHeaders({ 'Content-Type': 'application/json' })
+                : { 'Content-Type': 'application/json' };
             const res = await fetch(window.Platform.AI_PROXY_URL, {
-                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                method: 'POST', headers,
                 body: JSON.stringify({ prompt, taskProfile: 'grading', images })
             });
             const rawText = await res.text().catch(() => '');

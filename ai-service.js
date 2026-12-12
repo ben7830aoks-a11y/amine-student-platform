@@ -89,26 +89,8 @@
 3. الترتيب والوضوح: نظّم الحل والشرح في نقاط وعناوين واضحة وخطوات مرقمة ومترابطة.
 4. الأمانة الأكاديمية: قدّم إجابات موثوقة ومثبتة، وإن كانت هناك نقطة تحتمل التقدير فبين ذلك بصراحة.`;
 
-    /**
-     * Resolves the NVIDIA API key securely from supported client environments:
-     * - import.meta.env.VITE_NVIDIA_API_KEY (Vite runtime)
-     * - window.__NVIDIA_API_KEY__ (injected runtime config)
-     * - localStorage override (ssp_nvidia_api_key)
-     */
     function resolveClientApiKey() {
-        try {
-            const metaEnv = (new Function("try { return import.meta.env; } catch(_) { return null; }"))();
-            if (metaEnv && metaEnv.VITE_NVIDIA_API_KEY) {
-                return String(metaEnv.VITE_NVIDIA_API_KEY).trim();
-            }
-        } catch (_) {}
-
-        if (typeof window !== 'undefined') {
-            if (window.__NVIDIA_API_KEY__) return String(window.__NVIDIA_API_KEY__).trim();
-            if (window.VITE_NVIDIA_API_KEY) return String(window.VITE_NVIDIA_API_KEY).trim();
-            const stored = localStorage.getItem('ssp_nvidia_api_key');
-            if (stored) return String(stored).trim();
-        }
+        // Security hardening: API keys must stay strictly on the server/worker.
         return '';
     }
 
@@ -194,10 +176,12 @@
             payload.images = options.images.slice(0, 4);
         }
 
-        const clientApiKey = resolveClientApiKey();
-        const headers = { 'Content-Type': 'application/json' };
-        if (clientApiKey) {
-            headers['x-nvidia-api-key'] = clientApiKey;
+        let headers = { 'Content-Type': 'application/json' };
+        if (typeof window !== 'undefined' && typeof window.getAuthHeaders === 'function') {
+            headers = await window.getAuthHeaders(headers);
+        } else if (typeof window !== 'undefined' && typeof window.getFirebaseIdToken === 'function') {
+            const tok = await window.getFirebaseIdToken();
+            if (tok) headers['Authorization'] = 'Bearer ' + tok;
         }
 
         const timeoutMs = Number(options.timeoutMs) || 35000;

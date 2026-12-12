@@ -89,7 +89,7 @@ function saveDirectFactToAiMemory() {
     }
     addCustomFactToAiMemory(factText);
     input.value = "";
-    appendAiMessage("ai", `🧠 تم حفظ المعلومة في ذاكرتي الدائمة: "${factText}". سأعتمد عليها في إجاباتي القادمة!`);
+    appendAiMessage("ai", `🧠 تم حفظ المعلومة في ذاكرتي الدائمة: "${escapeHtml(factText)}". سأعتمد عليها في إجاباتي القادمة!`);
     showToast("تم حفظ المعلومة في ذاكرة AI 🧠");
 }
 
@@ -505,9 +505,13 @@ async function sendAiMessage() {
             images: currentImages.map(img => ({ mime: img.mime, data: img.data })),
             history: aiConversationHistory.slice(-8)
         };
-        const res = await fetch("/api/ai-proxy", {
+        const proxyUrl = (window.Platform && window.Platform.AI_PROXY_URL) || "/api/ai-proxy";
+        const headers = (typeof window.getAuthHeaders === "function")
+            ? await window.getAuthHeaders({ "Content-Type": "application/json" })
+            : { "Content-Type": "application/json" };
+        const res = await fetch(proxyUrl, {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers,
             body: JSON.stringify(payload)
         });
         const data = await res.json().catch(() => null);

@@ -1,63 +1,319 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+const { WebSocket } = require('ws');
 
-test('Security Audit: Database rules structure and path isolation invariants', () => {
-    const fs = require('fs');
-    const path = require('path');
+function loadRules() {
     const rulesPath = path.resolve(__dirname, '../database.rules.json');
     assert.equal(fs.existsSync(rulesPath), true);
+    return JSON.parse(fs.readFileSync(rulesPath, 'utf8')).rules;
+}
 
-    const rulesRaw = fs.readFileSync(rulesPath, 'utf8');
-    const rules = JSON.parse(rulesRaw);
+test('Security Audit: Firebase RTDB rules remove parent wildcards and protect studentIndex', () => {
+    const rules = loadRules();
 
-    assert.ok(rules.rules.users);
-    assert.ok(rules.rules.userNotes);
-    assert.ok(rules.rules.submissions);
-    assert.ok(rules.rules.notifications);
-
-    // Verify userNotes path enforces auth.uid == $uid
-    assert.equal(rules.rules.userNotes['$uid']['.read'], 'auth != null && auth.uid == $uid');
-    assert.equal(rules.rules.userNotes['$uid']['.write'], 'auth != null && auth.uid == $uid');
-
-    // Verify users path enforces auth.uid == $uid for writes
-    assert.equal(rules.rules.users['$uid']['.write'], 'auth != null && auth.uid == $uid');
-
-    // Verify notifications enforce recipient uid match
-    assert.equal(rules.rules.notifications['$uid']['.read'], 'auth != null && auth.uid == $uid');
-});
-
-test('Security Audit: File upload constraints and magic bytes verification helper simulation', () => {
-    function verifyImageMagicBytes(buf, mime) {
-        if (!buf || buf.length < 12) return false;
-        if (mime === 'image/png') {
-            return buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47;
-        }
-        if (mime === 'image/jpeg') {
-            return buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
-        }
-        if (mime === 'image/gif') {
-            const hdr = buf.slice(0, 6).toString('ascii');
-            return hdr === 'GIF87a' || hdr === 'GIF89a';
-        }
-        if (mime === 'image/webp') {
-            return buf.slice(0, 4).toString('ascii') === 'RIFF' && buf.slice(8, 12).toString('ascii') === 'WEBP';
-        }
-        return false;
+    // Parent-level .read/.write must NOT exist on sensitive multi-user containers
+    for (const container of ['conversations', 'messages', 'submissions', 'examSubmissions', 'exerciseComments']) {
+        assert.ok(rules[container], `Missing ${container} rules`);
+        assert.equal(rules[container]['.read'], undefined, `${container} must not allow parent .read`);
+        assert.equal(rules[container]['.write'], undefined, `${container} must not allow parent .write`);
     }
 
-    const validPng = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d]);
-    assert.equal(verifyImageMagicBytes(validPng, 'image/png'), true);
+    // studentIndex must forbid overwriting an existing studentId or hijacking another UID
+    assert.equal(rules.studentIndex['.read'], 'auth != null');
+    assert.equal(
+        rules.studentIndex['$studentId']['.write'],
+        'auth != null && (!data.exists() && newData.val() === auth.uid)'
+    );
+    assert.equal(
+        rules.studentIndex['$studentId']['.validate'],
+        'newData.isString() && newData.val() === auth.uid'
+    );
 
-    const fakePng = Buffer.from('<html>not an image</html>');
-    assert.equal(verifyImageMagicBytes(fakePng, 'image/png'), false);
+    // Private per-user paths
+    assert.equal(rules.userNotes['$uid']['.read'], 'auth != null && auth.uid == $uid');
+    assert.equal(rules.userNotes['$uid']['.write'], 'auth != null && auth.uid == $uid');
+    assert.equal(rules.users['$uid']['.write'], 'auth != null && auth.uid == $uid');
+    assert.equal(rules.notifications['$uid']['.read'], 'auth != null && auth.uid == $uid');
 });
 
-test('Security Audit: Room ID and identifier sanitization against injection', () => {
-    function sanitizeRoomId(raw) {
-        return String(raw || '').replace(/[^a-zA-Z0-9:_-]/g, '').slice(0, 80);
+test('Security Audit: AiService never reads or sends client API keys', () => {
+    const AiService = require('../ai-service.js');
+    assert.equal(AiService.resolveClientApiKey(), '');
+});
+
+test('Security Audit: Server HTTP & WebSocket authentication, ownership, caching, and room authorization', async (t) => {
+    const prevEnv = process.env.NODE_ENV;
+    process.env.NODE_ENV = 'test';
+
+    const srvMod = require('../server.js');
+    const TOKENS = {
+        'valid-token-alice-1234567890': { uid: 'uid_alice', email: 'alice@example.com', name: 'Alice' },
+        'valid-token-bob-123456789012': { uid: 'uid_bob', email: 'bob@example.com', name: 'Bob' }
+    };
+    const MOCK_RTDB = {
+        'users/uid_alice': { username: 'أليس الحقيقية', studentId: '654321' },
+        'users/uid_bob': { username: 'بوب الحقيقي', studentId: '123456' },
+        'conversations/grp_allowed': { createdBy: 'uid_alice', members: { uid_alice: true } },
+        'conversations/grp_secret': { createdBy: 'uid_charlie', members: { uid_charlie: true } }
+    };
+
+    srvMod.setTestHooks({
+        verifyIdToken: async (tok) => {
+            if (!TOKENS[tok]) throw new Error('Invalid test token');
+            return TOKENS[tok];
+        },
+        fetchRtdbJson: async (rtdbPath) => MOCK_RTDB[rtdbPath] || null
+    });
+
+    await new Promise((resolve) => srvMod.server.listen(0, '127.0.0.1', resolve));
+    const addr = srvMod.server.address();
+    const baseUrl = `http://127.0.0.1:${addr.port}`;
+    const wsBaseUrl = `ws://127.0.0.1:${addr.port}/ws`;
+
+    t.after(async () => {
+        srvMod.setTestHooks({});
+        process.env.NODE_ENV = prevEnv;
+        for (const client of srvMod.wss.clients) {
+            try { client.terminate(); } catch (_) {}
+        }
+        await new Promise((resolve) => srvMod.server.close(() => resolve()));
+    });
+
+    // 1. All AI routes must return 401 when unauthenticated or given an invalid token
+    for (const ep of ['/api/ai-proxy', '/api/ai-grade-paper', '/api/ai-video-assist', '/api/ai-transcribe', '/api/ai-tts']) {
+        const res = await fetch(`${baseUrl}${ep}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'x-nvidia-api-key': 'nvapi-spoofed-client-key' },
+            body: JSON.stringify({ prompt: 'مرحبا', text: 'مرحبا' })
+        });
+        assert.equal(res.status, 401, `${ep} must reject unauthenticated requests with 401`);
     }
 
-    assert.equal(sanitizeRoomId('room_math_101'), 'room_math_101');
-    assert.equal(sanitizeRoomId('room<script>alert(1)</script>'), 'roomscriptalert1script');
-    assert.equal(sanitizeRoomId('../../etc/passwd'), 'etcpasswd');
+    const badAuthAi = await fetch(`${baseUrl}/api/ai-proxy`, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'Authorization': 'Bearer invalid-token-value-123456'
+        },
+        body: JSON.stringify({ prompt: 'مرحبا' })
+    });
+    assert.equal(badAuthAi.status, 401);
+
+    // 2. All media endpoints must reject unauthenticated requests with 401
+    const png1x1 = Buffer.from([
+        0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+        0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+        0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+        0x08, 0x06, 0x00, 0x00, 0x00, 0x1f, 0x15, 0xc4,
+        0x89, 0x00, 0x00, 0x00, 0x0a, 0x49, 0x44, 0x41,
+        0x54, 0x78, 0x9c, 0x63, 0x00, 0x01, 0x00, 0x00,
+        0x05, 0x00, 0x01, 0x0d, 0x0a, 0x2d, 0xb4, 0x00,
+        0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae,
+        0x42, 0x60, 0x82
+    ]).toString('base64');
+
+    const unauthImgPost = await fetch(`${baseUrl}/api/images`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mime: 'image/png', dataBase64: png1x1, scope: 'notes' })
+    });
+    assert.equal(unauthImgPost.status, 401);
+
+    const unauthVoicePost = await fetch(`${baseUrl}/api/voice-notes`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mime: 'audio/webm', dataBase64: Buffer.from('audio-bytes').toString('base64'), durationSec: 2 })
+    });
+    assert.equal(unauthVoicePost.status, 401);
+
+    // 3. Authenticated upload, private scope isolation, Cache-Control: private, no-store, and DELETE ownership
+    const aliceToken = 'valid-token-alice-1234567890';
+    const bobToken = 'valid-token-bob-123456789012';
+
+    const aliceUpload = await fetch(`${baseUrl}/api/images`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${aliceToken}` },
+        body: JSON.stringify({ mime: 'image/png', dataBase64: png1x1, scope: 'notes' })
+    });
+    assert.equal(aliceUpload.status, 200);
+    const uploadedImg = await aliceUpload.json();
+    assert.ok(uploadedImg.id);
+    assert.equal(uploadedImg.ownerUid, 'uid_alice');
+
+    const unauthGetImg = await fetch(`${baseUrl}/api/images/${uploadedImg.id}`);
+    assert.equal(unauthGetImg.status, 401);
+
+    const bobGetPrivateImg = await fetch(`${baseUrl}/api/images/${uploadedImg.id}`, {
+        headers: { 'Authorization': `Bearer ${bobToken}` }
+    });
+    assert.equal(bobGetPrivateImg.status, 403);
+
+    const aliceGetImg = await fetch(`${baseUrl}/api/images/${uploadedImg.id}`, {
+        headers: { 'Authorization': `Bearer ${aliceToken}` }
+    });
+    assert.equal(aliceGetImg.status, 200);
+    assert.equal(aliceGetImg.headers.get('cache-control'), 'private, no-store');
+
+    const bobDelImg = await fetch(`${baseUrl}/api/images/${uploadedImg.id}`, {
+        method: 'DELETE',
+        headers: { 'Authorization': `Bearer ${bobToken}` }
+    });
+    assert.equal(bobDelImg.status, 403);
+
+    const aliceDelImg = await fetch(`${baseUrl}/api/images/${uploadedImg.id}`, {
+        method: 'DELETE',
+        headers: { 'Authorization': `Bearer ${aliceToken}` }
+    });
+    assert.equal(aliceDelImg.status, 200);
+
+    const aliceGetAfterDel = await fetch(`${baseUrl}/api/images/${uploadedImg.id}`, {
+        headers: { 'Authorization': `Bearer ${aliceToken}` }
+    });
+    assert.equal(aliceGetAfterDel.status, 404);
+
+    // Voice note auth + Cache-Control check
+    const voiceUp = await fetch(`${baseUrl}/api/voice-notes`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${aliceToken}` },
+        body: JSON.stringify({ mime: 'audio/webm', dataBase64: Buffer.from('mock-voice-data').toString('base64'), durationSec: 3 })
+    });
+    assert.equal(voiceUp.status, 200);
+    const voiceJson = await voiceUp.json();
+    assert.equal(voiceJson.ownerUid, 'uid_alice');
+
+    const unauthVoiceGet = await fetch(`${baseUrl}/api/voice-notes/${voiceJson.id}`);
+    assert.equal(unauthVoiceGet.status, 401);
+
+    const authVoiceGet = await fetch(`${baseUrl}/api/voice-notes/${voiceJson.id}`, {
+        headers: { 'Authorization': `Bearer ${aliceToken}` }
+    });
+    assert.equal(authVoiceGet.status, 200);
+    assert.equal(authVoiceGet.headers.get('cache-control'), 'private, no-store');
+
+    // 4. WebSocket security checks
+    async function connectWsClient() {
+        const ws = new WebSocket(wsBaseUrl);
+        const queue = [];
+        const waiters = [];
+        ws.on('message', (data) => {
+            const parsed = JSON.parse(String(data));
+            if (waiters.length > 0) {
+                waiters.shift()(parsed);
+            } else {
+                queue.push(parsed);
+            }
+        });
+        const nextMsg = () => queue.length > 0
+            ? Promise.resolve(queue.shift())
+            : new Promise((resolve, reject) => {
+                const timer = setTimeout(() => reject(new Error('WS timeout')), 3000);
+                waiters.push((m) => { clearTimeout(timer); resolve(m); });
+            });
+        const welcome = await nextMsg();
+        assert.equal(welcome.type, 'ws:welcome');
+        return { ws, nextMsg };
+    }
+
+    // 4a. Reject room:join before authentication
+    const anonWs = await connectWsClient();
+    anonWs.ws.send(JSON.stringify({ type: 'room:join', room: 'study:general', uid: 'spoofed_uid', name: 'Hacker' }));
+    const anonErr = await anonWs.nextMsg();
+    assert.equal(anonErr.type, 'ws:auth-error');
+    assert.equal(anonErr.code, 'UNAUTHENTICATED');
+    anonWs.ws.close();
+
+    // 4b. Reject invalid token in ws:auth
+    const badWs = await connectWsClient();
+    badWs.ws.send(JSON.stringify({ type: 'ws:auth', token: 'forged-token-12345678901234' }));
+    const badErr = await badWs.nextMsg();
+    assert.equal(badErr.type, 'ws:auth-error');
+    badWs.ws.close();
+
+    // 4c. Server ignores spoofed uid/name, uses authoritative identity, and enforces room membership
+    const aliceWs = await connectWsClient();
+    aliceWs.ws.send(JSON.stringify({
+        type: 'ws:auth',
+        token: aliceToken,
+        uid: 'uid_spoofed_admin',
+        name: 'Fake Admin',
+        studentId: '999999'
+    }));
+    const authedMsg = await aliceWs.nextMsg();
+    assert.equal(authedMsg.type, 'ws:authed');
+    assert.equal(authedMsg.uid, 'uid_alice');
+    assert.equal(authedMsg.name, 'أليس الحقيقية');
+    assert.equal(authedMsg.studentId, '654321');
+
+    // Authorized group
+    aliceWs.ws.send(JSON.stringify({ type: 'room:join', room: 'grp_allowed' }));
+    const peersMsg = await aliceWs.nextMsg();
+    assert.equal(peersMsg.type, 'room:peers');
+    assert.equal(peersMsg.peers[0].uid, 'uid_alice');
+    const wbMsg = await aliceWs.nextMsg();
+    assert.equal(wbMsg.type, 'wb:state');
+
+    // Unauthorized group
+    aliceWs.ws.send(JSON.stringify({ type: 'room:join', room: 'grp_secret' }));
+    const deniedGrp = await aliceWs.nextMsg();
+    assert.equal(deniedGrp.type, 'room:error');
+    assert.equal(deniedGrp.code, 'ROOM_ACCESS_DENIED');
+
+    // Unauthorized DM
+    aliceWs.ws.send(JSON.stringify({ type: 'room:join', room: 'dm_uid_bob_uid_charlie' }));
+    const deniedDm = await aliceWs.nextMsg();
+    assert.equal(deniedDm.type, 'room:error');
+    assert.equal(deniedDm.code, 'ROOM_ACCESS_DENIED');
+
+    aliceWs.ws.close();
+});
+
+test('Security Audit: Cloudflare Worker ai-proxy.js rejects missing/invalid Firebase token with 401', async () => {
+    const workerUrl = pathToFileURL(path.resolve(__dirname, '../ai-proxy.js')).href;
+    const mod = await import(workerUrl);
+    const worker = mod.default;
+
+    const env = {
+        ALLOWED_ORIGIN: 'https://ben7830aoks-a11y.github.io',
+        FIREBASE_PROJECT_ID: 'smart-student-platform-f6eaf',
+        GEMINI_API_KEY: 'dummy-server-key'
+    };
+
+    const optRes = await worker.fetch(new Request('https://ai-proxy.example.workers.dev', {
+        method: 'OPTIONS',
+        headers: { Origin: 'https://ben7830aoks-a11y.github.io' }
+    }), env);
+    assert.equal(optRes.status, 204);
+    assert.match(optRes.headers.get('Access-Control-Allow-Headers') || '', /Authorization/);
+
+    const noTokenRes = await worker.fetch(new Request('https://ai-proxy.example.workers.dev', {
+        method: 'POST',
+        headers: { Origin: 'https://ben7830aoks-a11y.github.io', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt: 'test' })
+    }), env);
+    assert.equal(noTokenRes.status, 401);
+
+    const badOriginRes = await worker.fetch(new Request('https://ai-proxy.example.workers.dev', {
+        method: 'POST',
+        headers: {
+            Origin: 'https://evil.example.com',
+            Authorization: 'Bearer not-a-jwt-token',
+            'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ prompt: 'test' })
+    }), env);
+    assert.equal(badOriginRes.status, 403);
+
+    const badJwtRes = await worker.fetch(new Request('https://ai-proxy.example.workers.dev', {
+        method: 'POST',
+        headers: {
+            Origin: 'https://ben7830aoks-a11y.github.io',
+            Authorization: 'Bearer a.b.c',
+            'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ prompt: 'test' })
+    }), env);
+    assert.equal(badJwtRes.status, 401);
 });

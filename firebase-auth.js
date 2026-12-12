@@ -165,13 +165,45 @@
         const staleUidBox = document.getElementById('uidBox');
         if (staleUidBox) staleUidBox.remove();
         showApp(true);
+        if (window.VoiceComms && typeof window.VoiceComms.refreshAuth === 'function') {
+            try { window.VoiceComms.refreshAuth(); } catch (_) {}
+        }
         loadMainApp();
     }
 
-    // ---- identity helpers used across the app ----
+    // ---- identity & auth token helpers used across the app ----
     window.getCurrentUid = function getCurrentUid() {
         return (window.currentUser && window.currentUser.uid) ||
                (typeof firebase !== 'undefined' && firebase.auth && firebase.auth().currentUser ? firebase.auth().currentUser.uid : '');
+    };
+
+    window.getFirebaseIdToken = async function getFirebaseIdToken(forceRefresh = false) {
+        if (!ready()) return '';
+        const auth = firebase.auth();
+        let user = auth.currentUser;
+        if (!user) {
+            try {
+                const cred = await auth.signInAnonymously();
+                user = cred && cred.user ? cred.user : auth.currentUser;
+            } catch (_) {
+                user = auth.currentUser;
+            }
+        }
+        if (!user || typeof user.getIdToken !== 'function') return '';
+        try {
+            return await user.getIdToken(Boolean(forceRefresh));
+        } catch (_) {
+            return '';
+        }
+    };
+
+    window.getAuthHeaders = async function getAuthHeaders(extraHeaders = {}, forceRefresh = false) {
+        const headers = Object.assign({}, extraHeaders || {});
+        const token = await window.getFirebaseIdToken(forceRefresh);
+        if (token) {
+            headers['Authorization'] = 'Bearer ' + token;
+        }
+        return headers;
     };
 
     // Student ID (what people type) -> Firebase Auth UID (what the database uses)

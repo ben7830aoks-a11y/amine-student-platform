@@ -14,11 +14,20 @@
     function loadImage(src) {
         return new Promise((resolve, reject) => {
             if (!src) return reject(new Error('Empty image source'));
-            const img = new Image();
-            img.crossOrigin = 'anonymous';
-            img.onload = () => resolve(img);
-            img.onerror = () => reject(new Error('Failed to load image for annotation'));
-            img.src = src;
+            const loadWithSrc = (finalSrc) => {
+                const img = new Image();
+                img.crossOrigin = 'anonymous';
+                img.onload = () => resolve(img);
+                img.onerror = () => reject(new Error('Failed to load image for annotation'));
+                img.src = finalSrc;
+            };
+            if (typeof window !== 'undefined' && window.ImageServer && typeof window.ImageServer.fetchAuthorizedBlobUrl === 'function') {
+                window.ImageServer.fetchAuthorizedBlobUrl(src)
+                    .then((resolvedSrc) => loadWithSrc(resolvedSrc || src))
+                    .catch(reject);
+            } else {
+                loadWithSrc(src);
+            }
         });
     }
 
@@ -298,9 +307,12 @@
             const targetUrl = (typeof window !== 'undefined' && window.ImageServer && typeof window.ImageServer.apiUrl === 'function')
                 ? window.ImageServer.apiUrl('/api/images?scope=exam-annotated')
                 : '/api/images?scope=exam-annotated';
+            const headers = (typeof window !== 'undefined' && typeof window.getAuthHeaders === 'function')
+                ? await window.getAuthHeaders({ 'Content-Type': 'application/json' })
+                : { 'Content-Type': 'application/json' };
             const resp = await fetch(targetUrl, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers,
                 body: JSON.stringify({
                     dataBase64: dataUrl,
                     mime: 'image/jpeg',

@@ -1118,9 +1118,12 @@
             if (up && up.id) return { kind: 'id', id: up.id };
           } else {
             const apiUrl = (window.VoiceComms && window.VoiceComms.apiUrl) ? window.VoiceComms.apiUrl('/api/images') : '/api/images';
+            const headers = (typeof window.getAuthHeaders === 'function')
+              ? await window.getAuthHeaders({ 'Content-Type': 'application/json' })
+              : { 'Content-Type': 'application/json' };
             const res = await fetch(apiUrl, {
               method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
+              headers,
               body: JSON.stringify({ mime: 'image/jpeg', dataBase64: b64, scope: 'projects' })
             });
             const up = await res.json().catch(() => ({}));
@@ -1147,9 +1150,12 @@
           const apiUrl = (window.ImageServer && typeof window.ImageServer.apiUrl === 'function')
             ? window.ImageServer.apiUrl('/api/videos?scope=projects')
             : '/api/videos?scope=projects';
+          const headers = (typeof window.getAuthHeaders === 'function')
+            ? await window.getAuthHeaders({ 'Content-Type': baseMime })
+            : { 'Content-Type': baseMime };
           const res = await fetch(apiUrl, {
             method: 'POST',
-            headers: { 'Content-Type': baseMime },
+            headers,
             body: blob
           });
           const data = await res.json().catch(() => ({}));
@@ -1637,9 +1643,15 @@
               currentDuration: getGlobalSlideDurationSec()
             };
 
-            const res = await fetch('/api/ai-video-assist', {
+            const assistUrl = (window.ImageServer && typeof window.ImageServer.apiUrl === 'function')
+              ? window.ImageServer.apiUrl('/api/ai-video-assist')
+              : '/api/ai-video-assist';
+            const headers = (typeof window.getAuthHeaders === 'function')
+              ? await window.getAuthHeaders({ 'Content-Type': 'application/json' })
+              : { 'Content-Type': 'application/json' };
+            const res = await fetch(assistUrl, {
               method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
+              headers,
               body: JSON.stringify(payload)
             });
 

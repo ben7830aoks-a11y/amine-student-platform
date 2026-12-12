@@ -6,6 +6,242 @@ const express = require('express');
 const path = require('path');
 const { WebSocketServer, WebSocket } = require('ws');
 const { GoogleGenAI } = require('@google/genai');
+const admin = require('firebase-admin');
+
+const FIREBASE_PROJECT_ID = process.env.FIREBASE_PROJECT_ID || 'smart-student-platform-f6eaf';
+const FIREBASE_DATABASE_URL = (process.env.FIREBASE_DATABASE_URL || 'https://smart-student-platform-f6eaf-default-rtdb.firebaseio.com').replace(/\/+$/, '');
+
+let hasAdminDatabase = false;
+function initFirebaseAdmin() {
+  if (admin.apps && admin.apps.length > 0) return admin.app();
+  const rawCred = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
+  if (rawCred && rawCred.trim()) {
+    try {
+      const parsed = rawCred.trim().startsWith('{')
+        ? JSON.parse(rawCred)
+        : JSON.parse(fs.readFileSync(rawCred.trim(), 'utf8'));
+      hasAdminDatabase = true;
+      return admin.initializeApp({
+        credential: admin.credential.cert(parsed),
+        projectId: parsed.project_id || FIREBASE_PROJECT_ID,
+        databaseURL: FIREBASE_DATABASE_URL
+      });
+    } catch (err) {
+      console.error('[firebase-admin] Failed to parse FIREBASE_SERVICE_ACCOUNT_JSON:', err && err.message ? err.message : err);
+    }
+  }
+  if (process.env.GOOGLE_APPLICATION_CREDENTIALS && fs.existsSync(process.env.GOOGLE_APPLICATION_CREDENTIALS)) {
+    try {
+      hasAdminDatabase = true;
+      return admin.initializeApp({
+        credential: admin.credential.applicationDefault(),
+        projectId: FIREBASE_PROJECT_ID,
+        databaseURL: FIREBASE_DATABASE_URL
+      });
+    } catch (err) {
+      console.error('[firebase-admin] Failed applicationDefault init:', err && err.message ? err.message : err);
+    }
+  }
+  return admin.initializeApp({
+    projectId: FIREBASE_PROJECT_ID,
+    databaseURL: FIREBASE_DATABASE_URL
+  });
+}
+initFirebaseAdmin();
+
+let customTokenVerifier = null;
+let customRtdbFetcher = null;
+
+async function verifyFirebaseIdToken(rawToken) {
+  const token = String(rawToken || '').trim();
+  if (!token || token.length < 20 || token.length > 8192) {
+    const err = new Error('Missing or malformed Firebase ID token');
+    err.status = 401;
+    err.code = 'UNAUTHENTICATED';
+    throw err;
+  }
+  try {
+    let decoded;
+    if (process.env.NODE_ENV === 'test' && typeof customTokenVerifier === 'function') {
+      decoded = await customTokenVerifier(token);
+    } else {
+      decoded = await admin.auth().verifyIdToken(token);
+    }
+    if (!decoded || !decoded.uid) {
+      throw new Error('Token missing uid');
+    }
+    return {
+      uid: String(decoded.uid),
+      email: String(decoded.email || ''),
+      name: String(decoded.name || ''),
+      isAnonymous: Boolean(decoded.firebase && decoded.firebase.sign_in_provider === 'anonymous'),
+      rawToken: token
+    };
+  } catch (err) {
+    const out = new Error('Invalid or expired Firebase ID token');
+    out.status = 401;
+    out.code = 'INVALID_AUTH_TOKEN';
+    out.cause = err;
+    throw out;
+  }
+}
+
+function extractBearerToken(req) {
+  const authHeader = req && req.headers && req.headers.authorization;
+  if (typeof authHeader !== 'string') return '';
+  const match = authHeader.match(/^Bearer\s+(.+)$/i);
+  return match ? match[1].trim() : '';
+}
+
+async function fetchRtdbJson(rtdbPath, idToken) {
+  const cleanPath = String(rtdbPath || '').replace(/^\/+|\/+$/g, '');
+  if (!cleanPath || cleanPath.includes('..')) return null;
+
+  if (process.env.NODE_ENV === 'test' && typeof customRtdbFetcher === 'function') {
+    return customRtdbFetcher(cleanPath, idToken);
+  }
+
+  if (hasAdminDatabase) {
+    try {
+      const snap = await admin.database().ref(cleanPath).get();
+      return snap.exists() ? snap.val() : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  if (!idToken) return null;
+  const controller = new AbortController();
+  const tid = setTimeout(() => controller.abort(), 4500);
+  try {
+    const url = `${FIREBASE_DATABASE_URL}/${cleanPath.split('/').map(encodeURIComponent).join('/')}.json?auth=${encodeURIComponent(idToken)}`;
+    const res = await fetch(url, { method: 'GET', signal: controller.signal });
+    if (!res.ok) return null;
+    return await res.json().catch(() => null);
+  } catch (_) {
+    return null;
+  } finally {
+    clearTimeout(tid);
+  }
+}
+
+async function fetchAuthoritativeUserProfile(authUser) {
+  const uid = authUser && authUser.uid ? String(authUser.uid) : '';
+  const fallbackName = (authUser && authUser.name ? authUser.name : 'طالب').slice(0, 40) || 'طالب';
+  if (!uid) return { uid: '', name: fallbackName, studentId: '' };
+
+  const userDoc = await fetchRtdbJson(`users/${uid}`, authUser.rawToken);
+  if (userDoc && typeof userDoc === 'object') {
+    return {
+      uid,
+      name: String(userDoc.username || userDoc.name || fallbackName).slice(0, 40) || fallbackName,
+      studentId: String(userDoc.studentId || '').slice(0, 20)
+    };
+  }
+  const pubDoc = await fetchRtdbJson(`publicProfiles/${uid}`, authUser.rawToken);
+  if (pubDoc && typeof pubDoc === 'object') {
+    return {
+      uid,
+      name: String(pubDoc.username || pubDoc.name || fallbackName).slice(0, 40) || fallbackName,
+      studentId: String(pubDoc.studentId || '').slice(0, 20)
+    };
+  }
+  return { uid, name: fallbackName, studentId: '' };
+}
+
+async function verifyWsRoomAccess(authUser, roomId) {
+  if (!authUser || !authUser.uid) {
+    return { ok: false, code: 'UNAUTHENTICATED', error: 'يجب توثيق الهوية أولاً قبل الانضمام للغرفة.' };
+  }
+  const cleanRoom = sanitizeRoomId(roomId);
+  if (!cleanRoom) {
+    return { ok: false, code: 'INVALID_ROOM', error: 'معرّف الغرفة غير صالح.' };
+  }
+
+  // Public study channels and battle arenas are open to any authenticated student
+  if (cleanRoom.startsWith('study:') || cleanRoom.startsWith('arena:')) {
+    return { ok: true, roomId: cleanRoom };
+  }
+
+  // 1-on-1 DM rooms: dm_<uidA>_<uidB>
+  if (cleanRoom.startsWith('dm_')) {
+    const conv = await fetchRtdbJson(`conversations/${cleanRoom}`, authUser.rawToken);
+    if (conv && typeof conv === 'object') {
+      const isMember = Boolean((conv.members && conv.members[authUser.uid] === true) || conv.createdBy === authUser.uid);
+      return isMember
+        ? { ok: true, roomId: cleanRoom }
+        : { ok: false, code: 'ROOM_ACCESS_DENIED', error: 'ليست لديك صلاحية الوصول إلى هذه المحادثة.' };
+    }
+    const parts = cleanRoom.slice(3).split('_').filter(Boolean);
+    if (parts.length >= 2 && parts.includes(authUser.uid)) {
+      return { ok: true, roomId: cleanRoom };
+    }
+    return { ok: false, code: 'ROOM_ACCESS_DENIED', error: 'ليست لديك صلاحية الانضمام إلى هذه المحادثة الخاصة.' };
+  }
+
+  // Group rooms: verify authoritative membership in RTDB conversations/<roomId>
+  const conv = await fetchRtdbJson(`conversations/${cleanRoom}`, authUser.rawToken);
+  if (conv && typeof conv === 'object') {
+    const isMember = Boolean((conv.members && conv.members[authUser.uid] === true) || conv.createdBy === authUser.uid);
+    if (isMember) {
+      return { ok: true, roomId: cleanRoom };
+    }
+  }
+  return { ok: false, code: 'ROOM_ACCESS_DENIED', error: 'ليست لديك صلاحية الانضمام إلى هذه الغرفة أو المجموعة.' };
+}
+
+function createRateLimiter({ windowMs = 60000, max = 30, code = 'RATE_LIMITED', message = 'تم تجاوز الحد المسموح من الطلبات. حاول بعد قليل.' } = {}) {
+  const buckets = new Map();
+  const cleanupTimer = setInterval(() => {
+    const now = Date.now();
+    for (const [key, rec] of buckets.entries()) {
+      if (now >= rec.resetAt) buckets.delete(key);
+    }
+  }, Math.max(10000, windowMs));
+  if (typeof cleanupTimer.unref === 'function') cleanupTimer.unref();
+
+  return function rateLimitMiddleware(req, res, next) {
+    const identity = (req.authUser && req.authUser.uid) || req.ip || 'anon';
+    const now = Date.now();
+    let rec = buckets.get(identity);
+    if (!rec || now >= rec.resetAt) {
+      rec = { count: 0, resetAt: now + windowMs };
+      buckets.set(identity, rec);
+    }
+    rec.count += 1;
+    if (rec.count > max) {
+      const retrySec = Math.max(1, Math.ceil((rec.resetAt - now) / 1000));
+      res.setHeader('Retry-After', String(retrySec));
+      return res.status(429).json({ ok: false, code, error: message });
+    }
+    return next();
+  };
+}
+
+async function requireFirebaseAuth(req, res, next) {
+  const token = extractBearerToken(req);
+  if (!token) {
+    return res.status(401).json({
+      ok: false,
+      code: 'UNAUTHENTICATED',
+      error: 'يرجى تسجيل الدخول لإتمام هذا الطلب.'
+    });
+  }
+  try {
+    req.authUser = await verifyFirebaseIdToken(token);
+    return next();
+  } catch (err) {
+    return res.status(401).json({
+      ok: false,
+      code: (err && err.code) || 'INVALID_AUTH_TOKEN',
+      error: 'جلسة الدخول غير صالحة أو منتهية. يرجى إعادة المحاولة.'
+    });
+  }
+}
+
+const aiRateLimiter = createRateLimiter({ windowMs: 60000, max: 30, message: 'تم تجاوز حد استخدام الذكاء الاصطناعي المؤقت. حاول بعد قليل.' });
+const mediaWriteLimiter = createRateLimiter({ windowMs: 60000, max: 40, message: 'تم تجاوز حد رفع الوسائط المؤقت. حاول بعد قليل.' });
+const mediaReadLimiter = createRateLimiter({ windowMs: 60000, max: 240, message: 'تم تجاوز حد طلبات الوسائط المؤقت. حاول بعد قليل.' });
 
 const app = express();
 const server = http.createServer(app);
@@ -14,6 +250,7 @@ const PORT = (process.env.PORT && process.env.PORT !== process.env.NGINX_PORT)
   : (Number(process.env.DEFAULT_APP_PORT) || 3000);
 const HOST = '0.0.0.0';
 
+app.set('trust proxy', 1);
 app.use(express.json({ limit: '20mb' }));
 app.use('/api', (req, res, next) => applyImageCors(req, res, next));
 
@@ -38,11 +275,10 @@ const NVIDIA_VISION_MODELS = [
   'meta/llama-3.2-11b-vision-instruct'
 ].filter((v, i, a) => v && a.indexOf(v) === i);
 
-function getNvidiaApiKey(req) {
+function getNvidiaApiKey() {
   return (
     process.env.NVIDIA_API_KEY ||
     process.env.VITE_NVIDIA_API_KEY ||
-    (req && req.headers && (req.headers['x-nvidia-api-key'] || (typeof req.headers['authorization'] === 'string' && req.headers['authorization'].replace(/^Bearer\s+/i, '')))) ||
     ''
   ).trim();
 }
@@ -349,7 +585,7 @@ function formatAiError(err) {
 
 // Lightweight status check for AI availability (never leaks keys)
 app.get('/api/ai-status', (req, res) => {
-  const hasNvidia = Boolean(getNvidiaApiKey(req));
+  const hasNvidia = Boolean(getNvidiaApiKey());
   const hasGemini = Boolean(process.env.GEMINI_API_KEY);
   res.json({
     ok: true,
@@ -362,7 +598,7 @@ app.get('/api/ai-status', (req, res) => {
 });
 
 // Unified AI generation endpoint (NVIDIA Nemotron 3 Ultra primary with Gemini fallback)
-app.post('/api/ai-proxy', async (req, res) => {
+app.post('/api/ai-proxy', requireFirebaseAuth, aiRateLimiter, async (req, res) => {
   const prompt = String((req.body && req.body.prompt) || '').slice(0, 16000).trim();
   if (!prompt) {
     return res.status(400).json({ error: 'الرجاء إدخال نص السؤال أو الملاحظة' });
@@ -376,7 +612,7 @@ app.post('/api/ai-proxy', async (req, res) => {
   const systemPrompt = buildSystemPrompt(taskProfile, customInstruction);
   const images = Array.isArray(req.body && req.body.images) ? req.body.images.slice(0, 4) : [];
   const history = Array.isArray(req.body && req.body.history) ? req.body.history.slice(-12) : [];
-  const nvidiaKey = getNvidiaApiKey(req);
+  const nvidiaKey = getNvidiaApiKey();
   const geminiConfigured = Boolean(process.env.GEMINI_API_KEY);
 
   if (!nvidiaKey && !geminiConfigured) {
@@ -455,7 +691,7 @@ app.post('/api/ai-proxy', async (req, res) => {
 });
 
 // Dedicated AI exam & test paper grading with error breakdown and visual coordinates
-app.post('/api/ai-grade-paper', async (req, res) => {
+app.post('/api/ai-grade-paper', requireFirebaseAuth, aiRateLimiter, async (req, res) => {
   const rawImages = Array.isArray(req.body && req.body.images)
     ? req.body.images
     : (req.body && req.body.image ? [req.body.image] : []);
@@ -479,6 +715,9 @@ app.post('/api/ai-grade-paper', async (req, res) => {
       const imgId = path.basename(it);
       const stored = readStoredImage(imgId);
       if (stored && stored.buffer) {
+        if (stored.ownerUid && stored.ownerUid !== req.authUser.uid && isPrivateMediaScope(stored.scope)) {
+          return res.status(403).json({ ok: false, code: 'FORBIDDEN', error: 'لا تملك صلاحية استخدام هذه الصورة.' });
+        }
         mime = stored.mime;
         data = stored.buffer.toString('base64');
       }
@@ -551,7 +790,7 @@ ${teacherId ? '- معرّف الأستاذ المصحح: ' + teacherId : ''}
 3. إذا كان الحل ممتازاً وبدون أي أخطاء، امنح 20 واجعل mistakes فارغة وضع إشارات صح في annotations.
 4. أجب بكائن JSON صالح ومباشر.`;
 
-  const nvidiaKey = getNvidiaApiKey(req);
+  const nvidiaKey = getNvidiaApiKey();
   const ai = getAiClient();
   if (!nvidiaKey && !ai) {
     return res.status(503).json({
@@ -657,7 +896,7 @@ ${teacherId ? '- معرّف الأستاذ المصحح: ' + teacherId : ''}
 });
 
 // AI Video Project Enhancement endpoint powered by NVIDIA NIM (Nemotron)
-app.post('/api/ai-video-assist', async (req, res) => {
+app.post('/api/ai-video-assist', requireFirebaseAuth, aiRateLimiter, async (req, res) => {
   const { generateHeuristicVideoAssistance, normalizeVideoAssistResult } = require('./img2vid-utils.js');
   const { extractAiJsonObject } = require('./exams-utils.js');
 
@@ -684,7 +923,7 @@ app.post('/api/ai-video-assist', async (req, res) => {
     currentDuration
   });
 
-  const nvidiaKey = getNvidiaApiKey(req);
+  const nvidiaKey = getNvidiaApiKey();
   const ai = getAiClient();
 
   if (!nvidiaKey && !ai) {
@@ -802,20 +1041,20 @@ const ALLOWED_AUDIO_MIMES = new Set([
 ]);
 const MAX_VOICE_NOTE_BYTES = 2 * 1024 * 1024;
 const MAX_STORED_CLIPS = 150;
-const voiceNotesStore = new Map(); // id -> { buffer, mime, durationSec, createdAt }
+const voiceNotesStore = new Map(); // id -> { buffer, mime, durationSec, ownerUid, createdAt }
 const VOICE_ID_RE = /^[a-zA-Z0-9_-]{8,40}$/;
 
-function saveVoiceClip(buffer, mime, durationSec) {
+function saveVoiceClip(buffer, mime, durationSec, ownerUid) {
   const id = 'vn_' + crypto.randomBytes(8).toString('hex');
   if (voiceNotesStore.size >= MAX_STORED_CLIPS) {
     const oldestKey = voiceNotesStore.keys().next().value;
     if (oldestKey) voiceNotesStore.delete(oldestKey);
   }
-  voiceNotesStore.set(id, { buffer, mime, durationSec, createdAt: Date.now() });
+  voiceNotesStore.set(id, { buffer, mime, durationSec, ownerUid: String(ownerUid || ''), createdAt: Date.now() });
   return id;
 }
 
-app.post('/api/voice-notes', (req, res) => {
+app.post('/api/voice-notes', requireFirebaseAuth, mediaWriteLimiter, (req, res) => {
   const rawMime = String((req.body && req.body.mime) || 'audio/webm').toLowerCase().trim();
   const baseMime = rawMime.split(';')[0].trim();
   if (!ALLOWED_AUDIO_MIMES.has(rawMime) && !ALLOWED_AUDIO_MIMES.has(baseMime)) {
@@ -830,11 +1069,11 @@ app.post('/api/voice-notes', (req, res) => {
     return res.status(413).json({ error: 'Audio clip too large or empty' });
   }
   const durationSec = Math.max(1, Math.min(300, Math.round(Number(req.body && req.body.durationSec) || 1)));
-  const id = saveVoiceClip(buffer, baseMime, durationSec);
-  return res.json({ id, url: '/api/voice-notes/' + id, durationSec });
+  const id = saveVoiceClip(buffer, baseMime, durationSec, req.authUser.uid);
+  return res.json({ id, url: '/api/voice-notes/' + id, durationSec, ownerUid: req.authUser.uid });
 });
 
-app.get('/api/voice-notes/:id', (req, res) => {
+app.get('/api/voice-notes/:id', requireFirebaseAuth, mediaReadLimiter, (req, res) => {
   const id = String(req.params.id || '');
   if (!VOICE_ID_RE.test(id)) {
     return res.status(400).json({ error: 'Invalid voice note ID' });
@@ -845,8 +1084,26 @@ app.get('/api/voice-notes/:id', (req, res) => {
   }
   res.setHeader('Content-Type', clip.mime);
   res.setHeader('Content-Length', String(clip.buffer.length));
-  res.setHeader('Cache-Control', 'public, max-age=3600');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.setHeader('Pragma', 'no-cache');
   return res.send(clip.buffer);
+});
+
+app.delete('/api/voice-notes/:id', requireFirebaseAuth, (req, res) => {
+  const id = String(req.params.id || '');
+  if (!VOICE_ID_RE.test(id)) {
+    return res.status(400).json({ error: 'Invalid voice note ID' });
+  }
+  const clip = voiceNotesStore.get(id);
+  if (!clip) {
+    return res.status(404).json({ error: 'Voice note not found' });
+  }
+  if (!clip.ownerUid || clip.ownerUid !== req.authUser.uid) {
+    return res.status(403).json({ ok: false, code: 'FORBIDDEN', error: 'لا تملك صلاحية حذف هذا التسجيل.' });
+  }
+  voiceNotesStore.delete(id);
+  return res.json({ ok: true, id });
 });
 
 /* ---------- Persistent disk-backed instant image upload server ---------- */
@@ -878,8 +1135,13 @@ try {
   console.error('[image-server] mkdir failed:', err && err.message ? err.message : err);
 }
 
-const imageHotCache = new Map(); // id -> { buffer, mime, scope, createdAt, ext, size }
-const imageIndex = new Map(); // id -> { mime, scope, createdAt, ext, size, fileName }
+const PRIVATE_MEDIA_SCOPES = new Set(['notes', 'ocr', 'private', 'personal']);
+function isPrivateMediaScope(scope) {
+  return PRIVATE_MEDIA_SCOPES.has(String(scope || '').trim().toLowerCase());
+}
+
+const imageHotCache = new Map(); // id -> { buffer, mime, scope, ownerUid, createdAt, ext, size }
+const imageIndex = new Map(); // id -> { mime, scope, ownerUid, createdAt, ext, size, fileName }
 
 function safeImageStorePath(fileName) {
   const cleanName = path.basename(String(fileName || ''));
@@ -908,6 +1170,7 @@ function hydrateImageIndexFromDisk() {
           id,
           mime: meta.mime,
           scope: String(meta.scope || 'general'),
+          ownerUid: String(meta.ownerUid || ''),
           createdAt: Number(meta.createdAt) || 0,
           ext: meta.ext || MIME_TO_EXT[meta.mime] || 'jpg',
           size: Number(meta.size) || 0,
@@ -963,8 +1226,8 @@ function applyImageCors(req, res, next) {
   if (origin && isAllowedImageOrigin(origin)) {
     res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Vary', 'Origin');
-    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, x-nvidia-api-key, Authorization');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
   }
   if (req.method === 'OPTIONS') {
     return res.status(204).end();
@@ -972,13 +1235,14 @@ function applyImageCors(req, res, next) {
   return next();
 }
 
-function persistUploadedImage(buffer, normalizedMime, scope) {
+function persistUploadedImage(buffer, normalizedMime, scope, ownerUid) {
   const id = 'img_' + crypto.randomBytes(8).toString('hex');
   const ext = MIME_TO_EXT[normalizedMime] || 'jpg';
   const fileName = `${id}.${ext}`;
   const metaName = `${id}.json`;
   const createdAt = Date.now();
   const cleanScope = String(scope || 'general').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32) || 'general';
+  const cleanOwnerUid = String(ownerUid || '').replace(/[^a-zA-Z0-9:_-]/g, '').slice(0, 128);
 
   while (imageIndex.size >= MAX_PERSISTED_IMAGES) {
     const oldestKey = imageIndex.keys().next().value;
@@ -996,6 +1260,7 @@ function persistUploadedImage(buffer, normalizedMime, scope) {
     id,
     mime: normalizedMime,
     scope: cleanScope,
+    ownerUid: cleanOwnerUid,
     createdAt,
     ext,
     size: buffer.length,
@@ -1085,7 +1350,7 @@ function handleImageUploadRequest(req, res) {
   }
 
   try {
-    const saved = persistUploadedImage(buffer, normalizedMime, scope);
+    const saved = persistUploadedImage(buffer, normalizedMime, scope, req.authUser && req.authUser.uid);
     return res.json({
       ok: true,
       id: saved.id,
@@ -1093,7 +1358,8 @@ function handleImageUploadRequest(req, res) {
       chatUrl: '/api/chat-images/' + saved.id,
       mime: saved.mime,
       size: saved.size,
-      scope: saved.scope
+      scope: saved.scope,
+      ownerUid: saved.ownerUid
     });
   } catch (err) {
     console.error('[image-server] save failed:', err && err.message ? err.message : err);
@@ -1110,12 +1376,37 @@ function handleImageGetRequest(req, res) {
   if (!item) {
     return res.status(404).json({ error: 'Image not found or expired' });
   }
+  if (isPrivateMediaScope(item.scope) && item.ownerUid && item.ownerUid !== req.authUser.uid) {
+    return res.status(403).json({ ok: false, code: 'FORBIDDEN', error: 'لا تملك صلاحية عرض هذه الصورة الخاصة.' });
+  }
   res.setHeader('Content-Type', item.mime);
   res.setHeader('Content-Length', String(item.buffer.length));
   res.setHeader('Content-Disposition', 'inline');
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('Cache-Control', 'public, max-age=604800, immutable');
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.setHeader('Pragma', 'no-cache');
   return res.send(item.buffer);
+}
+
+function handleImageDeleteRequest(req, res) {
+  const id = String(req.params.id || '');
+  if (!IMG_ID_RE.test(id)) {
+    return res.status(400).json({ error: 'Invalid image ID' });
+  }
+  const item = readStoredImage(id);
+  if (!item) {
+    return res.status(404).json({ error: 'Image not found' });
+  }
+  if (!item.ownerUid || item.ownerUid !== req.authUser.uid) {
+    return res.status(403).json({ ok: false, code: 'FORBIDDEN', error: 'لا تملك صلاحية حذف هذه الصورة.' });
+  }
+  imageIndex.delete(id);
+  imageHotCache.delete(id);
+  try {
+    if (item.fileName) fs.unlinkSync(safeImageStorePath(item.fileName));
+    fs.unlinkSync(safeImageStorePath(`${id}.json`));
+  } catch (_) {}
+  return res.json({ ok: true, id });
 }
 
 app.use(['/api/images', '/api/chat-images', '/api/videos', '/api/media'], applyImageCors);
@@ -1128,21 +1419,26 @@ app.get('/api/images/health', (req, res) => {
     maxBytes: MAX_CHAT_IMAGE_BYTES,
     capabilities: {
       aiGradePaper: true,
-      mediaCheck: true
+      mediaCheck: true,
+      authRequired: true
     }
   });
 });
 
-function checkRequestedMediaIds(rawIds) {
+function checkRequestedMediaIds(rawIds, requesterUid) {
   const list = Array.isArray(rawIds) ? rawIds.slice(0, 60) : [];
   const available = {};
   for (const entry of list) {
     const clean = String(entry || '').trim();
     if (!clean) continue;
     if (IMG_ID_RE.test(clean)) {
-      available[clean] = Boolean(readStoredImage(clean));
+      const img = readStoredImage(clean);
+      const denied = Boolean(img && isPrivateMediaScope(img.scope) && img.ownerUid && img.ownerUid !== requesterUid);
+      available[clean] = Boolean(img && !denied);
     } else if (typeof VID_ID_RE !== 'undefined' && VID_ID_RE.test(clean)) {
-      available[clean] = Boolean(typeof resolveStoredVideoMeta === 'function' ? resolveStoredVideoMeta(clean) : false);
+      const vid = typeof resolveStoredVideoMeta === 'function' ? resolveStoredVideoMeta(clean) : null;
+      const denied = Boolean(vid && isPrivateMediaScope(vid.scope) && vid.ownerUid && vid.ownerUid !== requesterUid);
+      available[clean] = Boolean(vid && !denied);
     } else {
       available[clean] = false;
     }
@@ -1150,22 +1446,24 @@ function checkRequestedMediaIds(rawIds) {
   return available;
 }
 
-app.get('/api/media/exists', (req, res) => {
+app.get('/api/media/exists', requireFirebaseAuth, mediaReadLimiter, (req, res) => {
   const raw = String((req.query && req.query.ids) || '');
   const ids = raw.split(',').map((s) => s.trim()).filter(Boolean);
-  return res.json({ ok: true, available: checkRequestedMediaIds(ids) });
+  return res.json({ ok: true, available: checkRequestedMediaIds(ids, req.authUser.uid) });
 });
 
-app.post('/api/media/exists', (req, res) => {
+app.post('/api/media/exists', requireFirebaseAuth, mediaReadLimiter, (req, res) => {
   const ids = req.body && Array.isArray(req.body.ids) ? req.body.ids : [];
-  return res.json({ ok: true, available: checkRequestedMediaIds(ids) });
+  return res.json({ ok: true, available: checkRequestedMediaIds(ids, req.authUser.uid) });
 });
 
 const rawImageParser = express.raw({ type: ['image/jpeg', 'image/png', 'image/webp', 'image/gif'], limit: '4mb' });
-app.post('/api/images', rawImageParser, handleImageUploadRequest);
-app.post('/api/chat-images', rawImageParser, handleImageUploadRequest);
-app.get('/api/images/:id', handleImageGetRequest);
-app.get('/api/chat-images/:id', handleImageGetRequest);
+app.post('/api/images', requireFirebaseAuth, mediaWriteLimiter, rawImageParser, handleImageUploadRequest);
+app.post('/api/chat-images', requireFirebaseAuth, mediaWriteLimiter, rawImageParser, handleImageUploadRequest);
+app.get('/api/images/:id', requireFirebaseAuth, mediaReadLimiter, handleImageGetRequest);
+app.get('/api/chat-images/:id', requireFirebaseAuth, mediaReadLimiter, handleImageGetRequest);
+app.delete('/api/images/:id', requireFirebaseAuth, handleImageDeleteRequest);
+app.delete('/api/chat-images/:id', requireFirebaseAuth, handleImageDeleteRequest);
 
 /* ---------- Persistent disk-backed project video upload server ---------- */
 const ALLOWED_VIDEO_MIMES = new Set(['video/webm', 'video/mp4', 'video/ogg']);
@@ -1192,7 +1490,7 @@ try {
   console.error('[video-server] mkdir failed:', err && err.message ? err.message : err);
 }
 
-const videoIndex = new Map(); // id -> { id, mime, scope, createdAt, ext, size, fileName }
+const videoIndex = new Map(); // id -> { id, mime, scope, ownerUid, createdAt, ext, size, fileName }
 
 function safeVideoStorePath(fileName) {
   const cleanName = path.basename(String(fileName || ''));
@@ -1221,6 +1519,7 @@ function hydrateVideoIndexFromDisk() {
           id,
           mime: meta.mime,
           scope: String(meta.scope || 'projects'),
+          ownerUid: String(meta.ownerUid || ''),
           createdAt: Number(meta.createdAt) || 0,
           ext: meta.ext || VIDEO_MIME_TO_EXT[meta.mime] || 'webm',
           size: Number(meta.size) || stat.size,
@@ -1252,13 +1551,14 @@ function verifyVideoMagicBytes(buf, mime) {
   return false;
 }
 
-function persistUploadedVideo(buffer, normalizedMime, scope) {
+function persistUploadedVideo(buffer, normalizedMime, scope, ownerUid) {
   const id = 'vid_' + crypto.randomBytes(8).toString('hex');
   const ext = VIDEO_MIME_TO_EXT[normalizedMime] || 'webm';
   const fileName = `${id}.${ext}`;
   const metaName = `${id}.json`;
   const createdAt = Date.now();
   const cleanScope = String(scope || 'projects').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32) || 'projects';
+  const cleanOwnerUid = String(ownerUid || '').replace(/[^a-zA-Z0-9:_-]/g, '').slice(0, 128);
 
   while (videoIndex.size >= MAX_PERSISTED_VIDEOS) {
     const oldestKey = videoIndex.keys().next().value;
@@ -1275,6 +1575,7 @@ function persistUploadedVideo(buffer, normalizedMime, scope) {
     id,
     mime: normalizedMime,
     scope: cleanScope,
+    ownerUid: cleanOwnerUid,
     createdAt,
     ext,
     size: buffer.length,
@@ -1323,7 +1624,7 @@ const rawVideoParser = express.raw({
   limit: MAX_PROJECT_VIDEO_BYTES
 });
 
-app.post('/api/videos', rawVideoParser, (req, res) => {
+app.post('/api/videos', requireFirebaseAuth, mediaWriteLimiter, rawVideoParser, (req, res) => {
   let buffer = null;
   let normalizedMime = '';
   let scope = 'projects';
@@ -1353,14 +1654,15 @@ app.post('/api/videos', rawVideoParser, (req, res) => {
   }
 
   try {
-    const saved = persistUploadedVideo(buffer, normalizedMime, scope);
+    const saved = persistUploadedVideo(buffer, normalizedMime, scope, req.authUser && req.authUser.uid);
     return res.json({
       ok: true,
       id: saved.id,
       url: '/api/videos/' + saved.id,
       mime: saved.mime,
       size: saved.size,
-      scope: saved.scope
+      scope: saved.scope,
+      ownerUid: saved.ownerUid
     });
   } catch (err) {
     console.error('[video-server] save failed:', err && err.message ? err.message : err);
@@ -1368,7 +1670,7 @@ app.post('/api/videos', rawVideoParser, (req, res) => {
   }
 });
 
-app.get('/api/videos/:id', (req, res) => {
+app.get('/api/videos/:id', requireFirebaseAuth, mediaReadLimiter, (req, res) => {
   const id = String(req.params.id || '');
   if (!VID_ID_RE.test(id)) {
     return res.status(400).json({ error: 'Invalid video ID' });
@@ -1377,6 +1679,9 @@ app.get('/api/videos/:id', (req, res) => {
   if (!item) {
     return res.status(404).json({ error: 'Video not found or expired' });
   }
+  if (isPrivateMediaScope(item.scope) && item.ownerUid && item.ownerUid !== req.authUser.uid) {
+    return res.status(403).json({ ok: false, code: 'FORBIDDEN', error: 'لا تملك صلاحية مشاهدة هذا الفيديو الخاص.' });
+  }
 
   const total = item.size;
   const range = req.headers.range;
@@ -1384,7 +1689,8 @@ app.get('/api/videos/:id', (req, res) => {
   res.setHeader('Accept-Ranges', 'bytes');
   res.setHeader('Content-Disposition', 'inline');
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('Cache-Control', 'public, max-age=604800, immutable');
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.setHeader('Pragma', 'no-cache');
 
   if (range) {
     const match = String(range).match(/^bytes=(\d*)-(\d*)$/);
@@ -1408,8 +1714,28 @@ app.get('/api/videos/:id', (req, res) => {
   return fs.createReadStream(item.binPath).pipe(res);
 });
 
+app.delete('/api/videos/:id', requireFirebaseAuth, (req, res) => {
+  const id = String(req.params.id || '');
+  if (!VID_ID_RE.test(id)) {
+    return res.status(400).json({ error: 'Invalid video ID' });
+  }
+  const item = resolveStoredVideoMeta(id);
+  if (!item) {
+    return res.status(404).json({ error: 'Video not found' });
+  }
+  if (!item.ownerUid || item.ownerUid !== req.authUser.uid) {
+    return res.status(403).json({ ok: false, code: 'FORBIDDEN', error: 'لا تملك صلاحية حذف هذا الفيديو.' });
+  }
+  videoIndex.delete(id);
+  try {
+    if (item.fileName) fs.unlinkSync(safeVideoStorePath(item.fileName));
+    fs.unlinkSync(safeVideoStorePath(`${id}.json`));
+  } catch (_) {}
+  return res.json({ ok: true, id });
+});
+
 // Transcribe audio using gemini-3.5-transcribe
-app.post('/api/ai-transcribe', async (req, res) => {
+app.post('/api/ai-transcribe', requireFirebaseAuth, aiRateLimiter, async (req, res) => {
   const ai = getAiClient();
   if (!ai) {
     return res.status(503).json({ error: 'GEMINI_API_KEY غير مضبوط على الخادم' });
@@ -1460,7 +1786,7 @@ app.post('/api/ai-transcribe', async (req, res) => {
 });
 
 // Text-to-speech using gemini-3.8-flash-lite-tts (unary WAV)
-app.post('/api/ai-tts', async (req, res) => {
+app.post('/api/ai-tts', requireFirebaseAuth, aiRateLimiter, async (req, res) => {
   const ttsAi = getTtsClient();
   if (!ttsAi) {
     return res.status(503).json({ error: 'GEMINI_API_KEY غير مضبوط على الخادم' });
@@ -1501,7 +1827,10 @@ app.post('/api/ai-tts', async (req, res) => {
 });
 
 /* ---------- Real-time WebSocket signaling & communication hub (/ws) ---------- */
-const wss = new WebSocketServer({ server, path: '/ws' });
+const WS_MAX_PAYLOAD_BYTES = 65536;
+const WS_RATE_WINDOW_MS = 10000;
+const WS_RATE_MAX_MSGS = 80;
+const wss = new WebSocketServer({ server, path: '/ws', maxPayload: WS_MAX_PAYLOAD_BYTES });
 const rooms = new Map(); // roomId -> Map<peerId, { ws, peer }>
 const peerRegistry = new Map(); // peerId -> { ws, state }
 const uidRegistry = new Map(); // uid -> Set<peerId>
@@ -1521,7 +1850,7 @@ function sendJson(ws, payload) {
 }
 
 function registerPeerIdentity(clientState, uid, name, studentId) {
-  const cleanUid = String(uid || '').replace(/[^a-zA-Z0-9:_-]/g, '').slice(0, 64);
+  const cleanUid = String(uid || '').replace(/[^a-zA-Z0-9:_-]/g, '').slice(0, 128);
   if (clientState.uid && clientState.uid !== cleanUid) {
     const prevSet = uidRegistry.get(clientState.uid);
     if (prevSet) {
@@ -1530,8 +1859,8 @@ function registerPeerIdentity(clientState, uid, name, studentId) {
     }
   }
   clientState.uid = cleanUid;
-  if (name) clientState.name = String(name).slice(0, 40);
-  if (studentId) clientState.studentId = String(studentId).slice(0, 20);
+  clientState.name = String(name || 'طالب').slice(0, 40) || 'طالب';
+  clientState.studentId = String(studentId || '').slice(0, 20);
   if (cleanUid) {
     if (!uidRegistry.has(cleanUid)) uidRegistry.set(cleanUid, new Set());
     uidRegistry.get(cleanUid).add(clientState.peerId);
@@ -1539,7 +1868,7 @@ function registerPeerIdentity(clientState, uid, name, studentId) {
 }
 
 function sendToUid(targetUid, payload) {
-  const cleanUid = String(targetUid || '').replace(/[^a-zA-Z0-9:_-]/g, '').slice(0, 64);
+  const cleanUid = String(targetUid || '').replace(/[^a-zA-Z0-9:_-]/g, '').slice(0, 128);
   if (!cleanUid) return 0;
   const set = uidRegistry.get(cleanUid);
   if (!set || set.size === 0) return 0;
@@ -1618,6 +1947,21 @@ function leaveCurrentRoom(clientState) {
   clientState.roomId = '';
 }
 
+async function authenticateWsClient(clientState, rawToken) {
+  const token = String(rawToken || '').trim();
+  if (!token) {
+    const err = new Error('Missing Firebase ID token');
+    err.code = 'UNAUTHENTICATED';
+    throw err;
+  }
+  const authUser = await verifyFirebaseIdToken(token);
+  const profile = await fetchAuthoritativeUserProfile(authUser);
+  clientState.authenticated = true;
+  clientState.authUser = authUser;
+  registerPeerIdentity(clientState, profile.uid, profile.name, profile.studentId);
+  return profile;
+}
+
 wss.on('connection', (ws) => {
   const peerId = 'p_' + crypto.randomBytes(6).toString('hex');
   const clientState = {
@@ -1626,10 +1970,14 @@ wss.on('connection', (ws) => {
     uid: '',
     studentId: '',
     name: 'طالب',
+    authenticated: false,
+    authUser: null,
     inVoice: false,
     muted: false,
     speaking: false,
-    isAlive: true
+    isAlive: true,
+    rateCount: 0,
+    rateWindowStart: Date.now()
   };
   peerRegistry.set(peerId, { ws, state: clientState });
 
@@ -1639,9 +1987,21 @@ wss.on('connection', (ws) => {
     clientState.isAlive = true;
   });
 
-  ws.on('message', (raw) => {
-    if (typeof raw === 'string' && raw.length > 65536) return;
-    if (Buffer.isBuffer(raw) && raw.length > 65536) return;
+  ws.on('message', async (raw) => {
+    if (typeof raw === 'string' && Buffer.byteLength(raw, 'utf8') > WS_MAX_PAYLOAD_BYTES) return;
+    if (Buffer.isBuffer(raw) && raw.length > WS_MAX_PAYLOAD_BYTES) return;
+
+    const now = Date.now();
+    if (now - clientState.rateWindowStart >= WS_RATE_WINDOW_MS) {
+      clientState.rateWindowStart = now;
+      clientState.rateCount = 0;
+    }
+    clientState.rateCount += 1;
+    if (clientState.rateCount > WS_RATE_MAX_MSGS) {
+      sendJson(ws, { type: 'ws:rate-limit', code: 'RATE_LIMITED', error: 'تم تجاوز حد الرسائل الفورية المؤقت.' });
+      return;
+    }
+
     let msg;
     try {
       msg = JSON.parse(String(raw));
@@ -1651,19 +2011,71 @@ wss.on('connection', (ws) => {
     if (!msg || typeof msg.type !== 'string') return;
 
     if (msg.type === 'ws:auth') {
-      registerPeerIdentity(clientState, msg.uid, msg.name, msg.studentId);
-      sendJson(ws, { type: 'ws:authed', peerId, uid: clientState.uid });
+      try {
+        const profile = await authenticateWsClient(clientState, msg.token);
+        sendJson(ws, {
+          type: 'ws:authed',
+          peerId,
+          uid: profile.uid,
+          name: profile.name,
+          studentId: profile.studentId
+        });
+      } catch (err) {
+        clientState.authenticated = false;
+        clientState.authUser = null;
+        sendJson(ws, {
+          type: 'ws:auth-error',
+          code: (err && err.code) || 'INVALID_AUTH_TOKEN',
+          error: 'فشل التحقق من هوية الاتصال الفوري.'
+        });
+      }
       return;
+    }
+
+    if (!clientState.authenticated || !clientState.authUser || !clientState.uid) {
+      if (msg.type === 'room:join' && msg.token) {
+        try {
+          await authenticateWsClient(clientState, msg.token);
+        } catch (err) {
+          sendJson(ws, {
+            type: 'ws:auth-error',
+            code: (err && err.code) || 'INVALID_AUTH_TOKEN',
+            error: 'فشل التحقق من الهوية قبل الانضمام إلى الغرفة.'
+          });
+          return;
+        }
+      } else {
+        sendJson(ws, {
+          type: 'ws:auth-error',
+          code: 'UNAUTHENTICATED',
+          error: 'يجب توثيق الهوية برمز Firebase ID Token أولاً.'
+        });
+        return;
+      }
     }
 
     if (msg.type === 'room:join') {
       const nextRoom = sanitizeRoomId(msg.room);
-      if (!nextRoom) return;
+      if (!nextRoom) {
+        sendJson(ws, { type: 'room:error', code: 'INVALID_ROOM', error: 'معرّف الغرفة غير صالح.' });
+        return;
+      }
+
+      const access = await verifyWsRoomAccess(clientState.authUser, nextRoom);
+      if (!access.ok) {
+        sendJson(ws, {
+          type: 'room:error',
+          room: nextRoom,
+          code: access.code || 'ROOM_ACCESS_DENIED',
+          error: access.error || 'غير مصرح لك بدخول هذه الغرفة.'
+        });
+        return;
+      }
+
       if (clientState.roomId && clientState.roomId !== nextRoom) {
         leaveCurrentRoom(clientState);
       }
       clientState.roomId = nextRoom;
-      registerPeerIdentity(clientState, msg.uid || clientState.uid, msg.name || clientState.name, msg.studentId || clientState.studentId);
       clientState.inVoice = Boolean(msg.inVoice);
       clientState.muted = Boolean(msg.muted);
       clientState.speaking = false;
@@ -1705,7 +2117,7 @@ wss.on('connection', (ws) => {
       msg.type === 'dm-call:answer' ||
       msg.type === 'dm-call:ice'
     ) {
-      const targetUid = String(msg.targetUid || '').replace(/[^a-zA-Z0-9:_-]/g, '').slice(0, 64);
+      const targetUid = String(msg.targetUid || '').replace(/[^a-zA-Z0-9:_-]/g, '').slice(0, 128);
       const targetPeerId = String(msg.targetPeerId || '').slice(0, 40);
       const callId = String(msg.callId || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 60);
       const outPayload = {
@@ -1719,8 +2131,11 @@ wss.on('connection', (ws) => {
       };
       let sent = 0;
       if (targetPeerId && peerRegistry.has(targetPeerId)) {
-        sendJson(peerRegistry.get(targetPeerId).ws, outPayload);
-        sent = 1;
+        const targetPeer = peerRegistry.get(targetPeerId);
+        if (targetPeer && targetPeer.state && targetPeer.state.authenticated) {
+          sendJson(targetPeer.ws, outPayload);
+          sent = 1;
+        }
       } else if (targetUid) {
         sent = sendToUid(targetUid, outPayload);
       }
@@ -1887,6 +2302,7 @@ const heartbeatInterval = setInterval(() => {
     ws.ping();
   }
 }, 25000);
+if (typeof heartbeatInterval.unref === 'function') heartbeatInterval.unref();
 
 wss.on('close', () => clearInterval(heartbeatInterval));
 
@@ -1934,6 +2350,24 @@ app.get('*', (req, res) => {
   res.sendFile(path.join(__dirname, 'index.html'));
 });
 
-server.listen(PORT, HOST, () => {
-  console.log(`Student Platform server listening on http://${HOST}:${PORT}`);
-});
+if (require.main === module) {
+  server.listen(PORT, HOST, () => {
+    console.log(`Student Platform server listening on http://${HOST}:${PORT}`);
+  });
+}
+
+module.exports = {
+  app,
+  server,
+  wss,
+  verifyFirebaseIdToken,
+  verifyWsRoomAccess,
+  fetchAuthoritativeUserProfile,
+  createRateLimiter,
+  requireFirebaseAuth,
+  setTestHooks(hooks = {}) {
+    if (process.env.NODE_ENV !== 'test') return;
+    customTokenVerifier = typeof hooks.verifyIdToken === 'function' ? hooks.verifyIdToken : null;
+    customRtdbFetcher = typeof hooks.fetchRtdbJson === 'function' ? hooks.fetchRtdbJson : null;
+  }
+};

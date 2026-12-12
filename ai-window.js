@@ -220,7 +220,7 @@
             console.warn('[ai-window]', err && err.message ? err.message : err);
             if (thinking) thinking.remove();
             const errMsg = (err && err.message) ? err.message : 'تعذر الحصول على الرد الآن. تحقق من الاتصال أو من الخادم.';
-            bubble('المساعد', errMsg, false, '', lastFailedQuery);
+            bubble('المساعد', toSafeHtml(errMsg), false, '', lastFailedQuery);
         } finally {
             isSending = false;
             if (sendBtn) {

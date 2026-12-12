@@ -225,6 +225,20 @@
         ? 'https://ai-proxy.amine-student.workers.dev'
         : '/api/ai-proxy';
 
+    async function getAuthHeaders(extra = {}, forceRefresh = false) {
+        if (typeof window !== 'undefined' && typeof window.getAuthHeaders === 'function') {
+            return window.getAuthHeaders(extra, forceRefresh);
+        }
+        const headers = Object.assign({}, extra || {});
+        try {
+            if (typeof firebase !== 'undefined' && firebase.auth && firebase.auth().currentUser) {
+                const tok = await firebase.auth().currentUser.getIdToken(Boolean(forceRefresh));
+                if (tok) headers['Authorization'] = 'Bearer ' + tok;
+            }
+        } catch (_) {}
+        return headers;
+    }
+
     Platform.askAi = async function (prompt, options = {}) {
         if (typeof window !== 'undefined' && window.AiService && typeof window.AiService.ask === 'function') {
             return window.AiService.ask(prompt, options);
@@ -238,9 +252,10 @@
         if (Array.isArray(options.history) && options.history.length) payload.history = options.history.slice(-12);
         if (Array.isArray(options.images) && options.images.length) payload.images = options.images.slice(0, 4);
 
+        const headers = await getAuthHeaders({ 'Content-Type': 'application/json' });
         const res = await fetch(Platform.AI_PROXY_URL, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers,
             body: JSON.stringify(payload)
         });
         const data = await res.json().catch(() => ({}));
@@ -249,9 +264,10 @@
     };
 
     Platform.transcribeAudio = async function (payload) {
+        const headers = await getAuthHeaders({ 'Content-Type': 'application/json' });
         const res = await fetch(API_BASE + '/api/ai-transcribe', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers,
             body: JSON.stringify(payload || {})
         });
         const data = await res.json().catch(() => ({}));
@@ -268,9 +284,10 @@
             activeTtsAudio = null;
         }
         try {
+            const headers = await getAuthHeaders({ 'Content-Type': 'application/json' });
             const res = await fetch(API_BASE + '/api/ai-tts', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers,
                 body: JSON.stringify({ text: clean })
             });
             if (res.ok) {

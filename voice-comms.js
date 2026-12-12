@@ -34,6 +34,7 @@
     let ws = null;
     let wsPeerId = '';
     let wsConnected = false;
+    let wsAuthed = false;
     let wsEverOpened = false;
     let wsFailedAttempts = 0;
     let wsDisabledReason = '';
@@ -45,6 +46,43 @@
     const dmCallListeners = new Set();
     const arenaListeners = new Set();
     let roomPeers = [];
+
+    async function getAuthToken(forceRefresh = false) {
+        try {
+            if (typeof window.getFirebaseIdToken === 'function') {
+                return await window.getFirebaseIdToken(forceRefresh);
+            }
+            if (typeof firebase !== 'undefined' && firebase.auth && firebase.auth().currentUser) {
+                return await firebase.auth().currentUser.getIdToken(Boolean(forceRefresh));
+            }
+        } catch (_) {}
+        return '';
+    }
+
+    async function getAuthHeaders(extraHeaders = {}, forceRefresh = false) {
+        if (typeof window.getAuthHeaders === 'function') {
+            return window.getAuthHeaders(extraHeaders, forceRefresh);
+        }
+        const headers = Object.assign({}, extraHeaders || {});
+        const tok = await getAuthToken(forceRefresh);
+        if (tok) headers['Authorization'] = 'Bearer ' + tok;
+        return headers;
+    }
+
+    async function fetchAuthorizedMediaBlobUrl(url) {
+        if (window.ImageServer && typeof window.ImageServer.fetchAuthorizedBlobUrl === 'function') {
+            return window.ImageServer.fetchAuthorizedBlobUrl(url);
+        }
+        let headers = await getAuthHeaders({});
+        let res = await fetch(url, { method: 'GET', headers });
+        if (res.status === 401) {
+            headers = await getAuthHeaders({}, true);
+            res = await fetch(url, { method: 'GET', headers });
+        }
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const blob = await res.blob();
+        return URL.createObjectURL(blob);
+    }
 
     function getBackendBaseUrl() {
         const raw = window.APP_BACKEND_URL || (() => { try { return localStorage.getItem('ssp_backend_url') || ''; } catch (_) { return ''; } })();
@@ -84,6 +122,21 @@
         return false;
     }
 
+    async function authenticateWsSocket(forceRefresh = false) {
+        const token = await getAuthToken(forceRefresh);
+        if (!token) return false;
+        return sendWs({ type: 'ws:auth', token });
+    }
+
+    async function refreshAuth() {
+        wsAuthed = false;
+        if (wsConnected) {
+            await authenticateWsSocket(true);
+        } else {
+            connectWs();
+        }
+    }
+
     function connectWs() {
         if (wsDisabledReason) return;
         if (isStaticHostWithoutBackend()) {
@@ -99,48 +152,48 @@
             return;
         }
 
-        ws.onopen = () => {
+        ws.onopen = async () => {
             wsConnected = true;
+            wsAuthed = false;
             wsEverOpened = true;
             wsFailedAttempts = 0;
             wsDisabledReason = '';
-            const actor = me();
-            if (actor.uid) {
-                sendWs({
-                    type: 'ws:auth',
-                    uid: actor.uid,
-                    studentId: actor.studentId,
-                    name: actor.name
-                });
-            }
-            if (currentRoom) {
-                sendWs({
-                    type: 'room:join',
-                    room: currentRoom,
-                    uid: actor.uid,
-                    studentId: actor.studentId,
-                    name: actor.name,
-                    inVoice: voiceState.inVoice,
-                    muted: voiceState.muted
-                });
-            }
+            await authenticateWsSocket(false);
         };
 
-        ws.onmessage = (ev) => {
+        ws.onmessage = async (ev) => {
             let msg;
             try { msg = JSON.parse(ev.data); } catch (_) { return; }
             if (!msg || !msg.type) return;
 
             if (msg.type === 'ws:welcome') {
                 wsPeerId = msg.peerId || '';
-                const actor = me();
-                if (actor.uid) {
+                await authenticateWsSocket(false);
+                return;
+            }
+            if (msg.type === 'ws:authed') {
+                wsAuthed = true;
+                if (currentRoom) {
                     sendWs({
-                        type: 'ws:auth',
-                        uid: actor.uid,
-                        studentId: actor.studentId,
-                        name: actor.name
+                        type: 'room:join',
+                        room: currentRoom,
+                        inVoice: voiceState.inVoice && currentRoom.startsWith('study:'),
+                        muted: voiceState.muted
                     });
+                }
+                return;
+            }
+            if (msg.type === 'ws:auth-error') {
+                wsAuthed = false;
+                if (!ws._retriedAuth) {
+                    ws._retriedAuth = true;
+                    await authenticateWsSocket(true);
+                }
+                return;
+            }
+            if (msg.type === 'room:error') {
+                if (msg.code === 'ROOM_ACCESS_DENIED') {
+                    toast(msg.error || 'غير مصرح لك بالانضمام إلى هذه الغرفة', true);
                 }
                 return;
             }
@@ -180,6 +233,7 @@
 
         ws.onclose = () => {
             wsConnected = false;
+            wsAuthed = false;
             clearTimeout(reconnectTimer);
             if (!wsEverOpened) {
                 wsFailedAttempts++;
@@ -193,7 +247,7 @@
         };
     }
 
-    function joinWsRoom(roomId) {
+    async function joinWsRoom(roomId) {
         const clean = String(roomId || '').replace(/[^a-zA-Z0-9:_-]/g, '').slice(0, 80);
         if (!clean) return;
         const changed = currentRoom && currentRoom !== clean;
@@ -204,17 +258,24 @@
         }
         currentRoom = clean;
         connectWs();
-        if (wsConnected) {
-            const actor = me();
+        if (wsConnected && wsAuthed) {
             sendWs({
                 type: 'room:join',
                 room: clean,
-                uid: actor.uid,
-                studentId: actor.studentId,
-                name: actor.name,
                 inVoice: voiceState.inVoice && clean.startsWith('study:'),
                 muted: voiceState.muted
             });
+        } else if (wsConnected) {
+            const token = await getAuthToken(false);
+            if (token) {
+                sendWs({
+                    type: 'room:join',
+                    room: clean,
+                    token,
+                    inVoice: voiceState.inVoice && clean.startsWith('study:'),
+                    muted: voiceState.muted
+                });
+            }
         }
     }
 
@@ -670,9 +731,10 @@
                     if (wasCanceled || !blob.size) return;
                     try {
                         const dataBase64 = await blobToBase64(blob);
+                        const headers = await getAuthHeaders({ 'Content-Type': 'application/json' });
                         const res = await fetch(apiUrl('/api/voice-notes'), {
                             method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
+                            headers,
                             body: JSON.stringify({ mime: blobMime, dataBase64, durationSec: dur })
                         });
                         const data = await res.json().catch(() => ({}));
@@ -747,7 +809,16 @@
         }
         const imgEl = $('vcLightboxImg');
         const capEl = $('vcLightboxCap');
-        if (imgEl) imgEl.src = src;
+        if (imgEl) {
+            if (window.ImageServer && typeof window.ImageServer.attachSafeImage === 'function') {
+                window.ImageServer.attachSafeImage(imgEl, src, () => {
+                    modal.classList.add('hidden');
+                    toast('تعذر عرض الصورة — الملف غير متوفر حالياً', true);
+                });
+            } else {
+                imgEl.src = src;
+            }
+        }
         if (capEl) {
             capEl.textContent = caption || '';
             capEl.classList.toggle('hidden', !caption);
@@ -827,9 +898,10 @@
                     uploaded = await window.ImageServer.uploadFile(file, { scope: 'chat', maxDim: 1280, quality: 0.84 });
                 } else {
                     const payload = await compressImageFile(file);
+                    const headers = await getAuthHeaders({ 'Content-Type': 'application/json' });
                     const res = await fetch(apiUrl('/api/images'), {
                         method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
+                        headers,
                         body: JSON.stringify({ mime: payload.mime, dataBase64: payload.dataBase64, scope: 'chat' })
                     });
                     const data = await res.json().catch(() => ({}));
@@ -938,18 +1010,22 @@
             } else {
                 const audio = document.createElement('audio');
                 audio.controls = true;
-                audio.preload = 'none';
-                audio.src = apiUrl('/api/voice-notes/' + voiceId);
+                audio.preload = 'metadata';
                 audio.className = 'vc-audio-player';
 
                 const trOut = document.createElement('div');
                 trOut.className = 'vc-transcript-box hidden';
 
-                audio.addEventListener('error', () => {
+                const showAudioExpired = () => {
                     audio.classList.add('hidden');
                     trOut.textContent = 'انتهت صلاحية الرسالة الصوتية المؤقتة على الخادم.';
                     trOut.classList.remove('hidden');
-                });
+                };
+
+                audio.addEventListener('error', showAudioExpired);
+                fetchAuthorizedMediaBlobUrl(apiUrl('/api/voice-notes/' + voiceId))
+                    .then((blobUrl) => { audio.src = blobUrl; })
+                    .catch(showAudioExpired);
 
                 trBtn.onclick = async () => {
                     if (!window.Platform || !window.Platform.transcribeAudio) return;
@@ -1034,8 +1110,12 @@
                 const fig = document.createElement('figure');
                 fig.className = 'note-img';
                 const inserted = document.createElement('img');
-                inserted.src = imgSrc;
                 inserted.alt = caption || 'صورة محادثة';
+                if (window.ImageServer && typeof window.ImageServer.attachSafeImage === 'function') {
+                    window.ImageServer.attachSafeImage(inserted, imgId || imgSrc);
+                } else {
+                    inserted.src = imgSrc;
+                }
                 fig.appendChild(inserted);
                 editor.appendChild(fig);
                 if (typeof updateCurrentNoteContent === 'function') updateCurrentNoteContent();
@@ -1302,6 +1382,7 @@ ${lines.join('\n')}`;
 
     window.VoiceComms = {
         connectWs,
+        refreshAuth,
         joinRoom: joinWsRoom,
         sendWs,
         apiUrl,

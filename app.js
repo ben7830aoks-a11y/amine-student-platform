@@ -3732,9 +3732,12 @@ ${sciCtx}`;
                     uploaded = await window.ImageServer.uploadFile(file, { scope: "projects", maxDim: 1280, quality: 0.85 });
                 } else {
                     const payload = await compressProjectImageFallback(file);
+                    const headers = (typeof window.getAuthHeaders === "function")
+                        ? await window.getAuthHeaders({ "Content-Type": "application/json" })
+                        : { "Content-Type": "application/json" };
                     const res = await fetch(resolveProjectApiUrl("/api/images"), {
                         method: "POST",
-                        headers: { "Content-Type": "application/json" },
+                        headers,
                         body: JSON.stringify({ mime: payload.mime, dataBase64: payload.dataBase64, scope: "projects" })
                     });
                     const data = await res.json().catch(() => ({}));

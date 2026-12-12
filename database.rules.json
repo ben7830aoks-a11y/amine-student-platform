@@ -23,7 +23,8 @@
     "studentIndex": {
       ".read": "auth != null",
       "$studentId": {
-        ".write": "auth != null && (!data.exists() || data.val() == auth.uid || newData.val() == auth.uid)"
+        ".write": "auth != null && (!data.exists() && newData.val() === auth.uid)",
+        ".validate": "newData.isString() && newData.val() === auth.uid"
       }
     },
     "blocks": {
@@ -39,18 +40,22 @@
       }
     },
     "conversations": {
-      ".read": "auth != null",
-      ".write": "auth != null",
       "$gid": {
-        ".read": "auth != null",
-        ".write": "auth != null"
+        ".read": "auth != null && (data.child('members').child(auth.uid).val() == true || data.child('createdBy').val() == auth.uid)",
+        ".write": "auth != null && ((!data.exists() && newData.child('createdBy').val() == auth.uid && newData.child('members').child(auth.uid).val() == true) || (data.exists() && data.child('createdBy').val() == auth.uid))",
+        "members": {
+          "$memberUid": {
+            ".write": "auth != null && (root.child('conversations').child($gid).child('createdBy').val() == auth.uid || ($memberUid == auth.uid && (root.child('public').child('groupInvites').child(auth.uid).child($gid).exists() || (!newData.exists() && data.exists()))))"
+          }
+        }
       }
     },
     "messages": {
-      ".read": "auth != null",
-      ".write": "auth != null",
       "$gid": {
+        ".read": "auth != null && (root.child('conversations').child($gid).child('members').child(auth.uid).val() == true || root.child('conversations').child($gid).child('createdBy').val() == auth.uid)",
+        ".indexOn": ["createdAt"],
         "$msgId": {
+          ".write": "auth != null && (root.child('conversations').child($gid).child('members').child(auth.uid).val() == true || root.child('conversations').child($gid).child('createdBy').val() == auth.uid) && ((!data.exists() && newData.child('senderId').val() == auth.uid) || (data.exists() && data.child('senderId').val() == auth.uid))",
           ".validate": "newData.hasChildren(['senderId', 'text', 'createdAt']) && newData.child('senderId').val() == auth.uid"
         }
       }
@@ -120,16 +125,17 @@
       }
     },
     "exerciseComments": {
-      ".read": true,
       "$year": {
         "$major": {
           "$subject": {
             "$exerciseId": {
-              ".write": "auth != null",
+              ".read": "auth != null",
               "$commentId": {
+                ".write": "auth != null && ((!data.exists() && newData.child('authorUid').val() == auth.uid) || (data.exists() && data.child('authorUid').val() == auth.uid))",
                 ".validate": "!newData.exists() || (newData.hasChildren(['text', 'authorUid']) && newData.child('authorUid').val() == auth.uid)",
                 "replies": {
                   "$replyId": {
+                    ".write": "auth != null && ((!data.exists() && newData.child('authorUid').val() == auth.uid) || (data.exists() && data.child('authorUid').val() == auth.uid))",
                     ".validate": "!newData.exists() || (newData.hasChildren(['text', 'authorUid']) && newData.child('authorUid').val() == auth.uid)"
                   }
                 }
@@ -146,17 +152,17 @@
       }
     },
     "submissions": {
-      ".read": "auth != null",
-      ".write": "auth != null",
       "$subId": {
-        ".validate": "newData.hasChildren(['exerciseId', 'studentId', 'status']) && (newData.child('studentId').val() == auth.uid || root.child('teachers').child(auth.uid).exists())"
+        ".read": "auth != null && (data.child('studentUid').val() == auth.uid || data.child('recipientUid').val() == auth.uid || data.child('gradedBy').val() == auth.uid || root.child('teachers').child(auth.uid).exists() || root.child('users').child(auth.uid).child('role').val() == 'teacher')",
+        ".write": "auth != null && ((!data.exists() && (newData.child('studentUid').val() == auth.uid || newData.child('gradedBy').val() == auth.uid)) || (data.exists() && (data.child('studentUid').val() == auth.uid || data.child('recipientUid').val() == auth.uid || data.child('gradedBy').val() == auth.uid || root.child('teachers').child(auth.uid).exists() || root.child('users').child(auth.uid).child('role').val() == 'teacher')))",
+        ".validate": "newData.hasChildren(['exerciseId', 'studentId', 'status']) && (newData.child('studentUid').val() == auth.uid || newData.child('studentId').val() == auth.uid || newData.child('gradedBy').val() == auth.uid || root.child('teachers').child(auth.uid).exists() || root.child('users').child(auth.uid).child('role').val() == 'teacher')"
       }
     },
     "examSubmissions": {
-      ".read": "auth != null",
-      ".write": "auth != null",
       "$subId": {
-        ".validate": "newData.hasChildren(['exerciseId', 'studentId', 'status']) && (newData.child('studentId').val() == auth.uid || root.child('teachers').child(auth.uid).exists())"
+        ".read": "auth != null && (data.child('studentUid').val() == auth.uid || data.child('recipientUid').val() == auth.uid || data.child('gradedBy').val() == auth.uid || root.child('teachers').child(auth.uid).exists() || root.child('users').child(auth.uid).child('role').val() == 'teacher')",
+        ".write": "auth != null && ((!data.exists() && (newData.child('studentUid').val() == auth.uid || newData.child('gradedBy').val() == auth.uid)) || (data.exists() && (data.child('studentUid').val() == auth.uid || data.child('recipientUid').val() == auth.uid || data.child('gradedBy').val() == auth.uid || root.child('teachers').child(auth.uid).exists() || root.child('users').child(auth.uid).child('role').val() == 'teacher')))",
+        ".validate": "newData.hasChildren(['exerciseId', 'studentId', 'status']) && (newData.child('studentUid').val() == auth.uid || newData.child('studentId').val() == auth.uid || newData.child('gradedBy').val() == auth.uid || root.child('teachers').child(auth.uid).exists() || root.child('users').child(auth.uid).child('role').val() == 'teacher')"
       }
     },
     "studentSubmissions": {

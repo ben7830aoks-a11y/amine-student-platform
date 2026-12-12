@@ -28,7 +28,71 @@
     const IMG_ID_RE = /^(im|img)_[a-zA-Z0-9_-]{8,40}$/;
     const VID_ID_RE = /^vid_[a-zA-Z0-9_-]{8,40}$/;
     const mediaAvailabilityCache = new Map();
+    const authorizedBlobCache = new Map();
+    const MAX_AUTHORIZED_BLOB_CACHE = 120;
     let backendCapsPromise = null;
+
+    async function buildAuthHeaders(extraHeaders = {}, forceRefresh = false) {
+        const headers = Object.assign({}, extraHeaders || {});
+        try {
+            if (typeof window !== 'undefined' && typeof window.getAuthHeaders === 'function') {
+                return await window.getAuthHeaders(headers, forceRefresh);
+            }
+            if (typeof window !== 'undefined' && typeof window.getFirebaseIdToken === 'function') {
+                const tok = await window.getFirebaseIdToken(forceRefresh);
+                if (tok) headers['Authorization'] = 'Bearer ' + tok;
+                return headers;
+            }
+            if (typeof firebase !== 'undefined' && firebase.auth && firebase.auth().currentUser) {
+                const tok = await firebase.auth().currentUser.getIdToken(Boolean(forceRefresh));
+                if (tok) headers['Authorization'] = 'Bearer ' + tok;
+            }
+        } catch (_) {}
+        return headers;
+    }
+
+    function isProtectedApiMediaUrl(url) {
+        const s = String(url || '').trim();
+        if (!s || /^data:/i.test(s) || /^blob:/i.test(s)) return false;
+        try {
+            const p = s.startsWith('/') ? s : new URL(s).pathname;
+            return /^\/api\/(?:images|chat-images|videos|voice-notes)\/[a-zA-Z0-9_-]{6,60}$/.test(p);
+        } catch (_) {
+            return false;
+        }
+    }
+
+    async function fetchAuthorizedBlobUrl(rawUrl) {
+        const clean = String(rawUrl || '').trim();
+        if (!clean) return '';
+        if (!isProtectedApiMediaUrl(clean)) return clean;
+
+        if (authorizedBlobCache.has(clean)) {
+            return authorizedBlobCache.get(clean);
+        }
+
+        let headers = await buildAuthHeaders({});
+        let res = await fetch(clean, { method: 'GET', headers });
+        if (res.status === 401) {
+            headers = await buildAuthHeaders({}, true);
+            res = await fetch(clean, { method: 'GET', headers });
+        }
+        if (!res.ok) {
+            throw new Error('HTTP ' + res.status);
+        }
+        const blob = await res.blob();
+        const blobUrl = URL.createObjectURL(blob);
+        if (authorizedBlobCache.size >= MAX_AUTHORIZED_BLOB_CACHE) {
+            const oldestKey = authorizedBlobCache.keys().next().value;
+            const oldestVal = authorizedBlobCache.get(oldestKey);
+            authorizedBlobCache.delete(oldestKey);
+            if (oldestVal) {
+                try { URL.revokeObjectURL(oldestVal); } catch (_) {}
+            }
+        }
+        authorizedBlobCache.set(clean, blobUrl);
+        return blobUrl;
+    }
 
     function isStaticHost() {
         const h = (typeof location !== 'undefined' && location.hostname || '').toLowerCase();
@@ -192,9 +256,10 @@
             throw new Error('اربط رابط خادم رفع الصور من إعدادات الربط لاستخدام الرفع الفوري على هذه الاستضافة');
         }
         const cleanBase64 = String(dataBase64 || '').replace(/^data:[^;]+;base64,/, '').trim();
+        const headers = await buildAuthHeaders({ 'Content-Type': 'application/json' });
         const res = await fetch(apiUrl('/api/images'), {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers,
             body: JSON.stringify({
                 mime: String(mime || 'image/jpeg').toLowerCase(),
                 dataBase64: cleanBase64,
@@ -377,9 +442,10 @@
         }
 
         try {
+            const headers = await buildAuthHeaders({ 'Content-Type': 'application/json' });
             const res = await fetch(apiUrl('/api/media/exists'), {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers,
                 body: JSON.stringify({ ids: toQuery.slice(0, 60) })
             });
             if (res.ok) {
@@ -413,15 +479,25 @@
         imgEl.onerror = fail;
         const mediaId = extractMediaIdFromUrl(resolved);
         if (!mediaId) {
-            imgEl.src = resolved;
+            if (isProtectedApiMediaUrl(resolved)) {
+                imgEl.setAttribute('data-orig-src', resolved);
+                fetchAuthorizedBlobUrl(resolved)
+                    .then((blobUrl) => { imgEl.src = blobUrl; })
+                    .catch(fail);
+            } else {
+                imgEl.src = resolved;
+            }
             return;
         }
         checkMediaAvailability([mediaId]).then((map) => {
-            if (map[mediaId]) {
-                imgEl.src = resolved;
-            } else {
+            if (!map[mediaId]) {
                 fail();
+                return;
             }
+            imgEl.setAttribute('data-orig-src', resolved);
+            return fetchAuthorizedBlobUrl(resolved).then((blobUrl) => {
+                imgEl.src = blobUrl;
+            });
         }).catch(fail);
     }
 
@@ -439,25 +515,35 @@
         if (safePoster) {
             const posterId = extractMediaIdFromUrl(safePoster);
             if (!posterId) {
-                videoEl.poster = safePoster;
+                if (isProtectedApiMediaUrl(safePoster)) {
+                    fetchAuthorizedBlobUrl(safePoster).then((u) => { videoEl.poster = u; }).catch(() => {});
+                } else {
+                    videoEl.poster = safePoster;
+                }
             } else {
                 checkMediaAvailability([posterId]).then((map) => {
-                    if (map[posterId]) videoEl.poster = safePoster;
+                    if (map[posterId]) {
+                        return fetchAuthorizedBlobUrl(safePoster).then((u) => { videoEl.poster = u; });
+                    }
                 }).catch(() => {});
             }
         }
         videoEl.addEventListener('error', fail);
         const mediaId = extractMediaIdFromUrl(resolved);
         if (!mediaId) {
-            videoEl.src = resolved;
+            if (isProtectedApiMediaUrl(resolved)) {
+                fetchAuthorizedBlobUrl(resolved).then((u) => { videoEl.src = u; }).catch(fail);
+            } else {
+                videoEl.src = resolved;
+            }
             return;
         }
         checkMediaAvailability([mediaId]).then((map) => {
-            if (map[mediaId]) {
-                videoEl.src = resolved;
-            } else {
+            if (!map[mediaId]) {
                 fail();
+                return;
             }
+            return fetchAuthorizedBlobUrl(resolved).then((u) => { videoEl.src = u; });
         }).catch(fail);
     }
 
@@ -474,9 +560,10 @@
             ? rawMime
             : 'video/webm';
         const scope = encodeURIComponent(String(options.scope || 'projects').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32) || 'projects');
+        const headers = await buildAuthHeaders({ 'Content-Type': mime });
         const res = await fetch(apiUrl('/api/videos?scope=' + scope), {
             method: 'POST',
-            headers: { 'Content-Type': mime },
+            headers,
             body: blob
         });
         const data = await res.json().catch(() => ({}));
@@ -503,6 +590,9 @@
         isStaticHost,
         isStaticHostWithoutBackend,
         apiUrl,
+        buildAuthHeaders,
+        fetchAuthorizedBlobUrl,
+        isProtectedApiMediaUrl,
         isValidImageId,
         isValidVideoId,
         extractMediaIdFromUrl,
