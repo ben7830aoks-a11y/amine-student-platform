@@ -80,7 +80,48 @@
     },
     "public": {
       ".read": true,
-      ".write": "auth != null"
+      "notifications": {
+        "$uid": {
+          ".read": "auth != null && auth.uid == $uid",
+          ".write": "auth != null && (auth.uid == $uid || root.child('teachers').child(auth.uid).exists() || root.child('users').child(auth.uid).child('role').val() == 'teacher')"
+        }
+      },
+      "invites": {
+        "$uid": {
+          ".read": "auth != null && auth.uid == $uid",
+          ".write": "auth != null"
+        }
+      },
+      "groupInvites": {
+        "$uid": {
+          ".read": "auth != null && auth.uid == $uid",
+          ".write": "auth != null"
+        }
+      },
+      "inviteResponses": {
+        "$uid": {
+          ".read": "auth != null && auth.uid == $uid",
+          ".write": "auth != null"
+        }
+      },
+      "studyRoom": {
+        "$channelId": {
+          ".read": "auth != null",
+          ".write": "auth != null"
+        }
+      },
+      "battles": {
+        "$roomCode": {
+          ".read": "auth != null",
+          ".write": "auth != null"
+        }
+      },
+      "projects": {
+        ".read": true,
+        "$projId": {
+          ".write": "auth != null && ((!data.exists() && newData.child('authorUid').val() == auth.uid) || (data.exists() && (data.child('authorUid').val() == auth.uid || data.child('reactions').exists() || data.child('comments').exists() || data.child('players').exists())))"
+        }
+      }
     },
     "userGroups": {
       "$uid": {
