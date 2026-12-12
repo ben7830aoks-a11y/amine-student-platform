@@ -170,13 +170,9 @@ async function verifyWsRoomAccess(authUser, roomId) {
       const isMember = Boolean((conv.members && conv.members[authUser.uid] === true) || conv.createdBy === authUser.uid);
       return isMember
         ? { ok: true, roomId: cleanRoom }
-        : { ok: false, code: 'ROOM_ACCESS_DENIED', error: 'ليست لديك صلاحية الوصول إلى هذه المحادثة.' };
+        : { ok: false, code: 'ROOM_ACCESS_DENIED', error: 'ليست لديك صلاحية الوصول إلى هذه المحادثة الخاصة.' };
     }
-    const parts = cleanRoom.slice(3).split('_').filter(Boolean);
-    if (parts.length >= 2 && parts.includes(authUser.uid)) {
-      return { ok: true, roomId: cleanRoom };
-    }
-    return { ok: false, code: 'ROOM_ACCESS_DENIED', error: 'ليست لديك صلاحية الانضمام إلى هذه المحادثة الخاصة.' };
+    return { ok: false, code: 'ROOM_ACCESS_DENIED', error: 'المحادثة الخاصة غير موجودة أو ليست لديك صلاحية الانضمام إليها.' };
   }
 
   // Group rooms: verify authoritative membership in RTDB conversations/<roomId>
