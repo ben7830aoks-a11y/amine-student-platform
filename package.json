@@ -12,8 +12,11 @@
   },
   "dependencies": {
     "@google/genai": "^3.7.0",
+    "@zegocloud/zego-uikit-prebuilt": "^2.18.5",
     "express": "^4.21.2",
     "firebase-admin": "^14.6.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "ws": "^8.23.1"
   }
 }
