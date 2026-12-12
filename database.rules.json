@@ -4,7 +4,7 @@
       "$uid": {
         ".read": "auth != null",
         ".write": "auth != null && auth.uid == $uid",
-        ".validate": "newData.hasChildren(['username'])"
+        ".validate": "newData.hasChildren(['username']) && (!newData.hasChild('role') || (data.exists() && data.child('role').val() == newData.child('role').val()) || (newData.child('role').val() != 'teacher' && newData.child('role').val() != 'admin'))"
       }
     },
     "publicProfiles": {
@@ -17,7 +17,7 @@
     "teachers": {
       ".read": true,
       "$teacherUid": {
-        ".write": "auth != null && auth.uid == $teacherUid"
+        ".write": false
       }
     },
     "studentIndex": {
@@ -81,7 +81,6 @@
       }
     },
     "public": {
-      ".read": true,
       "notifications": {
         "$uid": {
           ".read": "auth != null && auth.uid == $uid",
@@ -121,7 +120,17 @@
       "projects": {
         ".read": true,
         "$projId": {
-          ".write": "auth != null && ((!data.exists() && newData.child('authorUid').val() == auth.uid) || (data.exists() && (data.child('authorUid').val() == auth.uid || data.child('reactions').exists() || data.child('comments').exists() || data.child('players').exists())))"
+          ".write": "auth != null && ((!data.exists() && newData.child('authorUid').val() == auth.uid) || (data.exists() && data.child('authorUid').val() == auth.uid))",
+          "reactions": {
+            "$uid": {
+              ".write": "auth != null && auth.uid == $uid"
+            }
+          },
+          "comments": {
+            "$commentId": {
+              ".write": "auth != null && ((!data.exists() && newData.child('authorUid').val() == auth.uid) || (data.exists() && data.child('authorUid').val() == auth.uid))"
+            }
+          }
         }
       }
     },
