@@ -90,19 +90,19 @@
       "invites": {
         "$uid": {
           ".read": "auth != null && auth.uid == $uid",
-          ".write": "auth != null"
+          ".write": "auth != null && (auth.uid == $uid || newData.child('senderUid').val() === auth.uid || data.child('senderUid').val() === auth.uid)"
         }
       },
       "groupInvites": {
         "$uid": {
           ".read": "auth != null && auth.uid == $uid",
-          ".write": "auth != null"
+          ".write": "auth != null && (auth.uid == $uid || newData.child('senderUid').val() === auth.uid || data.child('senderUid').val() === auth.uid)"
         }
       },
       "inviteResponses": {
         "$uid": {
           ".read": "auth != null && auth.uid == $uid",
-          ".write": "auth != null"
+          ".write": "auth != null && (auth.uid == $uid || newData.child('senderUid').val() === auth.uid)"
         }
       },
       "studyRoom": {
