@@ -10,7 +10,8 @@
     "publicProfiles": {
       ".read": true,
       "$uid": {
-        ".write": "auth != null && auth.uid == $uid"
+        ".write": "auth != null && auth.uid == $uid",
+        ".validate": "newData.hasChildren(['username'])"
       }
     },
     "teachers": {
@@ -22,7 +23,7 @@
     "studentIndex": {
       ".read": "auth != null",
       "$studentId": {
-        ".write": "auth != null"
+        ".write": "auth != null && (!data.exists() || data.val() == auth.uid || newData.val() == auth.uid)"
       }
     },
     "blocks": {
@@ -69,7 +70,7 @@
       }
     },
     "reports": {
-      ".read": "auth != null",
+      ".read": "auth != null && (root.child('teachers').child(auth.uid).exists() || root.child('users').child(auth.uid).child('role').val() == 'teacher')",
       ".write": "auth != null"
     },
     "public": {
@@ -93,7 +94,7 @@
     },
     "exercises": {
       ".read": true,
-      ".write": "auth != null",
+      ".write": "auth != null && (root.child('teachers').child(auth.uid).exists() || root.child('users').child(auth.uid).child('role').val() == 'teacher')",
       "$year": {
         "$major": {
           "$subject": {
@@ -148,14 +149,14 @@
       ".read": "auth != null",
       ".write": "auth != null",
       "$subId": {
-        ".validate": "newData.hasChildren(['exerciseId', 'studentId', 'status'])"
+        ".validate": "newData.hasChildren(['exerciseId', 'studentId', 'status']) && (newData.child('studentId').val() == auth.uid || root.child('teachers').child(auth.uid).exists())"
       }
     },
     "examSubmissions": {
       ".read": "auth != null",
       ".write": "auth != null",
       "$subId": {
-        ".validate": "newData.hasChildren(['exerciseId', 'studentId', 'status'])"
+        ".validate": "newData.hasChildren(['exerciseId', 'studentId', 'status']) && (newData.child('studentId').val() == auth.uid || root.child('teachers').child(auth.uid).exists())"
       }
     },
     "studentSubmissions": {
@@ -179,7 +180,7 @@
     "notifications": {
       "$uid": {
         ".read": "auth != null && auth.uid == $uid",
-        ".write": "auth != null"
+        ".write": "auth != null && (auth.uid == $uid || root.child('teachers').child(auth.uid).exists())"
       }
     }
   }
